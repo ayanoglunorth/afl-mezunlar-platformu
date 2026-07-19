@@ -18,6 +18,13 @@ export interface Profile {
   current_grade: string | null;
   target_universities: string[] | null;
   mentorship_expectations: string[] | null;
+  education_status: string | null;
+  is_working: boolean;
+  company_name: string | null;
+  company_logo: string | null;
+  linkedin_url: string | null;
+  mentorship_capacity: number;
+  mentorship_topics: string[] | null;
   is_verified: boolean;
   is_profile_complete: boolean;
   created_at: string;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -9,6 +9,107 @@ import { normalizeTurkishName, parseStudentNumber } from '@/lib/csv-parser';
 import universitiesData from '@/lib/universities.json';
 
 type Role = 'student' | 'alumni';
+
+const CompanyAutocomplete = ({ 
+  value, 
+  logo,
+  onChange 
+}: { 
+  value: string, 
+  logo: string,
+  onChange: (name: string, logo: string) => void 
+}) => {
+  const [query, setQuery] = useState(value);
+  const [isOpen, setIsOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!query || query === value) {
+      setSuggestions([]);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`https://autocomplete.clearbit.com/v1/companies/suggest?query=${encodeURIComponent(query)}`);
+        if (res.ok) {
+          const data = await res.json();
+          setSuggestions(data);
+        }
+      } catch (err) {
+        console.error('Clearbit API error', err);
+      } finally {
+        setLoading(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [query, value]);
+
+  return (
+    <div className="relative">
+      <div className="relative">
+        {logo && (
+          <div className="absolute left-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded overflow-hidden bg-surface-100 flex items-center justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={logo} alt="" className="w-full h-full object-contain" />
+          </div>
+        )}
+        <input
+          type="text"
+          className={`input ${logo ? 'pl-11' : ''}`}
+          placeholder="Örn: Google, Aselsan, Trendyol..."
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setIsOpen(true);
+            if (!e.target.value) onChange('', '');
+          }}
+          onFocus={() => setIsOpen(true)}
+          onBlur={() => setTimeout(() => setIsOpen(false), 200)}
+          required
+        />
+        {loading && (
+          <div className="absolute right-3 top-1/2 -translate-y-1/2">
+            <svg className="animate-spin h-4 w-4 text-surface-400" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
+          </div>
+        )}
+      </div>
+
+      {isOpen && suggestions.length > 0 && (
+        <ul className="absolute z-10 w-full mt-1 bg-white border border-surface-200 rounded-lg shadow-lg max-h-60 overflow-auto">
+          {suggestions.map((company) => (
+            <li
+              key={company.domain}
+              className="px-4 py-2 hover:bg-surface-50 cursor-pointer flex items-center gap-3"
+              onClick={() => {
+                setQuery(company.name);
+                onChange(company.name, company.logo);
+                setIsOpen(false);
+              }}
+            >
+              {company.logo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={company.logo} alt="" className="w-6 h-6 rounded object-contain bg-surface-100" />
+              ) : (
+                <div className="w-6 h-6 rounded bg-surface-100" />
+              )}
+              <div>
+                <div className="text-sm font-medium text-surface-900">{company.name}</div>
+                <div className="text-xs text-surface-500">{company.domain}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
 
 const SearchableSelect = ({ options, value, onChange, placeholder, id }: { options: string[], value: string, onChange: (v: string) => void, placeholder: string, id: string }) => {
   const [query, setQuery] = useState('');
@@ -133,8 +234,17 @@ const allDepartments = Array.from(new Set(
 )).sort((a, b) => a.localeCompare(b, 'tr-TR'));
 
 export default function RegisterPage() {
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [role, setRole] = useState<Role>('student');
+
+  const handleNextOrSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (step < 4) {
+      setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
+    } else {
+      handleRegister();
+    }
+  };
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -144,6 +254,15 @@ export default function RegisterPage() {
   const [selectedUniversity, setSelectedUniversity] = useState('');
   const [selectedFaculty, setSelectedFaculty] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('');
+
+  // Alumni specific states
+  const [educationStatus, setEducationStatus] = useState('');
+  const [isWorking, setIsWorking] = useState(false);
+  const [companyName, setCompanyName] = useState('');
+  const [companyLogo, setCompanyLogo] = useState('');
+  const [linkedinUrl, setLinkedinUrl] = useState('');
+  const [mentorshipCapacity, setMentorshipCapacity] = useState(1);
+  const [alumniMentorshipTopics, setAlumniMentorshipTopics] = useState<string[]>([]);
 
   // Student states
   const [currentGrade, setCurrentGrade] = useState('');
@@ -158,8 +277,7 @@ export default function RegisterPage() {
   const router = useRouter();
   const supabase = createClient();
 
-  async function handleRegister(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleRegister() {
     setError('');
     setLoading(true);
 
@@ -267,6 +385,13 @@ export default function RegisterPage() {
               field_of_study: registryEntry.field_of_study,
               university: selectedUniversity,
               department: selectedDepartment,
+              education_status: educationStatus,
+              is_working: isWorking,
+              company_name: isWorking ? companyName : null,
+              company_logo: isWorking ? companyLogo : null,
+              linkedin_url: linkedinUrl || null,
+              mentorship_capacity: mentorshipCapacity,
+              mentorship_topics: alumniMentorshipTopics,
               is_verified: true,
             })
             .eq('id', authData.user.id);
@@ -371,8 +496,16 @@ export default function RegisterPage() {
           </div>
         )}
 
-        {step === 2 && (
-          <form onSubmit={handleRegister} className="card space-y-5">
+        {step >= 2 && (
+          <form onSubmit={handleNextOrSubmit} className="card space-y-5">
+            <div className="flex items-center gap-2 mb-6">
+              {[2, 3, 4].map(s => (
+                <div key={s} className="flex-1">
+                  <div className={`h-1.5 rounded-full transition-colors ${step >= s ? (role === 'student' ? 'bg-blue-500' : 'bg-brand-500') : 'bg-surface-200'}`} />
+                </div>
+              ))}
+            </div>
+
             {error && (
               <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-400">
                 {error}
@@ -382,7 +515,10 @@ export default function RegisterPage() {
             <div className="flex items-center gap-2 mb-2">
               <button
                 type="button"
-                onClick={() => { setStep(1); setError(''); }}
+                onClick={() => { 
+                  if (step > 2) setStep((s) => (s - 1) as 1 | 2 | 3 | 4);
+                  else { setStep(1); setError(''); }
+                }}
                 className="btn-ghost p-1.5 rounded-lg"
               >
                 <svg className="w-4 h-4 text-surface-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -390,57 +526,61 @@ export default function RegisterPage() {
                 </svg>
               </button>
               <span className={`badge ${role === 'student' ? 'badge-student' : 'badge-alumni'}`}>
-                {role === 'student' ? 'Öğrenci' : 'Mezun'} Kaydı
+                {role === 'student' ? 'Öğrenci' : 'Mezun'} Kaydı - Adım {step - 1}/3
               </span>
             </div>
 
-            <div>
-              <label htmlFor="fullName" className="label">Ad Soyad</label>
-              <input
-                id="fullName"
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value.toLocaleUpperCase('tr-TR'))}
-                placeholder="Kimlikteki isminizi yazın"
-                required
-                className="input"
-              />
-              {role === 'alumni' && (
-                <p className="text-xs text-surface-500 mt-1">
-                  Mezun veri tabanındaki isminizi yazın
-                </p>
-              )}
-            </div>
+            {step === 2 && (
+              <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 fade-in">
+                <div>
+                  <label htmlFor="fullName" className="label">Ad Soyad</label>
+                  <input
+                    id="fullName"
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value.toLocaleUpperCase('tr-TR'))}
+                    placeholder="Kimlikteki isminizi yazın"
+                    required
+                    className="input"
+                  />
+                  {role === 'alumni' && (
+                    <p className="text-xs text-surface-500 mt-1">
+                      Mezun veri tabanındaki isminizi yazın
+                    </p>
+                  )}
+                </div>
 
-            <div>
-              <label htmlFor="email" className="label">E-posta</label>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="ornek@email.com"
-                required
-                className="input"
-              />
-            </div>
+                <div>
+                  <label htmlFor="email" className="label">E-posta</label>
+                  <input
+                    id="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="ornek@email.com"
+                    required
+                    className="input"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="password" className="label">Şifre</label>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="En az 6 karakter"
-                required
-                minLength={6}
-                className="input"
-              />
-            </div>
+                <div>
+                  <label htmlFor="password" className="label">Şifre</label>
+                  <input
+                    id="password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="En az 6 karakter"
+                    required
+                    minLength={6}
+                    className="input"
+                  />
+                </div>
+              </div>
+            )}
 
-            {role === 'alumni' && (
-              <>
+            {step === 3 && role === 'alumni' && (
+              <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 fade-in">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label htmlFor="graduationYear" className="label">Mezuniyet Yılı</label>
@@ -541,11 +681,132 @@ export default function RegisterPage() {
                     </select>
                   </div>
                 )}
-              </>
+              </div>
             )}
 
-            {role === 'student' && (
-              <>
+            {step === 4 && role === 'alumni' && (
+              <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 fade-in">
+                <div>
+                  <label htmlFor="educationStatus" className="label">Eğitim Durumu</label>
+                  <select
+                    id="educationStatus"
+                    value={educationStatus}
+                    onChange={(e) => setEducationStatus(e.target.value)}
+                    required
+                    className="input appearance-none bg-white"
+                  >
+                    <option value="">Seçiniz</option>
+                    <option value="Lisans Öğrencisi">Lisans Öğrencisi</option>
+                    <option value="Yüksek Lisans / Doktora">Yüksek Lisans / Doktora</option>
+                    <option value="Mezun">Mezun</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-lg border border-surface-200 bg-surface-50">
+                  <div>
+                    <div className="text-sm font-medium text-surface-900">Çalışıyor musunuz?</div>
+                    <div className="text-xs text-surface-500">Aktif olarak bir şirkette çalışıyorsanız işaretleyin</div>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input 
+                      type="checkbox" 
+                      className="sr-only peer"
+                      checked={isWorking}
+                      onChange={(e) => {
+                        setIsWorking(e.target.checked);
+                        if (!e.target.checked) {
+                          setCompanyName('');
+                          setCompanyLogo('');
+                        }
+                      }}
+                    />
+                    <div className="w-11 h-6 bg-surface-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-surface-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-500"></div>
+                  </label>
+                </div>
+
+                {isWorking && (
+                  <div className="animate-in slide-in-from-top-2 duration-200">
+                    <label className="label">Şirket Adı</label>
+                    <CompanyAutocomplete 
+                      value={companyName}
+                      logo={companyLogo}
+                      onChange={(name, logo) => {
+                        setCompanyName(name);
+                        setCompanyLogo(logo);
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="linkedinUrl" className="label">LinkedIn Profil Linki</label>
+                  <input
+                    id="linkedinUrl"
+                    type="url"
+                    value={linkedinUrl}
+                    onChange={(e) => setLinkedinUrl(e.target.value)}
+                    placeholder="https://linkedin.com/in/username"
+                    className="input"
+                  />
+                  <p className="text-xs text-surface-500 mt-1">Öğrencilerin sizi daha iyi tanıması için (Opsiyonel)</p>
+                </div>
+
+                <div>
+                  <label htmlFor="mentorshipCapacity" className="label">Mentörlük Kapasitesi</label>
+                  <select
+                    id="mentorshipCapacity"
+                    value={mentorshipCapacity}
+                    onChange={(e) => setMentorshipCapacity(parseInt(e.target.value))}
+                    required
+                    className="input appearance-none bg-white"
+                  >
+                    <option value={1}>1 Öğrenci</option>
+                    <option value={2}>2 Öğrenci</option>
+                    <option value={3}>3 Öğrenci</option>
+                  </select>
+                  <p className="text-xs text-surface-500 mt-1">Aynı anda en fazla kaç öğrenciye mentörlük yapabilirsiniz?</p>
+                </div>
+
+                <div>
+                  <label className="label">Hangi Konularda Mentörlük Verebilirsiniz?</label>
+                  <div className="space-y-2 mt-2">
+                    {[
+                      'Üniversite, meslek ve bölüm tanıtımı / tercihler',
+                      'YKS çalışma düzeni, motivasyon ve taktikler',
+                      'Sektör tanıtımı ve iş hayatına hazırlık / stajlar',
+                      'Yurt dışı eğitim imkanları ve Erasmus süreci',
+                      'Sınav psikolojisi ve stres yönetimi'
+                    ].map(topic => (
+                      <label key={topic} className="flex items-start gap-3 cursor-pointer group">
+                        <div className="relative flex items-center justify-center w-5 h-5 mt-0.5 border rounded border-surface-300 group-hover:border-brand-500 bg-white transition-colors">
+                          <input
+                            type="checkbox"
+                            className="absolute opacity-0 cursor-pointer"
+                            checked={alumniMentorshipTopics.includes(topic)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setAlumniMentorshipTopics([...alumniMentorshipTopics, topic]);
+                              } else {
+                                setAlumniMentorshipTopics(alumniMentorshipTopics.filter(t => t !== topic));
+                              }
+                            }}
+                          />
+                          {alumniMentorshipTopics.includes(topic) && (
+                            <svg className="w-3.5 h-3.5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </div>
+                        <span className="text-sm text-surface-700 leading-snug">{topic}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {step === 3 && role === 'student' && (
+              <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 fade-in">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label htmlFor="studentSchoolNumber" className="label">Okul Numarası</label>
@@ -594,7 +855,11 @@ export default function RegisterPage() {
                     <option value="Dil">Dil</option>
                   </select>
                 </div>
+              </div>
+            )}
 
+            {step === 4 && role === 'student' && (
+              <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 fade-in">
                 <div>
                   <label className="label">İlgi Duyduğu Bölümler (En fazla 4)</label>
                   <MultiSearchableSelect
@@ -652,13 +917,13 @@ export default function RegisterPage() {
                     ))}
                   </div>
                 </div>
-              </>
+              </div>
             )}
 
             <button
               type="submit"
               disabled={loading}
-              className="btn-primary w-full py-3"
+              className="btn-primary w-full py-3 mt-4"
             >
               {loading ? (
                 <span className="flex items-center gap-2">
@@ -669,7 +934,7 @@ export default function RegisterPage() {
                   Kayıt oluşturuluyor...
                 </span>
               ) : (
-                'Kayıt Ol'
+                step < 4 ? 'Devam Et' : 'Kayıt Ol'
               )}
             </button>
           </form>
