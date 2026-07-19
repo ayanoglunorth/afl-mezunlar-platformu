@@ -92,7 +92,7 @@ export default function CategoryPage() {
     return (
       <div className="card text-center py-12">
         <h3 className="text-base font-semibold text-surface-900">Kategori bulunamadı</h3>
-        <Link href="/panel/forum" className="btn-primary inline-flex mt-4">Foruma Dön</Link>
+        <Link href="/forum" className="btn-primary inline-flex mt-4">Foruma Dön</Link>
       </div>
     );
   }
@@ -103,7 +103,7 @@ export default function CategoryPage() {
       <div className="flex items-start justify-between">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Link href="/panel/forum" className="text-sm text-surface-500 hover:text-surface-900 transition-colors">
+            <Link href="/forum" className="text-sm text-surface-500 hover:text-surface-900 transition-colors">
               Forum
             </Link>
             <svg className="w-3 h-3 text-surface-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

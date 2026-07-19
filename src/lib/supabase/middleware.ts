@@ -46,9 +46,9 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Redirect authenticated users away from auth pages
-  if (user && (pathname === '/giris' || pathname === '/kayit')) {
+  if (user && (pathname === '/giris' || pathname === '/kayit' || pathname === '/email-dogrulama')) {
     const url = request.nextUrl.clone();
-    url.pathname = '/panel';
+    url.pathname = '/';
     return NextResponse.redirect(url);
   }
 
@@ -68,7 +68,7 @@ export async function updateSession(request: NextRequest) {
 
     if (profile?.role !== 'admin') {
       const url = request.nextUrl.clone();
-      url.pathname = '/panel';
+      url.pathname = '/';
       return NextResponse.redirect(url);
     }
   }

@@ -81,8 +81,8 @@ export default function MessagesPage() {
           <p className="text-sm text-surface-500 mt-1.5">
             Eşleşme isteği gönder veya kabul et, sohbet otomatik başlasın.
           </p>
-          <Link href="/panel/eslesme" className="btn-primary inline-flex mt-4">
-            Eşleşmelere Git
+          <Link href="/eslesmeler" className="btn-primary inline-flex mt-4">
+            Eşleşmeleri Keşfet
           </Link>
         </div>
       ) : (

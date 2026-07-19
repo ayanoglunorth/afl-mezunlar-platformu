@@ -138,7 +138,7 @@ export default function ChatRoomPage() {
     return (
       <div className="card text-center py-12">
         <h3 className="text-base font-semibold text-surface-900">Sohbet bulunamadı</h3>
-        <Link href="/panel/mesajlar" className="btn-primary inline-flex mt-4">Mesajlara Dön</Link>
+        <Link href="/mesajlar" className="btn-primary inline-flex mt-4">Mesajlara Dön</Link>
       </div>
     );
   }
@@ -149,7 +149,7 @@ export default function ChatRoomPage() {
     <div className="flex flex-col h-[calc(100dvh-8rem)] lg:h-[calc(100dvh-4rem)]">
       {/* Chat Header */}
       <div className="card flex items-center gap-4 rounded-b-none border-b-0">
-        <Link href="/panel/mesajlar" className="btn-ghost p-1.5 rounded-lg lg:hidden">
+        <Link href="/mesajlar" className="btn-ghost p-1.5 rounded-lg lg:hidden">
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>

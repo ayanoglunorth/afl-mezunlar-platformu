@@ -1,38 +1,16 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { UsersThree, ChatCircleText, Quotes, CaretRight, Sparkle } from '@phosphor-icons/react/dist/ssr';
+import { createClient } from '@/lib/supabase/server';
+import { Navbar } from '@/components/layout/Navbar';
 
-export default function HomePage() {
+export default async function HomePage() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-surface-0 relative selection:bg-brand-200 selection:text-brand-900">
-
-      {/* Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-surface-0/90 backdrop-blur-md border-b border-surface-200">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3 group">
-            <Image
-              src="/afl-logo.svg"
-              alt="Akhisar Fen Lisesi Logo"
-              width={841}
-              height={493}
-              className="h-10 md:h-12 w-auto transition-transform group-hover:scale-95"
-            />
-            <span className="text-lg font-semibold tracking-tight text-surface-900">
-              <span className="md:hidden">AFL Mezun Platformu</span>
-              <span className="hidden md:inline">Akhisar Fen Lisesi Mezun Platformu</span>
-            </span>
-          </Link>
-          <div className="flex items-center gap-2 sm:gap-4">
-            <Link href="/giris" className="text-sm font-medium text-surface-600 hover:text-surface-900 transition-colors hidden sm:inline">
-              Giriş Yap
-            </Link>
-            <Link href="/kayit" className="btn-primary text-sm shadow-sm px-4 sm:px-5">
-              Kayıt Ol
-            </Link>
-          </div>
-        </div>
-      </nav>
-
+    <div className="flex flex-col relative selection:bg-brand-200 selection:text-brand-900 bg-surface-0 min-h-[100dvh]">
+      <Navbar />
       {/* Hero Section */}
       <main className="flex-1 flex items-center pt-32 pb-24">
         <div className="max-w-7xl mx-auto px-6 w-full">
