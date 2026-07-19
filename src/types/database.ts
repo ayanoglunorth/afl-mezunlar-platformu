@@ -1,0 +1,246 @@
+// Database type definitions matching our Supabase schema
+
+export type UserRole = 'student' | 'alumni' | 'admin';
+export type MatchStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
+
+export interface Profile {
+  id: string;
+  full_name: string;
+  role: UserRole;
+  avatar_url: string | null;
+  university: string | null;
+  department: string | null;
+  interests: string[];
+  graduation_year: number | null;
+  student_number: string | null;
+  field_of_study: string | null;
+  bio: string | null;
+  current_grade: string | null;
+  target_universities: string[] | null;
+  mentorship_expectations: string[] | null;
+  is_verified: boolean;
+  is_profile_complete: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AlumniRegistryEntry {
+  id: number;
+  sequence_number: number | null;
+  student_number: string;
+  full_name: string;
+  full_name_normalized: string;
+  field_of_study: string | null;
+  graduation_year: number;
+  is_claimed: boolean;
+  claimed_by: string | null;
+  uploaded_at: string;
+  uploaded_by: string | null;
+}
+
+export interface Match {
+  id: string;
+  user_a: string;
+  user_b: string;
+  status: MatchStatus;
+  match_score: number;
+  match_reasons: string[];
+  requested_by: string | null;
+  created_at: string;
+  responded_at: string | null;
+}
+
+export interface MatchWithProfiles extends Match {
+  user_a_profile: Profile;
+  user_b_profile: Profile;
+}
+
+export interface MatchSuggestion {
+  id: string;
+  for_user: string;
+  suggested_user: string;
+  score: number;
+  reasons: string[];
+  is_dismissed: boolean;
+  created_at: string;
+}
+
+export interface MatchSuggestionWithProfile extends MatchSuggestion {
+  suggested_profile: Profile;
+}
+
+export interface ChatRoom {
+  id: string;
+  match_id: string;
+  user_a: string;
+  user_b: string;
+  expires_at: string;
+  is_expired: boolean;
+  created_at: string;
+}
+
+export interface ChatRoomWithProfiles extends ChatRoom {
+  user_a_profile: Profile;
+  user_b_profile: Profile;
+}
+
+export interface Message {
+  id: string;
+  room_id: string;
+  sender_id: string;
+  content: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface MessageWithSender extends Message {
+  sender: Profile;
+}
+
+export interface ForumCategory {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  icon: string | null;
+  sort_order: number;
+}
+
+export interface ForumThread {
+  id: string;
+  category_id: string;
+  author_id: string;
+  title: string;
+  content: string;
+  is_pinned: boolean;
+  is_locked: boolean;
+  upvote_count: number;
+  comment_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ForumThreadWithAuthor extends ForumThread {
+  author: Profile;
+  category: ForumCategory;
+  user_has_upvoted?: boolean;
+}
+
+export interface ForumComment {
+  id: string;
+  thread_id: string;
+  author_id: string;
+  content: string;
+  parent_comment_id: string | null;
+  upvote_count: number;
+  created_at: string;
+}
+
+export interface ForumCommentWithAuthor extends ForumComment {
+  author: Profile;
+  user_has_upvoted?: boolean;
+  replies?: ForumCommentWithAuthor[];
+}
+
+export interface Upvote {
+  id: string;
+  user_id: string;
+  thread_id: string | null;
+  comment_id: string | null;
+  created_at: string;
+}
+
+// CSV parsing types
+export interface CSVAlumniRow {
+  sequenceNumber: number;
+  studentNumber: string;
+  fullName: string;
+  fieldOfStudy: string;
+  graduationYear: number;
+}
+
+export interface CSVParseResult {
+  success: CSVAlumniRow[];
+  errors: { row: number; message: string }[];
+  totalRows: number;
+}
+
+// Supabase Database type helper
+export type Database = {
+  public: {
+    Tables: {
+      profiles: {
+        Row: Profile;
+        Insert: Omit<Profile, 'created_at' | 'updated_at'>;
+        Update: Partial<Omit<Profile, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      alumni_registry: {
+        Row: AlumniRegistryEntry;
+        Insert: Omit<AlumniRegistryEntry, 'id' | 'uploaded_at' | 'full_name_normalized'>;
+        Update: Partial<Omit<AlumniRegistryEntry, 'id'>>;
+        Relationships: [];
+      };
+      matches: {
+        Row: Match;
+        Insert: Omit<Match, 'id' | 'created_at' | 'responded_at'>;
+        Update: Partial<Omit<Match, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      match_suggestions: {
+        Row: MatchSuggestion;
+        Insert: Omit<MatchSuggestion, 'id' | 'created_at'>;
+        Update: Partial<Omit<MatchSuggestion, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      chat_rooms: {
+        Row: ChatRoom;
+        Insert: Omit<ChatRoom, 'id' | 'created_at'>;
+        Update: Partial<Omit<ChatRoom, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      messages: {
+        Row: Message;
+        Insert: Omit<Message, 'id' | 'created_at'>;
+        Update: Partial<Omit<Message, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      forum_categories: {
+        Row: ForumCategory;
+        Insert: Omit<ForumCategory, 'id'>;
+        Update: Partial<Omit<ForumCategory, 'id'>>;
+        Relationships: [];
+      };
+      forum_threads: {
+        Row: ForumThread;
+        Insert: Omit<ForumThread, 'id' | 'created_at' | 'updated_at' | 'upvote_count' | 'comment_count'>;
+        Update: Partial<Omit<ForumThread, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      forum_comments: {
+        Row: ForumComment;
+        Insert: Omit<ForumComment, 'id' | 'created_at' | 'upvote_count'>;
+        Update: Partial<Omit<ForumComment, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      upvotes: {
+        Row: Upvote;
+        Insert: Omit<Upvote, 'id' | 'created_at'>;
+        Update: never;
+        Relationships: [];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      [_ in never]: never;
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
