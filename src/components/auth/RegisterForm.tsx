@@ -216,17 +216,21 @@ export function RegisterForm() {
         }
 
         if (authData.user) {
-          await supabase
+          const { error: updateError } = await supabase
             .from('profiles')
             .update({
               student_number: studentSchoolNumber,
               current_grade: currentGrade,
               field_of_study: targetField,
-              interests: targetDepartments,
+              target_departments: targetDepartments,
               target_universities: targetUniversities,
               mentorship_expectations: expectations,
             })
             .eq('id', authData.user.id);
+            
+          if (updateError) {
+            console.error("Profile update error:", updateError);
+          }
         }
       }
 
@@ -303,7 +307,7 @@ export function RegisterForm() {
             <div className="flex items-center gap-2 mb-2">
               <button
                 type="button"
-                onClick={() => { 
+                onClick={() => {
                   if (step > 2) setStep((s) => (s - 1) as 1 | 2 | 3 | 4);
                   else { setStep(1); setError(''); }
                 }}
@@ -496,8 +500,8 @@ export function RegisterForm() {
                     <div className="text-xs text-surface-500">Aktif olarak bir şirkette çalışıyorsanız işaretleyin</div>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
-                    <input 
-                      type="checkbox" 
+                    <input
+                      type="checkbox"
                       className="sr-only peer"
                       checked={isWorking}
                       onChange={(e) => {
@@ -515,7 +519,7 @@ export function RegisterForm() {
                 {isWorking && (
                   <div className="animate-in slide-in-from-top-2 duration-200">
                     <label className="label">Şirket Adı</label>
-                    <CompanyAutocomplete 
+                    <CompanyAutocomplete
                       value={companyName}
                       logo={companyLogo}
                       onChange={(name, logo) => {

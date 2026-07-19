@@ -16,6 +16,8 @@ export interface Profile {
   field_of_study: string | null;
   bio: string | null;
   current_grade: string | null;
+  target_field: string | null;
+  target_departments: string[] | null;
   target_universities: string[] | null;
   mentorship_expectations: string[] | null;
   education_status: string | null;

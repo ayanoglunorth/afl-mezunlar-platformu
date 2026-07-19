@@ -30,7 +30,9 @@ export default async function DashboardPage() {
     .eq('for_user', user!.id)
     .eq('is_dismissed', false);
 
-  const isProfileComplete = profile?.university && profile?.department && profile?.interests && profile.interests.length > 0;
+  const isProfileComplete = profile?.role === 'alumni'
+    ? (profile?.university && profile?.department && profile?.interests && profile.interests.length > 0)
+    : (profile?.target_universities?.length > 0 && profile?.target_departments?.length > 0 && profile?.mentorship_expectations?.length > 0);
 
   return (
     <div className="space-y-8 fade-in">
@@ -55,7 +57,9 @@ export default async function DashboardPage() {
           <div className="flex-1">
             <h3 className="text-sm font-semibold text-amber-400">Profilini Tamamla</h3>
             <p className="text-sm text-amber-400/80 mt-1">
-              Eşleşme önerileri alabilmek için üniversite, bölüm ve ilgi alanlarını eklemelisin.
+              {profile?.role === 'alumni'
+                ? 'Eşleşme talepleri alabilmek için üniversite, bölüm ve ilgi alanlarını eksiksiz doldurmalısın.'
+                : 'Sana en uygun mentorları bulabilmemiz için hedeflerini ve beklentilerini eksiksiz doldurmalısın.'}
             </p>
             <Link href="/panel/profil" className="inline-flex items-center gap-1 text-sm font-medium text-amber-400 mt-3 hover:text-amber-300">
               Profili Düzenle
@@ -72,7 +76,9 @@ export default async function DashboardPage() {
         <Link href="/panel/eslesme" className="card-hover group">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-surface-500">Eşleşme Önerileri</p>
+              <p className="text-sm text-surface-500">
+                {profile?.role === 'alumni' ? 'Mentorluk Talepleri' : 'Mentor Önerileri'}
+              </p>
               <p className="text-2xl font-bold text-surface-900 mt-1">{suggestionCount ?? 0}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-brand-500/10 flex items-center justify-center group-hover:bg-brand-500/20 transition-colors">
@@ -123,8 +129,12 @@ export default async function DashboardPage() {
               </svg>
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-surface-900">Eşleşmeleri Keşfet</h3>
-              <p className="text-xs text-surface-500 mt-0.5">Sana uygun kişileri bul</p>
+              <h3 className="text-sm font-semibold text-surface-900">
+                {profile?.role === 'alumni' ? 'Talepleri İncele' : 'Mentorleri Keşfet'}
+              </h3>
+              <p className="text-xs text-surface-500 mt-0.5">
+                {profile?.role === 'alumni' ? 'Gelen mentorluk isteklerini yanıtla' : 'Sana uygun mentorları bul'}
+              </p>
             </div>
           </Link>
           <Link href="/panel/forum" className="card-hover flex items-center gap-4 group">

@@ -5,16 +5,45 @@ import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import type { Profile } from '@/types/database';
 import { INTEREST_OPTIONS, ROLE_LABELS } from '@/lib/utils';
+import universitiesData from '@/data/universities.json';
+import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
+
+const allUniversities = Object.keys(universitiesData);
+const allDepartments = Array.from(new Set(
+  Object.values(universitiesData).flatMap(faculties =>
+    Object.values(faculties).flatMap(deps => deps)
+  )
+)).sort((a, b) => a.localeCompare(b, 'tr-TR'));
+
+const EXPECTATIONS_LIST = [
+  'Meslek ve bölüm seçimi konusunda kararsızlık yaşıyorum',
+  'YKS çalışma düzeni, motivasyon ve programlama desteği',
+  'Üniversite hayatı, yurt dışı imkanları ve stajlar hakkında vizyon',
+  'Girişimcilik ve projeler konusunda rehberlik',
+  'Sadece fikir alışverişi yapabileceğim bir mentor',
+];
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
+  
+  // Common
+  const [bio, setBio] = useState('');
+  
+  // Alumni
   const [university, setUniversity] = useState('');
   const [department, setDepartment] = useState('');
-  const [bio, setBio] = useState('');
-  const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
+  const [companyName, setCompanyName] = useState('');
+  const [linkedinUrl, setLinkedinUrl] = useState('');
+  
+  // Student
+  const [currentGrade, setCurrentGrade] = useState('');
+  const [targetUniversities, setTargetUniversities] = useState<string[]>([]);
+  const [targetDepartments, setTargetDepartments] = useState<string[]>([]);
+  const [expectations, setExpectations] = useState<string[]>([]);
+
   const supabase = createClient();
   const router = useRouter();
 
@@ -31,21 +60,28 @@ export default function ProfilePage() {
 
       if (data) {
         setProfile(data);
-        setUniversity(data.university || '');
-        setDepartment(data.department || '');
         setBio(data.bio || '');
-        setSelectedInterests(data.interests || []);
+        
+        if (data.role === 'alumni') {
+          setUniversity(data.university || '');
+          setDepartment(data.department || '');
+          setCompanyName(data.company_name || '');
+          setLinkedinUrl(data.linkedin_url || '');
+        } else if (data.role === 'student') {
+          setCurrentGrade(data.current_grade || '');
+          setTargetUniversities(data.target_universities || []);
+          setTargetDepartments(data.target_departments || []);
+          setExpectations(data.mentorship_expectations || []);
+        }
       }
       setLoading(false);
     }
     loadProfile();
   }, [supabase]);
 
-  function toggleInterest(interest: string) {
-    setSelectedInterests(prev =>
-      prev.includes(interest)
-        ? prev.filter(i => i !== interest)
-        : [...prev, interest]
+  function toggleExpectation(exp: string) {
+    setExpectations(prev =>
+      prev.includes(exp) ? prev.filter(e => e !== exp) : [...prev, exp]
     );
   }
 
@@ -54,15 +90,33 @@ export default function ProfilePage() {
     setSaving(true);
     setSuccess(false);
 
-    const { error } = await supabase
-      .from('profiles')
-      .update({
+    let updates: Partial<Profile> = {
+      bio,
+    };
+
+    if (profile?.role === 'alumni') {
+      updates = {
+        ...updates,
         university,
         department,
-        bio,
-        interests: selectedInterests,
-        is_profile_complete: !!(university && department && selectedInterests.length > 0),
-      })
+        company_name: companyName,
+        linkedin_url: linkedinUrl,
+        is_profile_complete: !!(university && department),
+      };
+    } else if (profile?.role === 'student') {
+      updates = {
+        ...updates,
+        current_grade: currentGrade,
+        target_universities: targetUniversities,
+        target_departments: targetDepartments,
+        mentorship_expectations: expectations,
+        is_profile_complete: !!(targetUniversities.length > 0 && targetDepartments.length > 0 && expectations.length > 0),
+      };
+    }
+
+    const { error } = await supabase
+      .from('profiles')
+      .update(updates)
       .eq('id', profile!.id);
 
     if (!error) {
@@ -91,7 +145,6 @@ export default function ProfilePage() {
         <p className="text-surface-500 mt-1">Bilgilerini güncelle ve eşleşme önerilerini iyileştir</p>
       </div>
 
-      {/* Profile Info Card */}
       <div className="card space-y-4">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-brand-500/10 flex items-center justify-center">
@@ -105,37 +158,11 @@ export default function ProfilePage() {
               <span className={`badge ${profile.role === 'student' ? 'badge-student' : profile.role === 'alumni' ? 'badge-alumni' : 'badge-admin'}`}>
                 {ROLE_LABELS[profile.role]}
               </span>
-              {profile.role === 'alumni' && profile.is_verified && (
-                <span className="badge badge-brand">
-                  <svg className="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20">
-                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                  </svg>
-                  Doğrulanmış
-                </span>
-              )}
             </div>
           </div>
         </div>
-
-        {profile.role === 'alumni' && (
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4 pt-4 border-t border-surface-200">
-            <div>
-              <p className="text-xs text-surface-500">Öğrenci No</p>
-              <p className="text-sm font-medium text-surface-900 mt-0.5">{profile.student_number || '—'}</p>
-            </div>
-            <div>
-              <p className="text-xs text-surface-500">Mezuniyet Yılı</p>
-              <p className="text-sm font-medium text-surface-900 mt-0.5">{profile.graduation_year || '—'}</p>
-            </div>
-            <div>
-              <p className="text-xs text-surface-500">Alan</p>
-              <p className="text-sm font-medium text-surface-900 mt-0.5">{profile.field_of_study || '—'}</p>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Edit Form */}
       <form onSubmit={handleSave} className="card space-y-6">
         <h3 className="text-base font-semibold text-surface-900">Profil Bilgileri</h3>
 
@@ -145,30 +172,79 @@ export default function ProfilePage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div>
-            <label htmlFor="university" className="label">Üniversite</label>
-            <input
-              id="university"
-              type="text"
-              value={university}
-              onChange={(e) => setUniversity(e.target.value)}
-              placeholder="İstanbul Teknik Üniversitesi"
-              className="input"
-            />
+        {profile.role === 'alumni' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div>
+              <label htmlFor="university" className="label">Üniversite</label>
+              <input id="university" type="text" value={university} onChange={(e) => setUniversity(e.target.value)} className="input" placeholder="Örn: İTÜ" />
+            </div>
+            <div>
+              <label htmlFor="department" className="label">Bölüm</label>
+              <input id="department" type="text" value={department} onChange={(e) => setDepartment(e.target.value)} className="input" placeholder="Örn: Bilgisayar Müh." />
+            </div>
+            <div>
+              <label htmlFor="companyName" className="label">Şirket (Çalışıyorsanız)</label>
+              <input id="companyName" type="text" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="input" placeholder="Örn: Google" />
+            </div>
+            <div>
+              <label htmlFor="linkedinUrl" className="label">LinkedIn URL</label>
+              <input id="linkedinUrl" type="url" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} className="input" placeholder="https://linkedin.com/in/..." />
+            </div>
           </div>
-          <div>
-            <label htmlFor="department" className="label">Bölüm</label>
-            <input
-              id="department"
-              type="text"
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              placeholder="Bilgisayar Mühendisliği"
-              className="input"
-            />
+        ) : (
+          <div className="space-y-5">
+            <div>
+              <label htmlFor="currentGrade" className="label">Sınıfın</label>
+              <select id="currentGrade" value={currentGrade} onChange={(e) => setCurrentGrade(e.target.value)} className="input">
+                <option value="">Seçiniz</option>
+                <option value="Hazırlık">Hazırlık</option>
+                <option value="9. Sınıf">9. Sınıf</option>
+                <option value="10. Sınıf">10. Sınıf</option>
+                <option value="11. Sınıf">11. Sınıf</option>
+                <option value="12. Sınıf">12. Sınıf</option>
+                <option value="Mezun (Sınava Hazırlanıyor)">Mezun (Sınava Hazırlanıyor)</option>
+              </select>
+            </div>
+            <div>
+              <label className="label">Hedef Üniversiteler</label>
+              <MultiSearchableSelect
+                id="targetUniversities"
+                options={allUniversities}
+                value={targetUniversities}
+                onChange={setTargetUniversities}
+                placeholder="Üniversite ara..."
+              />
+            </div>
+            <div>
+              <label className="label">Hedef Bölümler</label>
+              <MultiSearchableSelect
+                id="targetDepartments"
+                options={allDepartments}
+                value={targetDepartments}
+                onChange={setTargetDepartments}
+                placeholder="Bölüm ara..."
+              />
+            </div>
+            <div>
+              <label className="label">Mentorluk Beklentisi</label>
+              <div className="space-y-2 mt-2">
+                {EXPECTATIONS_LIST.map((exp) => (
+                  <label key={exp} className="flex items-start gap-3 p-3 rounded-xl border border-surface-200 cursor-pointer hover:bg-surface-50 transition-colors">
+                    <div className="flex h-5 items-center">
+                      <input
+                        type="checkbox"
+                        checked={expectations.includes(exp)}
+                        onChange={() => toggleExpectation(exp)}
+                        className="h-4 w-4 rounded border-surface-300 text-brand-500 focus:ring-brand-500 transition-colors"
+                      />
+                    </div>
+                    <span className="text-sm text-surface-700">{exp}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
 
         <div>
           <label htmlFor="bio" className="label">Hakkımda</label>
@@ -182,33 +258,8 @@ export default function ProfilePage() {
           />
         </div>
 
-        <div>
-          <label className="label">İlgi Alanları</label>
-          <p className="text-xs text-surface-500 mb-3">Eşleşme önerileri için en az 1 alan seç</p>
-          <div className="flex flex-wrap gap-2">
-            {INTEREST_OPTIONS.map((interest) => (
-              <button
-                key={interest}
-                type="button"
-                onClick={() => toggleInterest(interest)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
-                  selectedInterests.includes(interest)
-                    ? 'bg-brand-500 text-white shadow-lg shadow-brand-500/20'
-                    : 'bg-surface-100 text-surface-500 hover:text-surface-900 hover:bg-surface-200 border border-surface-200'
-                }`}
-              >
-                {interest}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={saving}
-            className="btn-primary"
-          >
+          <button type="submit" disabled={saving} className="btn-primary">
             {saving ? 'Kaydediliyor...' : 'Kaydet'}
           </button>
         </div>

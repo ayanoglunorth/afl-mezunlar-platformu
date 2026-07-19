@@ -80,9 +80,9 @@ export function DashboardShell({
       <aside className="hidden lg:flex w-64 flex-col fixed inset-y-0 left-0 bg-surface-50 border-r border-surface-200 z-40">
         {/* Logo */}
         <div className="h-16 flex items-center px-6 border-b border-surface-200">
-          <Link href="/panel" className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-3">
             <Image src="/afl-logo.svg" alt="AFL Logo" width={841} height={493} className="h-10 w-auto" />
-            <span className="text-base font-bold text-surface-900">Akhisar Fen Lisesi Mezun Platformu</span>
+            <span className="text-base font-bold text-surface-900 tracking-tight leading-tight">AFL Mezun Platformu</span>
           </Link>
         </div>
 
