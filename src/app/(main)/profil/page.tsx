@@ -316,11 +316,11 @@ export default function ProfilePage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="label">Üniversite</label>
-                      <SearchableSelect options={allUniversities} value={university} onChange={setUniversity} placeholder="Üniversite Ara..." />
+                      <SearchableSelect id="university" options={allUniversities} value={university} onChange={setUniversity} placeholder="Üniversite Ara..." />
                     </div>
                     <div>
                       <label className="label">Bölüm</label>
-                      <SearchableSelect options={allDepartments} value={department} onChange={setDepartment} placeholder="Bölüm Ara..." />
+                      <SearchableSelect id="department" options={allDepartments} value={department} onChange={setDepartment} placeholder="Bölüm Ara..." />
                     </div>
                   </div>
                 </div>
@@ -557,11 +557,11 @@ export default function ProfilePage() {
                 <div className="space-y-5">
                   <div>
                     <label className="label">Hedef Üniversiteler</label>
-                    <MultiSearchableSelect options={allUniversities} value={targetUniversities} onChange={setTargetUniversities} placeholder="Üniversite ara..." />
+                    <MultiSearchableSelect id="target_universities" options={allUniversities} value={targetUniversities} onChange={setTargetUniversities} placeholder="Üniversite ara..." />
                   </div>
                   <div>
                     <label className="label">Hedef Bölümler</label>
-                    <MultiSearchableSelect options={allDepartments} value={targetDepartments} onChange={setTargetDepartments} placeholder="Bölüm ara..." />
+                    <MultiSearchableSelect id="target_departments" options={allDepartments} value={targetDepartments} onChange={setTargetDepartments} placeholder="Bölüm ara..." />
                   </div>
                 </div>
               }
