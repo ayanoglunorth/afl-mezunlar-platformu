@@ -4,9 +4,11 @@ import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import type { Profile } from '@/types/database';
-import { INTEREST_OPTIONS, ROLE_LABELS } from '@/lib/utils';
+import { ROLE_LABELS } from '@/lib/utils';
 import universitiesData from '@/data/universities.json';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
+import { SearchableSelect } from '@/components/forms/SearchableSelect';
+import { CompanyAutocomplete } from '@/components/forms/CompanyAutocomplete';
 
 const allUniversities = Object.keys(universitiesData);
 const allDepartments = Array.from(new Set(
@@ -24,20 +26,128 @@ const EXPECTATIONS_LIST = [
   'Genel Fikir Alışverişi',
 ];
 
+const ALUMNI_TOPICS_LIST = [
+  'Üniversite, meslek ve bölüm tanıtımı / tercihler',
+  'YKS çalışma düzeni, motivasyon ve taktikler',
+  'Sektör tanıtımı ve iş hayatına hazırlık / stajlar',
+  'Yurt dışı eğitim imkanları ve Erasmus süreci',
+  'Sınav psikolojisi ve stres yönetimi'
+];
+
+function FieldGroup({
+  title,
+  icon,
+  isEditing,
+  onEdit,
+  onCancel,
+  onSave,
+  displayContent,
+  editContent,
+  saving
+}: {
+  title: string;
+  icon?: React.ReactNode;
+  isEditing: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+  onSave: () => void;
+  displayContent: React.ReactNode;
+  editContent: React.ReactNode;
+  saving: boolean;
+}) {
+  return (
+    <div className="relative p-5 sm:p-6 rounded-3xl border border-surface-200/80 bg-white/60 hover:bg-white shadow-[0_2px_8px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.1)] transition-all duration-300 group/field backdrop-blur-md">
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3.5">
+          {icon && (
+            <div className="flex items-center justify-center w-11 h-11 rounded-2xl bg-surface-50 text-surface-600">
+              {icon}
+            </div>
+          )}
+          <h3 className="text-[17px] font-bold text-surface-900 tracking-tight">{title}</h3>
+        </div>
+        {!isEditing && (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-surface-500 hover:text-brand-600 hover:bg-brand-50 rounded-xl transition-all opacity-0 group-hover/field:opacity-100 focus:opacity-100 border border-transparent hover:border-brand-100"
+            title="Düzenle"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+            </svg>
+            <span className="hidden sm:inline">Düzenle</span>
+          </button>
+        )}
+      </div>
+      
+      {isEditing ? (
+        <div className="space-y-5 animate-in fade-in slide-in-from-top-2 duration-300">
+          {editContent}
+          <div className="flex justify-end gap-3 pt-4 border-t border-surface-100">
+            <button type="button" onClick={onCancel} className="btn-ghost text-sm px-5 py-2.5 rounded-xl font-medium" disabled={saving}>İptal</button>
+            <button type="button" onClick={onSave} className="btn-primary text-sm px-5 py-2.5 rounded-xl font-medium shadow-md shadow-brand-500/20" disabled={saving}>
+              {saving ? (
+                <span className="flex items-center gap-2">
+                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                  </svg>
+                  Kaydediliyor...
+                </span>
+              ) : 'Kaydet'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="text-surface-700 text-[15px] leading-relaxed">
+          {displayContent}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const DisplayRow = ({ label, value }: { label: string; value: React.ReactNode }) => (
+  <div className="flex flex-col sm:flex-row sm:items-start py-2.5 border-b border-surface-100/50 last:border-0 last:pb-0 first:pt-0">
+    <span className="w-full sm:w-1/3 text-surface-500 font-medium text-sm mb-1 sm:mb-0 pt-0.5">{label}</span>
+    <div className="w-full sm:w-2/3 font-medium text-surface-900">{value || <span className="text-surface-400 font-normal italic">Belirtilmemiş</span>}</div>
+  </div>
+);
+
+const TagList = ({ items, emptyText = 'Belirtilmemiş', theme = 'default' }: { items: string[]; emptyText?: string; theme?: 'default' | 'brand' }) => {
+  if (!items || items.length === 0) return <span className="text-surface-400 font-normal italic">{emptyText}</span>;
+  return (
+    <div className="flex flex-wrap gap-2 pt-0.5">
+      {items.map(item => (
+        <span key={item} className={`px-3 py-1.5 text-xs font-medium rounded-xl border ${theme === 'brand' ? 'bg-brand-50 text-brand-700 border-brand-100/50' : 'bg-surface-50 text-surface-700 border-surface-200/60'}`}>
+          {item}
+        </span>
+      ))}
+    </div>
+  );
+};
+
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [success, setSuccess] = useState(false);
+  
+  const [editingSection, setEditingSection] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  // Alumni
+  // Alumni States
+  const [educationStatus, setEducationStatus] = useState('');
   const [university, setUniversity] = useState('');
   const [department, setDepartment] = useState('');
+  const [isWorking, setIsWorking] = useState(false);
   const [companyName, setCompanyName] = useState('');
+  const [companyLogo, setCompanyLogo] = useState('');
   const [workTitle, setWorkTitle] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
+  const [mentorshipCapacity, setMentorshipCapacity] = useState(1);
+  const [alumniMentorshipTopics, setAlumniMentorshipTopics] = useState<string[]>([]);
 
-  // Student
+  // Student States
   const [currentGrade, setCurrentGrade] = useState('');
   const [targetUniversities, setTargetUniversities] = useState<string[]>([]);
   const [targetDepartments, setTargetDepartments] = useState<string[]>([]);
@@ -59,77 +169,74 @@ export default function ProfilePage() {
 
       if (data) {
         setProfile(data);
-
-        if (data.role === 'alumni') {
-          setUniversity(data.university || '');
-          setDepartment(data.department || '');
-          setCompanyName(data.company_name || '');
-          setWorkTitle(data.work_title || '');
-          setLinkedinUrl(data.linkedin_url || '');
-        } else if (data.role === 'student') {
-          setCurrentGrade(data.current_grade || '');
-          setTargetUniversities(data.target_universities || []);
-          setTargetDepartments(data.target_departments || []);
-          setExpectations(data.mentorship_expectations || []);
-        }
+        resetStates(data);
       }
       setLoading(false);
     }
     loadProfile();
   }, [supabase]);
 
-  function toggleExpectation(exp: string) {
-    setExpectations(prev =>
-      prev.includes(exp) ? prev.filter(e => e !== exp) : [...prev, exp]
-    );
+  function resetStates(data: Profile) {
+    if (data.role === 'alumni') {
+      setEducationStatus(data.education_status || '');
+      setUniversity(data.university || '');
+      setDepartment(data.department || '');
+      setIsWorking(data.is_working || false);
+      setCompanyName(data.company_name || '');
+      setCompanyLogo(data.company_logo || '');
+      setWorkTitle(data.work_title || '');
+      setLinkedinUrl(data.linkedin_url || '');
+      setMentorshipCapacity(data.mentorship_capacity || 1);
+      setAlumniMentorshipTopics(data.mentorship_topics || []);
+    } else if (data.role === 'student') {
+      setCurrentGrade(data.current_grade || '');
+      setTargetUniversities(data.target_universities || []);
+      setTargetDepartments(data.target_departments || []);
+      setExpectations(data.mentorship_expectations || []);
+    }
   }
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setSuccess(false);
+  const handleEdit = (section: string) => {
+    if (profile) resetStates(profile); // Reset form to current saved state
+    setEditingSection(section);
+  };
 
-    let updates: Partial<Profile> = {};
+  const handleCancel = () => {
+    if (profile) resetStates(profile);
+    setEditingSection(null);
+  };
 
-    if (profile?.role === 'alumni') {
-      updates = {
-        ...updates,
-        university,
-        department,
-        company_name: companyName,
-        work_title: workTitle,
-        linkedin_url: linkedinUrl,
-        is_profile_complete: !!(university && department),
-      };
-    } else if (profile?.role === 'student') {
-      updates = {
-        ...updates,
-        current_grade: currentGrade,
-        target_universities: targetUniversities,
-        target_departments: targetDepartments,
-        mentorship_expectations: expectations,
-        is_profile_complete: !!(targetUniversities.length > 0 && targetDepartments.length > 0 && expectations.length > 0),
-      };
-    }
+  const saveSection = async (updates: Partial<Profile>) => {
+    if (!profile) return;
+    setIsSaving(true);
 
     const { error } = await supabase
       .from('profiles')
       .update(updates)
-      .eq('id', profile!.id);
+      .eq('id', profile.id);
 
     if (!error) {
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
+      setProfile(prev => prev ? { ...prev, ...updates } : null);
+      setEditingSection(null);
       router.refresh();
+    } else {
+      alert('Kaydedilirken bir hata oluştu: ' + error.message);
     }
-    setSaving(false);
-  }
+    setIsSaving(false);
+  };
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="skeleton h-8 w-48" />
-        <div className="skeleton h-64 w-full" />
+      <div className="space-y-8 max-w-3xl mx-auto py-8">
+        <div className="flex items-center gap-6">
+          <div className="skeleton w-20 h-20 rounded-3xl" />
+          <div className="space-y-3">
+            <div className="skeleton h-8 w-48 rounded-lg" />
+            <div className="skeleton h-5 w-24 rounded-md" />
+          </div>
+        </div>
+        <div className="skeleton h-[200px] w-full rounded-3xl" />
+        <div className="skeleton h-[200px] w-full rounded-3xl" />
       </div>
     );
   }
@@ -137,169 +244,368 @@ export default function ProfilePage() {
   if (!profile) return null;
 
   return (
-    <div className="space-y-8 fade-in">
-      <div>
-        <h1 className="text-2xl font-bold text-surface-900">Profil</h1>
-        <p className="text-surface-500 mt-1">Bilgilerini güncelle ve eşleşme önerilerini iyileştir</p>
-      </div>
-
-      <div className="card space-y-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-brand-500/10 flex items-center justify-center">
-            <span className="text-lg font-bold text-brand-400">
-              {profile.full_name.split(' ').map(w => w[0]).slice(0, 2).join('')}
+    <div className="max-w-3xl mx-auto space-y-8 fade-in pb-12">
+      {/* Header Profile Card */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 p-6 sm:p-8 rounded-[2rem] bg-white border border-surface-200/80 shadow-sm">
+        <div className="w-24 h-24 rounded-3xl bg-surface-100 flex items-center justify-center border border-surface-200/50">
+          <span className="text-3xl font-black text-surface-900 tracking-tighter">
+            {profile.full_name.split(' ').map(w => w[0]).slice(0, 2).join('')}
+          </span>
+        </div>
+        <div>
+          <h1 className="text-3xl font-extrabold text-surface-900 tracking-tight mb-2">{profile.full_name}</h1>
+          <div className="flex items-center gap-3">
+            <span className={`px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-wider ${
+              profile.role === 'student' ? 'bg-blue-50 text-blue-700 border border-blue-100' : 
+              profile.role === 'alumni' ? 'bg-brand-50 text-brand-700 border border-brand-100' : 
+              'bg-purple-50 text-purple-700 border border-purple-100'
+            }`}>
+              {ROLE_LABELS[profile.role]}
             </span>
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold text-surface-900">{profile.full_name}</h2>
-            <div className="flex items-center gap-2 mt-1">
-              <span className={`badge ${profile.role === 'student' ? 'badge-student' : profile.role === 'alumni' ? 'badge-alumni' : 'badge-admin'}`}>
-                {ROLE_LABELS[profile.role]}
-              </span>
-            </div>
+            <span className="text-surface-500 text-sm font-medium">AFL Mentörlük Ağı</span>
           </div>
         </div>
       </div>
 
-      <form onSubmit={handleSave} className="card space-y-6">
-        <h3 className="text-base font-semibold text-surface-900">Profil Bilgileri</h3>
-
-        {success && (
-          <div className="rounded-xl bg-brand-500/10 border border-brand-500/20 px-4 py-3 text-sm text-brand-400">
-            Profil başarıyla güncellendi.
-          </div>
-        )}
-
-        {profile.role === 'alumni' ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div>
-              <label htmlFor="university" className="label">Üniversite</label>
-              <input id="university" type="text" value={university} onChange={(e) => setUniversity(e.target.value)} className="input" placeholder="Örn: İTÜ" />
-            </div>
-            <div>
-              <label htmlFor="department" className="label">Bölüm</label>
-              <input id="department" type="text" value={department} onChange={(e) => setDepartment(e.target.value)} className="input" placeholder="Örn: Bilgisayar Müh." />
-            </div>
-            <div>
-              <label htmlFor="companyName" className="label">Şirket (Çalışıyorsanız)</label>
-              <input id="companyName" type="text" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="input" placeholder="Örn: Google" />
-            </div>
-
-            {companyName && (
-              <div>
-                <label htmlFor="workTitle" className="label">Çalışma Düzeyi</label>
-                <select
-                  id="workTitle"
-                  value={workTitle}
-                  onChange={(e) => {
-                    setWorkTitle(e.target.value);
-                    saveProfile('work_title', e.target.value);
-                  }}
-                  className="input appearance-none bg-white"
-                >
-                  <option value="">Seçiniz</option>
-                  <option value="Stajyer">Stajyer</option>
-                  <option value="Yeni Mezun / Junior">Yeni Mezun / Junior</option>
-                  <option value="Uzman / Mid-Level">Uzman / Mid-Level</option>
-                  <option value="Kıdemli / Senior">Kıdemli / Senior</option>
-                  <option value="Yönetici / Manager">Yönetici / Manager</option>
-                  <option value="Kurucu / Founder">Kurucu / Founder</option>
-                  <option value="Freelance / Bağımsız">Freelance / Bağımsız</option>
-                </select>
-              </div>
-            )}
-            <div>
-              <label htmlFor="linkedinUrl" className="label">LinkedIn URL</label>
-              <input id="linkedinUrl" type="url" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} className="input" placeholder="https://linkedin.com/in/..." />
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-5">
-            <div>
-              <label htmlFor="currentGrade" className="label">Sınıfın</label>
-              <select id="currentGrade" value={currentGrade} onChange={(e) => setCurrentGrade(e.target.value)} className="input">
-                <option value="">Seçiniz</option>
-                <option value="Hazırlık">Hazırlık</option>
-                <option value="9. Sınıf">9. Sınıf</option>
-                <option value="10. Sınıf">10. Sınıf</option>
-                <option value="11. Sınıf">11. Sınıf</option>
-                <option value="12. Sınıf">12. Sınıf</option>
-                <option value="Mezun (Sınava Hazırlanıyor)">Mezun (Sınava Hazırlanıyor)</option>
-              </select>
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="label mb-0">Hedef Üniversiteler</label>
-                <span className="text-[10px] text-brand-600 font-medium bg-brand-50 px-2 py-0.5 rounded-full border border-brand-100 flex items-center gap-1">
-                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  Otomatik Kaydedilir
-                </span>
-              </div>
-              <MultiSearchableSelect
-                id="targetUniversities"
-                options={allUniversities}
-                value={targetUniversities}
-                onChange={async (vals) => {
-                  setTargetUniversities(vals);
-                  if (profile) {
-                    await supabase.from('profiles').update({ target_universities: vals }).eq('id', profile.id);
-                  }
-                }}
-                placeholder="Üniversite ara..."
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="label mb-0">Hedef Bölümler</label>
-                <span className="text-[10px] text-brand-600 font-medium bg-brand-50 px-2 py-0.5 rounded-full border border-brand-100 flex items-center gap-1">
-                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  Otomatik Kaydedilir
-                </span>
-              </div>
-              <MultiSearchableSelect
-                id="targetDepartments"
-                options={allDepartments}
-                value={targetDepartments}
-                onChange={async (vals) => {
-                  setTargetDepartments(vals);
-                  if (profile) {
-                    await supabase.from('profiles').update({ target_departments: vals }).eq('id', profile.id);
-                  }
-                }}
-                placeholder="Bölüm ara..."
-              />
-            </div>
-            <div>
-              <label className="label">Mentorluk Beklentisi</label>
-              <div className="space-y-2 mt-2">
-                {EXPECTATIONS_LIST.map((exp) => (
-                  <label key={exp} className="flex items-start gap-3 p-3 rounded-xl border border-surface-200 cursor-pointer hover:bg-surface-50 transition-colors">
-                    <div className="flex h-5 items-center">
-                      <input
-                        type="checkbox"
-                        checked={expectations.includes(exp)}
-                        onChange={() => toggleExpectation(exp)}
-                        className="h-4 w-4 rounded border-surface-300 text-brand-500 focus:ring-brand-500 transition-colors"
-                      />
+      <div className="space-y-6">
+        {profile.role === 'alumni' && (
+          <>
+            <FieldGroup
+              title="Eğitim Bilgileri"
+              icon={
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path d="M12 14l9-5-9-5-9 5 9 5z" />
+                  <path d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14zm-4 6v-7.5l4-2.222" />
+                </svg>
+              }
+              isEditing={editingSection === 'alumni_education'}
+              onEdit={() => handleEdit('alumni_education')}
+              onCancel={handleCancel}
+              saving={isSaving}
+              onSave={() => saveSection({
+                education_status: educationStatus,
+                university,
+                department,
+                is_profile_complete: !!(university && department)
+              })}
+              displayContent={
+                <div className="flex flex-col">
+                  <DisplayRow label="Lisans Durumu" value={profile.education_status} />
+                  <DisplayRow label="Üniversite" value={profile.university} />
+                  <DisplayRow label="Bölüm" value={profile.department} />
+                </div>
+              }
+              editContent={
+                <div className="space-y-4">
+                  <div>
+                    <label className="label">Lisans Kaçıncı Sınıftasınız?</label>
+                    <select value={educationStatus} onChange={e => setEducationStatus(e.target.value)} className="input bg-surface-50 focus:bg-white">
+                      <option value="">Seçiniz</option>
+                      <option value="Hazırlık">Hazırlık</option>
+                      <option value="1. Sınıf">1. Sınıf</option>
+                      <option value="2. Sınıf">2. Sınıf</option>
+                      <option value="3. Sınıf">3. Sınıf</option>
+                      <option value="4. Sınıf">4. Sınıf</option>
+                      <option value="5. Sınıf">5. Sınıf</option>
+                      <option value="6. Sınıf">6. Sınıf</option>
+                      <option value="Yüksek Lisans / Doktora">Yüksek Lisans / Doktora</option>
+                      <option value="Mezun">Mezun</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="label">Üniversite</label>
+                      <SearchableSelect options={allUniversities} value={university} onChange={setUniversity} placeholder="Üniversite Ara..." />
                     </div>
-                    <span className="text-sm text-surface-700">{exp}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          </div>
+                    <div>
+                      <label className="label">Bölüm</label>
+                      <SearchableSelect options={allDepartments} value={department} onChange={setDepartment} placeholder="Bölüm Ara..." />
+                    </div>
+                  </div>
+                </div>
+              }
+            />
+
+            <FieldGroup
+              title="Kariyer Bilgileri"
+              icon={
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+              }
+              isEditing={editingSection === 'alumni_career'}
+              onEdit={() => handleEdit('alumni_career')}
+              onCancel={handleCancel}
+              saving={isSaving}
+              onSave={() => saveSection({
+                is_working: isWorking,
+                company_name: isWorking ? companyName : null,
+                company_logo: isWorking ? companyLogo : null,
+                work_title: isWorking ? workTitle : null,
+              })}
+              displayContent={
+                <div className="flex flex-col">
+                  <DisplayRow 
+                    label="Çalışma Durumu" 
+                    value={
+                      <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${profile.is_working ? 'bg-emerald-50 text-emerald-700' : 'bg-surface-100 text-surface-600'}`}>
+                        {profile.is_working ? 'Çalışıyor' : 'Çalışmıyor'}
+                      </span>
+                    } 
+                  />
+                  {profile.is_working && (
+                    <>
+                      <DisplayRow 
+                        label="Şirket" 
+                        value={
+                          <div className="flex items-center gap-2">
+                            {profile.company_logo && <img src={profile.company_logo} alt="logo" className="w-5 h-5 rounded-sm object-contain bg-white" />}
+                            <span>{profile.company_name}</span>
+                          </div>
+                        } 
+                      />
+                      <DisplayRow label="Çalışma Düzeyi" value={profile.work_title} />
+                    </>
+                  )}
+                </div>
+              }
+              editContent={
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between p-4 rounded-xl border border-surface-200 bg-surface-50/50">
+                    <div>
+                      <div className="text-sm font-semibold text-surface-900">Aktif Olarak Çalışıyor musunuz?</div>
+                      <div className="text-xs text-surface-500 mt-0.5">Bir şirkette veya kurumda çalışıyorsanız işaretleyin</div>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer scale-110">
+                      <input type="checkbox" className="sr-only peer" checked={isWorking} onChange={(e) => setIsWorking(e.target.checked)} />
+                      <div className="w-11 h-6 bg-surface-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-surface-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-500"></div>
+                    </label>
+                  </div>
+                  {isWorking && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in slide-in-from-top-2 pt-2">
+                      <div>
+                        <label className="label">Şirket Adı</label>
+                        <CompanyAutocomplete value={companyName} logo={companyLogo} onChange={(n, l) => { setCompanyName(n); setCompanyLogo(l); }} />
+                      </div>
+                      <div>
+                        <label className="label">Çalışma Düzeyi</label>
+                        <select value={workTitle} onChange={e => setWorkTitle(e.target.value)} className="input bg-surface-50 focus:bg-white">
+                          <option value="">Seçiniz</option>
+                          <option value="Stajyer">Stajyer</option>
+                          <option value="Yeni Mezun / Junior">Yeni Mezun / Junior</option>
+                          <option value="Uzman / Mid-Level">Uzman / Mid-Level</option>
+                          <option value="Kıdemli / Senior">Kıdemli / Senior</option>
+                          <option value="Yönetici / Manager">Yönetici / Manager</option>
+                          <option value="Kurucu / Founder">Kurucu / Founder</option>
+                          <option value="Freelance / Bağımsız">Freelance / Bağımsız</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              }
+            />
+
+            <FieldGroup
+              title="Bağlantılar"
+              icon={
+                <svg className="w-5 h-5 text-[#0A66C2]" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+                </svg>
+              }
+              isEditing={editingSection === 'alumni_links'}
+              onEdit={() => handleEdit('alumni_links')}
+              onCancel={handleCancel}
+              saving={isSaving}
+              onSave={() => saveSection({ linkedin_url: linkedinUrl || null })}
+              displayContent={
+                <div className="flex flex-col">
+                  <DisplayRow 
+                    label="LinkedIn Profili" 
+                    value={
+                      profile.linkedin_url ? (
+                        <a href={profile.linkedin_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0A66C2]/10 text-[#0A66C2] font-semibold hover:bg-[#0A66C2]/20 transition-colors w-fit">
+                          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+                          Profili Görüntüle
+                        </a>
+                      ) : null
+                    } 
+                  />
+                </div>
+              }
+              editContent={
+                <div>
+                  <label className="label">LinkedIn Profil Linki</label>
+                  <input type="url" value={linkedinUrl} onChange={e => setLinkedinUrl(e.target.value)} className="input bg-surface-50 focus:bg-white" placeholder="https://linkedin.com/in/username" />
+                </div>
+              }
+            />
+
+            <FieldGroup
+              title="Mentörlük Tercihleri"
+              icon={
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              }
+              isEditing={editingSection === 'alumni_mentorship'}
+              onEdit={() => handleEdit('alumni_mentorship')}
+              onCancel={handleCancel}
+              saving={isSaving}
+              onSave={() => saveSection({
+                mentorship_capacity: mentorshipCapacity,
+                mentorship_topics: alumniMentorshipTopics
+              })}
+              displayContent={
+                <div className="flex flex-col">
+                  <DisplayRow label="Kapasite" value={`En fazla ${profile.mentorship_capacity} öğrenci`} />
+                  <DisplayRow label="Mentorluk Konuları" value={<TagList items={profile.mentorship_topics || []} theme="brand" />} />
+                </div>
+              }
+              editContent={
+                <div className="space-y-5">
+                  <div>
+                    <label className="label">Mentörlük Kapasitesi</label>
+                    <select value={mentorshipCapacity} onChange={e => setMentorshipCapacity(parseInt(e.target.value))} className="input w-full sm:w-64 bg-surface-50 focus:bg-white">
+                      <option value={1}>1 Öğrenciye Kadar</option>
+                      <option value={2}>2 Öğrenciye Kadar</option>
+                      <option value={3}>3 Öğrenciye Kadar</option>
+                    </select>
+                    <p className="text-xs text-surface-500 mt-2 ml-1">Aynı anda en fazla kaç öğrenciye mentörlük yapabilirsiniz?</p>
+                  </div>
+                  <div>
+                    <label className="label mb-3">Hangi Konularda Mentörlük Verebilirsiniz?</label>
+                    <div className="grid grid-cols-1 gap-2.5">
+                      {ALUMNI_TOPICS_LIST.map((topic) => (
+                        <label key={topic} className="flex items-center gap-3 p-3.5 rounded-xl border border-surface-200 cursor-pointer hover:bg-surface-50 hover:border-surface-300 transition-all group/checkbox">
+                          <input
+                            type="checkbox"
+                            checked={alumniMentorshipTopics.includes(topic)}
+                            onChange={(e) => {
+                              if (e.target.checked) setAlumniMentorshipTopics([...alumniMentorshipTopics, topic]);
+                              else setAlumniMentorshipTopics(alumniMentorshipTopics.filter(t => t !== topic));
+                            }}
+                            className="w-5 h-5 rounded-[6px] border-surface-300 text-brand-500 focus:ring-brand-500/30 transition-colors"
+                          />
+                          <span className="text-sm font-medium text-surface-700 group-hover/checkbox:text-surface-900">{topic}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              }
+            />
+          </>
         )}
 
-        <div className="flex justify-end">
-          <button type="submit" disabled={saving} className="btn-primary">
-            {saving ? 'Kaydediliyor...' : 'Kaydet'}
-          </button>
-        </div>
-      </form>
+        {profile.role === 'student' && (
+          <>
+            <FieldGroup
+              title="Eğitim Durumu"
+              icon={
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14zm-4 6v-7.5l4-2.222" />
+                </svg>
+              }
+              isEditing={editingSection === 'student_grade'}
+              onEdit={() => handleEdit('student_grade')}
+              onCancel={handleCancel}
+              saving={isSaving}
+              onSave={() => saveSection({ current_grade: currentGrade })}
+              displayContent={
+                <div className="flex flex-col">
+                  <DisplayRow label="Mevcut Sınıf" value={profile.current_grade} />
+                </div>
+              }
+              editContent={
+                <div>
+                  <label className="label">Kaçıncı Sınıftasın?</label>
+                  <select value={currentGrade} onChange={e => setCurrentGrade(e.target.value)} className="input w-full sm:w-64 bg-surface-50 focus:bg-white">
+                    <option value="">Seçiniz</option>
+                    <option value="Hazırlık">Hazırlık</option>
+                    <option value="9. Sınıf">9. Sınıf</option>
+                    <option value="10. Sınıf">10. Sınıf</option>
+                    <option value="11. Sınıf">11. Sınıf</option>
+                    <option value="12. Sınıf">12. Sınıf</option>
+                    <option value="Mezun (Sınava Hazırlanıyor)">Mezun (Sınava Hazırlanıyor)</option>
+                  </select>
+                </div>
+              }
+            />
+
+            <FieldGroup
+              title="Akademik Hedefler"
+              icon={
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              }
+              isEditing={editingSection === 'student_targets'}
+              onEdit={() => handleEdit('student_targets')}
+              onCancel={handleCancel}
+              saving={isSaving}
+              onSave={() => saveSection({ target_universities: targetUniversities, target_departments: targetDepartments })}
+              displayContent={
+                <div className="flex flex-col">
+                  <DisplayRow label="Hedef Üniversiteler" value={<TagList items={profile.target_universities || []} theme="brand" />} />
+                  <DisplayRow label="Hedef Bölümler" value={<TagList items={profile.target_departments || []} />} />
+                </div>
+              }
+              editContent={
+                <div className="space-y-5">
+                  <div>
+                    <label className="label">Hedef Üniversiteler</label>
+                    <MultiSearchableSelect options={allUniversities} value={targetUniversities} onChange={setTargetUniversities} placeholder="Üniversite ara..." />
+                  </div>
+                  <div>
+                    <label className="label">Hedef Bölümler</label>
+                    <MultiSearchableSelect options={allDepartments} value={targetDepartments} onChange={setTargetDepartments} placeholder="Bölüm ara..." />
+                  </div>
+                </div>
+              }
+            />
+
+            <FieldGroup
+              title="Mentörlük Beklentileri"
+              icon={
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              }
+              isEditing={editingSection === 'student_expectations'}
+              onEdit={() => handleEdit('student_expectations')}
+              onCancel={handleCancel}
+              saving={isSaving}
+              onSave={() => saveSection({ mentorship_expectations: expectations })}
+              displayContent={
+                <div className="flex flex-col">
+                  <DisplayRow label="Beklentiler" value={<TagList items={profile.mentorship_expectations || []} theme="brand" />} />
+                </div>
+              }
+              editContent={
+                <div className="space-y-3">
+                  <label className="label mb-2">Mentorluk Beklentisi</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {EXPECTATIONS_LIST.map((exp) => (
+                      <label key={exp} className="flex items-center gap-3 p-3.5 rounded-xl border border-surface-200 cursor-pointer hover:bg-surface-50 hover:border-surface-300 transition-all group/checkbox">
+                        <input
+                          type="checkbox"
+                          checked={expectations.includes(exp)}
+                          onChange={() => setExpectations(prev => prev.includes(exp) ? prev.filter(e => e !== exp) : [...prev, exp])}
+                          className="w-5 h-5 rounded-[6px] border-surface-300 text-brand-500 focus:ring-brand-500/30 transition-colors"
+                        />
+                        <span className="text-sm font-medium text-surface-700 group-hover/checkbox:text-surface-900">{exp}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              }
+            />
+          </>
+        )}
+      </div>
     </div>
   );
 }

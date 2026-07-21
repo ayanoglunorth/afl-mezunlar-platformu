@@ -164,36 +164,52 @@ export function RegisterForm() {
           return;
         }
 
-        if (authData.user) {
-          // Update profile with alumni data
-          await supabase
-            .from('profiles')
-            .update({
-              student_number: registryEntry.student_number,
-              graduation_year: registryEntry.graduation_year,
-              field_of_study: registryEntry.field_of_study,
-              university: selectedUniversity,
-              department: selectedDepartment,
-              education_status: educationStatus,
-              is_working: isWorking,
-              company_name: isWorking ? companyName : null,
-              company_logo: isWorking ? companyLogo : null,
-              work_title: isWorking ? workTitle : null,
-              linkedin_url: linkedinUrl || null,
-              mentorship_capacity: mentorshipCapacity,
-              mentorship_topics: alumniMentorshipTopics,
-              is_verified: true,
-            })
-            .eq('id', authData.user.id);
+        if (authData.user?.identities && authData.user.identities.length === 0) {
+          setError('Bu e-posta adresi sistemde zaten kayıtlı. Lütfen giriş yapın veya farklı bir adres kullanın.');
+          setLoading(false);
+          return;
+        }
 
-          // Mark registry entry as claimed
-          await supabase
-            .from('alumni_registry')
-            .update({
-              is_claimed: true,
-              claimed_by: authData.user.id,
-            })
-            .eq('id', registryEntry.id);
+        if (authData.user) {
+          // Update profile with alumni data via API to bypass RLS when not yet logged in
+          const updates = {
+            student_number: registryEntry.student_number,
+            graduation_year: registryEntry.graduation_year,
+            field_of_study: registryEntry.field_of_study,
+            university: selectedUniversity,
+            department: selectedDepartment,
+            education_status: educationStatus,
+            is_working: isWorking,
+            company_name: isWorking ? companyName : null,
+            company_logo: isWorking ? companyLogo : null,
+            work_title: isWorking ? workTitle : null,
+            linkedin_url: linkedinUrl || null,
+            mentorship_capacity: mentorshipCapacity,
+            mentorship_topics: alumniMentorshipTopics,
+            is_verified: true,
+          };
+          
+          try {
+            const res = await fetch('/api/auth/register-update', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                userId: authData.user.id,
+                role: 'alumni',
+                registryEntryId: registryEntry.id,
+                updates
+              })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              console.error("API Error details:", data);
+              setError(`Kayıt olurken bir hata oluştu: ${data.error || 'Bilinmeyen hata'}`);
+              setLoading(false);
+              return;
+            }
+          } catch (e) {
+            console.error("Fetch Error:", e);
+          }
         }
       } else {
         // Student registration
@@ -217,21 +233,41 @@ export function RegisterForm() {
           return;
         }
 
-        if (authData.user) {
-          const { error: updateError } = await supabase
-            .from('profiles')
-            .update({
-              student_number: studentSchoolNumber,
-              current_grade: currentGrade,
-              field_of_study: targetField,
-              target_departments: targetDepartments,
-              target_universities: targetUniversities,
-              mentorship_expectations: expectations,
-            })
-            .eq('id', authData.user.id);
+        if (authData.user?.identities && authData.user.identities.length === 0) {
+          setError('Bu e-posta adresi sistemde zaten kayıtlı. Lütfen giriş yapın veya farklı bir adres kullanın.');
+          setLoading(false);
+          return;
+        }
 
-          if (updateError) {
-            console.error("Profile update error:", updateError);
+        if (authData.user) {
+          const updates = {
+            student_number: studentSchoolNumber,
+            current_grade: currentGrade,
+            field_of_study: targetField,
+            target_departments: targetDepartments,
+            target_universities: targetUniversities,
+            mentorship_expectations: expectations,
+          };
+          
+          try {
+            const res = await fetch('/api/auth/register-update', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                userId: authData.user.id,
+                role: 'student',
+                updates
+              })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              console.error("API Error details:", data);
+              setError(`Kayıt olurken bir hata oluştu: ${data.error || 'Bilinmeyen hata'}`);
+              setLoading(false);
+              return;
+            }
+          } catch (e) {
+            console.error("Fetch Error:", e);
           }
         }
       }
