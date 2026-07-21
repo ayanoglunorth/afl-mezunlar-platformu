@@ -60,7 +60,7 @@ export default async function ForumPage() {
           return (
             <Link
               key={cat.id}
-              href={`/panel/forum/${cat.slug}`}
+              href={`/forum/${cat.slug}`}
               className="card-hover group"
             >
               <div className="flex items-start gap-4">

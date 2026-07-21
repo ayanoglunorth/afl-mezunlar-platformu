@@ -211,7 +211,7 @@ export default function MatchingPage() {
                     {match.other_profile.university || 'Üniversite belirtilmemiş'}
                   </p>
                 </div>
-                <a href={`/panel/mesajlar`} className="btn-ghost text-xs py-1.5 px-3">
+                <a href={`/mesajlar`} className="btn-ghost text-xs py-1.5 px-3">
                   Mesaj
                 </a>
               </div>

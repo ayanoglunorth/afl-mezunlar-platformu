@@ -19,7 +19,7 @@ export default async function AdminLayout({
     .eq('id', user.id)
     .single();
 
-  if (profile?.role !== 'admin') redirect('/panel');
+  if (profile?.role !== 'admin') redirect('/profil');
 
   return (
     <div className="min-h-[100dvh] bg-surface-0">

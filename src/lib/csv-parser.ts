@@ -86,8 +86,14 @@ export function parseAlumniCSV(data: unknown[][]): CSVParseResult {
     return result;
   }
 
+  // Fix for semicolon-separated CSVs parsed as single column by XLSX
+  let processedData = data;
+  if (data[0].length === 1 && String(data[0][0] || '').includes(';')) {
+    processedData = data.map(row => String(row[0] || '').split(';').map(c => c.trim()));
+  }
+
   // First row is headers
-  const headers = data[0].map(h => String(h || ''));
+  const headers = processedData[0].map(h => String(h || ''));
   
   // Find column indices
   const seqIdx = findColumn(headers, COLUMN_MAPPINGS.sequence);
@@ -106,8 +112,8 @@ export function parseAlumniCSV(data: unknown[][]): CSVParseResult {
   }
 
   // Parse data rows
-  for (let i = 1; i < data.length; i++) {
-    const row = data[i];
+  for (let i = 1; i < processedData.length; i++) {
+    const row = processedData[i];
     result.totalRows++;
 
     if (!row || row.length === 0 || row.every(cell => !cell)) {

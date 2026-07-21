@@ -90,7 +90,7 @@ export default function MessagesPage() {
           {rooms.map((room) => (
             <Link
               key={room.id}
-              href={`/panel/sohbet/${room.id}`}
+              href={`/sohbet/${room.id}`}
               className="card-hover flex items-center gap-4"
             >
               <div className="w-11 h-11 rounded-xl bg-brand-500/10 flex items-center justify-center flex-shrink-0">

@@ -16,11 +16,12 @@ const allDepartments = Array.from(new Set(
 )).sort((a, b) => a.localeCompare(b, 'tr-TR'));
 
 const EXPECTATIONS_LIST = [
-  'Meslek ve bölüm seçimi konusunda kararsızlık yaşıyorum',
-  'YKS çalışma düzeni, motivasyon ve programlama desteği',
-  'Üniversite hayatı, yurt dışı imkanları ve stajlar hakkında vizyon',
-  'Girişimcilik ve projeler konusunda rehberlik',
-  'Sadece fikir alışverişi yapabileceğim bir mentor',
+  'Meslek ve Bölüm Seçimi',
+  'YKS Çalışma Düzeni ve Motivasyon',
+  'Üniversite, Staj ve Yurt Dışı',
+  'Girişimcilik ve Projeler',
+  'Sınav Stresi Yönetimi',
+  'Genel Fikir Alışverişi',
 ];
 
 export default function ProfilePage() {
@@ -28,16 +29,14 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
-  
-  // Common
-  const [bio, setBio] = useState('');
-  
+
   // Alumni
   const [university, setUniversity] = useState('');
   const [department, setDepartment] = useState('');
   const [companyName, setCompanyName] = useState('');
+  const [workTitle, setWorkTitle] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
-  
+
   // Student
   const [currentGrade, setCurrentGrade] = useState('');
   const [targetUniversities, setTargetUniversities] = useState<string[]>([]);
@@ -60,12 +59,12 @@ export default function ProfilePage() {
 
       if (data) {
         setProfile(data);
-        setBio(data.bio || '');
-        
+
         if (data.role === 'alumni') {
           setUniversity(data.university || '');
           setDepartment(data.department || '');
           setCompanyName(data.company_name || '');
+          setWorkTitle(data.work_title || '');
           setLinkedinUrl(data.linkedin_url || '');
         } else if (data.role === 'student') {
           setCurrentGrade(data.current_grade || '');
@@ -90,9 +89,7 @@ export default function ProfilePage() {
     setSaving(true);
     setSuccess(false);
 
-    let updates: Partial<Profile> = {
-      bio,
-    };
+    let updates: Partial<Profile> = {};
 
     if (profile?.role === 'alumni') {
       updates = {
@@ -100,6 +97,7 @@ export default function ProfilePage() {
         university,
         department,
         company_name: companyName,
+        work_title: workTitle,
         linkedin_url: linkedinUrl,
         is_profile_complete: !!(university && department),
       };
@@ -186,6 +184,30 @@ export default function ProfilePage() {
               <label htmlFor="companyName" className="label">Şirket (Çalışıyorsanız)</label>
               <input id="companyName" type="text" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="input" placeholder="Örn: Google" />
             </div>
+
+            {companyName && (
+              <div>
+                <label htmlFor="workTitle" className="label">Çalışma Düzeyi</label>
+                <select
+                  id="workTitle"
+                  value={workTitle}
+                  onChange={(e) => {
+                    setWorkTitle(e.target.value);
+                    saveProfile('work_title', e.target.value);
+                  }}
+                  className="input appearance-none bg-white"
+                >
+                  <option value="">Seçiniz</option>
+                  <option value="Stajyer">Stajyer</option>
+                  <option value="Yeni Mezun / Junior">Yeni Mezun / Junior</option>
+                  <option value="Uzman / Mid-Level">Uzman / Mid-Level</option>
+                  <option value="Kıdemli / Senior">Kıdemli / Senior</option>
+                  <option value="Yönetici / Manager">Yönetici / Manager</option>
+                  <option value="Kurucu / Founder">Kurucu / Founder</option>
+                  <option value="Freelance / Bağımsız">Freelance / Bağımsız</option>
+                </select>
+              </div>
+            )}
             <div>
               <label htmlFor="linkedinUrl" className="label">LinkedIn URL</label>
               <input id="linkedinUrl" type="url" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} className="input" placeholder="https://linkedin.com/in/..." />
@@ -206,22 +228,48 @@ export default function ProfilePage() {
               </select>
             </div>
             <div>
-              <label className="label">Hedef Üniversiteler</label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="label mb-0">Hedef Üniversiteler</label>
+                <span className="text-[10px] text-brand-600 font-medium bg-brand-50 px-2 py-0.5 rounded-full border border-brand-100 flex items-center gap-1">
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  Otomatik Kaydedilir
+                </span>
+              </div>
               <MultiSearchableSelect
                 id="targetUniversities"
                 options={allUniversities}
                 value={targetUniversities}
-                onChange={setTargetUniversities}
+                onChange={async (vals) => {
+                  setTargetUniversities(vals);
+                  if (profile) {
+                    await supabase.from('profiles').update({ target_universities: vals }).eq('id', profile.id);
+                  }
+                }}
                 placeholder="Üniversite ara..."
               />
             </div>
             <div>
-              <label className="label">Hedef Bölümler</label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="label mb-0">Hedef Bölümler</label>
+                <span className="text-[10px] text-brand-600 font-medium bg-brand-50 px-2 py-0.5 rounded-full border border-brand-100 flex items-center gap-1">
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  Otomatik Kaydedilir
+                </span>
+              </div>
               <MultiSearchableSelect
                 id="targetDepartments"
                 options={allDepartments}
                 value={targetDepartments}
-                onChange={setTargetDepartments}
+                onChange={async (vals) => {
+                  setTargetDepartments(vals);
+                  if (profile) {
+                    await supabase.from('profiles').update({ target_departments: vals }).eq('id', profile.id);
+                  }
+                }}
                 placeholder="Bölüm ara..."
               />
             </div>
@@ -245,18 +293,6 @@ export default function ProfilePage() {
             </div>
           </div>
         )}
-
-        <div>
-          <label htmlFor="bio" className="label">Hakkımda</label>
-          <textarea
-            id="bio"
-            value={bio}
-            onChange={(e) => setBio(e.target.value)}
-            placeholder="Kendinden kısaca bahset..."
-            rows={3}
-            className="input resize-none"
-          />
-        </div>
 
         <div className="flex justify-end">
           <button type="submit" disabled={saving} className="btn-primary">

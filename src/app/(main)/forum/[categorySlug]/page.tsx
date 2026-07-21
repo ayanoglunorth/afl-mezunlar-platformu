@@ -172,7 +172,7 @@ export default function CategoryPage() {
           {threads.map((thread) => (
             <Link
               key={thread.id}
-              href={`/panel/forum/konu/${thread.id}`}
+              href={`/forum/konu/${thread.id}`}
               className="card-hover block group"
             >
               <div className="flex items-start gap-4">

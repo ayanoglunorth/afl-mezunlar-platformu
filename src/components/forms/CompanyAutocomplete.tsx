@@ -15,6 +15,12 @@ export const CompanyAutocomplete = ({
   const [isOpen, setIsOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [imageError, setImageError] = useState<Record<string, boolean>>({});
+  const [inputLogoError, setInputLogoError] = useState(false);
+
+  useEffect(() => {
+    setInputLogoError(false);
+  }, [logo]);
 
   useEffect(() => {
     if (!query || query === value) {
@@ -44,9 +50,18 @@ export const CompanyAutocomplete = ({
     <div className="relative">
       <div className="relative">
         {logo && (
-          <div className="absolute left-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded overflow-hidden bg-surface-100 flex items-center justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={logo} alt="" className="w-full h-full object-contain" />
+          <div className="absolute left-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded overflow-hidden bg-brand-500/10 flex items-center justify-center text-brand-500 text-xs font-bold">
+            {!inputLogoError ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img 
+                src={logo} 
+                alt="" 
+                className="w-full h-full object-contain bg-white" 
+                onError={() => setInputLogoError(true)} 
+              />
+            ) : (
+              <span>{query.charAt(0)}</span>
+            )}
           </div>
         )}
         <input
@@ -75,30 +90,41 @@ export const CompanyAutocomplete = ({
 
       {isOpen && suggestions.length > 0 && (
         <ul className="absolute z-10 w-full mt-1 bg-white border border-surface-200 rounded-lg shadow-lg max-h-60 overflow-auto">
-          {suggestions.map((company) => (
-            <li
-              key={company.domain}
-              className="px-4 py-2 hover:bg-surface-50 cursor-pointer flex items-center gap-3"
-              onClick={() => {
-                setQuery(company.name);
-                onChange(company.name, company.logo);
-                setIsOpen(false);
-              }}
-            >
-              {company.logo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={company.logo} alt="" className="w-6 h-6 rounded object-contain bg-surface-100" />
-              ) : (
-                <div className="w-6 h-6 rounded bg-surface-100" />
-              )}
-              <div>
-                <div className="text-sm font-medium text-surface-900">{company.name}</div>
-                <div className="text-xs text-surface-500">{company.domain}</div>
-              </div>
-            </li>
-          ))}
+          {suggestions.map((company) => {
+            const logoUrl = company.logo || `https://logo.debounce.com/${company.domain}`;
+            return (
+              <li
+                key={company.domain}
+                className="px-4 py-2 hover:bg-surface-50 cursor-pointer flex items-center gap-3"
+                onClick={() => {
+                  setQuery(company.name);
+                  onChange(company.name, logoUrl);
+                  setIsOpen(false);
+                }}
+              >
+                <div className="w-6 h-6 rounded flex-shrink-0 bg-brand-500/10 flex items-center justify-center text-brand-500 text-xs font-bold overflow-hidden">
+                  {!imageError[company.domain] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img 
+                      src={logoUrl} 
+                      alt="" 
+                      className="w-full h-full object-contain bg-white" 
+                      onError={() => setImageError(prev => ({ ...prev, [company.domain]: true }))}
+                    />
+                  ) : (
+                    <span>{company.name.charAt(0)}</span>
+                  )}
+                </div>
+                <div>
+                  <div className="text-sm font-medium text-surface-900">{company.name}</div>
+                  <div className="text-xs text-surface-500">{company.domain}</div>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
   );
 };
+

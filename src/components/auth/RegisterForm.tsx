@@ -48,6 +48,7 @@ export function RegisterForm() {
   const [isWorking, setIsWorking] = useState(false);
   const [companyName, setCompanyName] = useState('');
   const [companyLogo, setCompanyLogo] = useState('');
+  const [workTitle, setWorkTitle] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
   const [mentorshipCapacity, setMentorshipCapacity] = useState(1);
   const [alumniMentorshipTopics, setAlumniMentorshipTopics] = useState<string[]>([]);
@@ -105,7 +106,7 @@ export function RegisterForm() {
           const constructedStudentNumber = `${graduationYear}${schoolNumber}`;
           const parsed = parseStudentNumber(constructedStudentNumber);
           if (!parsed) {
-            setError('Geçersiz mezuniyet yılı veya okul numarası formatı.');
+            setError('Geçersiz mezuniyet yılı veya lise okul numarası formatı.');
             setLoading(false);
             return;
           }
@@ -177,6 +178,7 @@ export function RegisterForm() {
               is_working: isWorking,
               company_name: isWorking ? companyName : null,
               company_logo: isWorking ? companyLogo : null,
+              work_title: isWorking ? workTitle : null,
               linkedin_url: linkedinUrl || null,
               mentorship_capacity: mentorshipCapacity,
               mentorship_topics: alumniMentorshipTopics,
@@ -227,7 +229,7 @@ export function RegisterForm() {
               mentorship_expectations: expectations,
             })
             .eq('id', authData.user.id);
-            
+
           if (updateError) {
             console.error("Profile update error:", updateError);
           }
@@ -390,7 +392,7 @@ export function RegisterForm() {
                   </div>
                   {!forgotSchoolNumber && (
                     <div>
-                      <label htmlFor="schoolNumber" className="label">Okul Numarası</label>
+                      <label htmlFor="schoolNumber" className="label">Lise Okul Numarası</label>
                       <input
                         id="schoolNumber"
                         type="number"
@@ -416,24 +418,50 @@ export function RegisterForm() {
                     className="w-4 h-4 rounded border-surface-300 text-brand-500 focus:ring-brand-500"
                   />
                   <label htmlFor="forgotSchoolNumber" className="text-sm text-surface-600 cursor-pointer select-none">
-                    Okul numaramı hatırlamıyorum
+                    Lise okul numaramı hatırlamıyorum
                   </label>
                 </div>
 
                 <div>
-                  <label htmlFor="university" className="label">Şu Anki Üniversite</label>
-                  <SearchableSelect
-                    id="university"
-                    options={Object.keys(universitiesData)}
-                    value={selectedUniversity}
-                    onChange={(val) => {
-                      setSelectedUniversity(val);
-                      setSelectedFaculty('');
-                      setSelectedDepartment('');
-                    }}
-                    placeholder="Üniversite Ara..."
-                  />
+                  <label htmlFor="educationStatus" className="label">Lisans Kaçıncı Sınıftasınız?</label>
+                  <select
+                    id="educationStatus"
+                    value={educationStatus}
+                    onChange={(e) => setEducationStatus(e.target.value)}
+                    required
+                    className="input appearance-none bg-white"
+                  >
+                    <option value="">Seçiniz</option>
+                    <option value="Hazırlık">Hazırlık</option>
+                    <option value="1. Sınıf">1. Sınıf</option>
+                    <option value="2. Sınıf">2. Sınıf</option>
+                    <option value="3. Sınıf">3. Sınıf</option>
+                    <option value="4. Sınıf">4. Sınıf</option>
+                    <option value="5. Sınıf">5. Sınıf</option>
+                    <option value="6. Sınıf">6. Sınıf</option>
+                    <option value="Yüksek Lisans / Doktora">Yüksek Lisans / Doktora</option>
+                    <option value="Mezun">Mezun</option>
+                  </select>
                 </div>
+
+                {educationStatus && (
+                  <div className="animate-in fade-in slide-in-from-top-2 duration-300">
+                    <label htmlFor="university" className="label">
+                      {educationStatus === 'Mezun' ? 'Mezun Olduğunuz Üniversite' : 'Okumakta Olduğunuz Üniversite'}
+                    </label>
+                    <SearchableSelect
+                      id="university"
+                      options={Object.keys(universitiesData)}
+                      value={selectedUniversity}
+                      onChange={(val) => {
+                        setSelectedUniversity(val);
+                        setSelectedFaculty('');
+                        setSelectedDepartment('');
+                      }}
+                      placeholder="Üniversite Ara..."
+                    />
+                  </div>
+                )}
 
                 {selectedUniversity && (
                   <div>
@@ -478,22 +506,6 @@ export function RegisterForm() {
 
             {step === 4 && role === 'alumni' && (
               <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 fade-in">
-                <div>
-                  <label htmlFor="educationStatus" className="label">Eğitim Durumu</label>
-                  <select
-                    id="educationStatus"
-                    value={educationStatus}
-                    onChange={(e) => setEducationStatus(e.target.value)}
-                    required
-                    className="input appearance-none bg-white"
-                  >
-                    <option value="">Seçiniz</option>
-                    <option value="Lisans Öğrencisi">Lisans Öğrencisi</option>
-                    <option value="Yüksek Lisans / Doktora">Yüksek Lisans / Doktora</option>
-                    <option value="Mezun">Mezun</option>
-                  </select>
-                </div>
-
                 <div className="flex items-center justify-between p-3 rounded-lg border border-surface-200 bg-surface-50">
                   <div>
                     <div className="text-sm font-medium text-surface-900">Çalışıyor musunuz?</div>
@@ -517,16 +529,37 @@ export function RegisterForm() {
                 </div>
 
                 {isWorking && (
-                  <div className="animate-in slide-in-from-top-2 duration-200">
-                    <label className="label">Şirket Adı</label>
-                    <CompanyAutocomplete
-                      value={companyName}
-                      logo={companyLogo}
-                      onChange={(name, logo) => {
-                        setCompanyName(name);
-                        setCompanyLogo(logo);
-                      }}
-                    />
+                  <div className="animate-in slide-in-from-top-2 duration-200 space-y-4">
+                    <div>
+                      <label className="label">Şirket Adı</label>
+                      <CompanyAutocomplete
+                        value={companyName}
+                        logo={companyLogo}
+                        onChange={(name, logo) => {
+                          setCompanyName(name);
+                          setCompanyLogo(logo);
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="workTitle" className="label">Çalışma Düzeyi</label>
+                      <select
+                        id="workTitle"
+                        value={workTitle}
+                        onChange={(e) => setWorkTitle(e.target.value)}
+                        required={isWorking}
+                        className="input appearance-none bg-white"
+                      >
+                        <option value="">Seçiniz</option>
+                        <option value="Stajyer">Stajyer</option>
+                        <option value="Yeni Mezun / Junior">Yeni Mezun / Junior</option>
+                        <option value="Uzman / Mid-Level">Uzman / Mid-Level</option>
+                        <option value="Kıdemli / Senior">Kıdemli / Senior</option>
+                        <option value="Yönetici / Manager">Yönetici / Manager</option>
+                        <option value="Kurucu / Founder">Kurucu / Founder</option>
+                        <option value="Freelance / Bağımsız">Freelance / Bağımsız</option>
+                      </select>
+                    </div>
                   </div>
                 )}
 
@@ -679,10 +712,12 @@ export function RegisterForm() {
                   <label className="label">Mentorluk Beklentisi</label>
                   <div className="space-y-2 mt-2">
                     {[
-                      'Meslek ve bölüm seçimi konusunda kararsızlık yaşıyorum',
-                      'YKS çalışma düzeni, motivasyon ve programlama desteği',
-                      'Üniversite hayatı, yurt dışı imkanları ve stajlar hakkında vizyon',
-                      'Sınav stresi ve psikolojik süreç yönetimi'
+                      'Meslek ve Bölüm Seçimi',
+                      'YKS Çalışma Düzeni ve Motivasyon',
+                      'Üniversite, Staj ve Yurt Dışı',
+                      'Girişimcilik ve Projeler',
+                      'Sınav Stresi Yönetimi',
+                      'Genel Fikir Alışverişi',
                     ].map(exp => (
                       <label key={exp} className="flex items-start gap-3 cursor-pointer group">
                         <div className="relative flex items-center justify-center w-5 h-5 mt-0.5 border rounded border-surface-300 group-hover:border-brand-500 bg-white transition-colors">

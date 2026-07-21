@@ -24,6 +24,7 @@ export interface Profile {
   is_working: boolean;
   company_name: string | null;
   company_logo: string | null;
+  work_title: string | null;
   linkedin_url: string | null;
   mentorship_capacity: number;
   mentorship_topics: string[] | null;
