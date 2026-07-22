@@ -45,7 +45,7 @@ export function Navbar() {
   }
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-surface-0/90 backdrop-blur-md border-b border-surface-200">
+    <nav className="fixed top-0 left-0 right-0 z-50 bg-surface-0/90 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-3 group">
           <Image
@@ -162,7 +162,7 @@ export function Navbar() {
 
       {/* Mobile Menu Overlay */}
       {mobileMenuOpen && (
-        <div className="lg:hidden absolute top-16 left-0 right-0 bg-surface-0 border-b border-surface-200 shadow-lg p-4 space-y-4">
+        <div className="lg:hidden absolute top-16 left-0 right-0 bg-surface-0 shadow-lg p-4 space-y-4">
           {profile && (
             <div className="flex flex-col space-y-3 pb-4 border-b border-surface-100">
               {NAV_ITEMS.map((item) => (

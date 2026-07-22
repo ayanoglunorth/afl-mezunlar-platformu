@@ -42,9 +42,9 @@ export function ProcessExplanation() {
                 <Target weight="duotone" className="w-6 h-6 text-blue-600" />
               </div>
               <div>
-                <h4 className="text-base font-bold text-surface-900 mb-1">1. Hedeflerini Belirle</h4>
+                <h4 className="text-base font-bold text-surface-900 mb-1">1. Hedefini Belirle</h4>
                 <p className="text-sm text-surface-600 leading-relaxed">
-                  Sınıfını, hayalindeki üniversiteleri ve bölümleri profiline ekle. Mentörlükten beklentilerini (ör. sınav stresi, çalışma düzeni) seç.
+                  Profilini oluştur. Özellikle <strong className="text-surface-900 font-semibold">tercih dönemindeysen</strong> ilgilendiğin üniversite ve bölümleri mutlaka ekle.
                 </p>
               </div>
             </div>
@@ -54,9 +54,9 @@ export function ProcessExplanation() {
                 <UsersThree weight="duotone" className="w-6 h-6 text-purple-600" />
               </div>
               <div>
-                <h4 className="text-base font-bold text-surface-900 mb-1">2. Doğru Mezunu Bul</h4>
+                <h4 className="text-base font-bold text-surface-900 mb-1">2. Doğru Mezunla Eşleş</h4>
                 <p className="text-sm text-surface-600 leading-relaxed">
-                  Yapay zeka altyapımız, hedeflerine ve beklentilerine en uygun AFL mezunlarını karşına çıkarsın. Tek tıkla eşleşme isteği gönder.
+                  Sistemin seni, hedeflerine en uygun AFL mezunlarıyla eşleştirmesine izin ver. Tek tıkla mentörlük isteği gönder.
                 </p>
               </div>
             </div>
@@ -66,9 +66,9 @@ export function ProcessExplanation() {
                 <ChatTeardropText weight="duotone" className="w-6 h-6 text-brand-600" />
               </div>
               <div>
-                <h4 className="text-base font-bold text-surface-900 mb-1">3. Sorularını Sor & İlham Al</h4>
+                <h4 className="text-base font-bold text-surface-900 mb-1">3. Tercihlerini Şansa Bırakma</h4>
                 <p className="text-sm text-surface-600 leading-relaxed">
-                  Mezunlarla 14 günlük odaklı sohbet oturumlarında buluş. Birinci elden deneyim dinle, hatalardan ders çıkar ve net bir vizyon kazan.
+                  Şu anki <strong className="text-brand-700 font-semibold bg-brand-50 px-1 rounded">tercih döneminde</strong> aklındaki tüm soruları doğrudan o üniversitede okuyan mezunlarımıza sor, geleceğine net bir yön ver.
                 </p>
               </div>
             </div>
@@ -82,9 +82,9 @@ export function ProcessExplanation() {
                 <GraduationCap weight="duotone" className="w-6 h-6 text-emerald-600" />
               </div>
               <div>
-                <h4 className="text-base font-bold text-surface-900 mb-1">1. Tecrübeni Yeni Nesle Aktar</h4>
+                <h4 className="text-base font-bold text-surface-900 mb-1">1. Tecrübeni Aktar</h4>
                 <p className="text-sm text-surface-600 leading-relaxed">
-                  Okuduğun bölümü ve çalıştığın sektörü profiline ekle. Senin geçtiğin yollardan geçen AFL'li gençlere rehberlik et, vizyonlarını aç.
+                  Eğitim ve iş bilgilerini ekle. Özellikle <strong className="text-surface-900 font-semibold">tercih dönemindeki</strong> AFL'li gençlerin doğru karar vermesine yardımcı ol.
                 </p>
               </div>
             </div>
@@ -96,7 +96,7 @@ export function ProcessExplanation() {
               <div>
                 <h4 className="text-base font-bold text-surface-900 mb-1">2. Sadece Mentör Olma, <span className="text-brand-700">Mentee Ol!</span></h4>
                 <p className="text-sm text-surface-600 leading-relaxed">
-                  Öğrenme hiç bitmez. 1. sınıf öğrencisiysen 4. sınıflardan; yeni mezunsan sektördeki kıdemli AFL mezunlarından (Senior/Yönetici) kariyer tavsiyeleri al.
+                  Üniversitedeysen üst sınıflardan, yeni mezunsan sektördeki tecrübeli (Senior) AFL mezunlarından kariyer tavsiyeleri al.
                 </p>
               </div>
             </div>
@@ -108,7 +108,7 @@ export function ProcessExplanation() {
               <div>
                 <h4 className="text-base font-bold text-surface-900 mb-1">3. Güçlü Bir Network Kur</h4>
                 <p className="text-sm text-surface-600 leading-relaxed">
-                  Farklı sektörlere yayılmış, aynı okulun kültürünü almış binlerce AFL mezunuyla bağlantıda kal. Staj, iş imkanları ve projeler için ağı kullan.
+                  Farklı sektörlerdeki AFL mezunlarıyla bağlantıda kal. Staj, iş imkanları ve yeni projeler için okulunun gücünü kullan.
                 </p>
               </div>
             </div>
