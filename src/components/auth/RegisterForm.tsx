@@ -459,7 +459,7 @@ export function RegisterForm() {
                 </div>
 
                 <div>
-                  <label htmlFor="educationStatus" className="label">Lisans Kaçıncı Sınıftasınız?</label>
+                  <label htmlFor="educationStatus" className="label">Önümüzdeki güz döneminde lisans kaçıncı sınıfta olacaksınız?</label>
                   <select
                     id="educationStatus"
                     value={educationStatus}
