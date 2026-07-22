@@ -8,6 +8,7 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://aflmezunlar.org"),
   title: "AFL Mezun Platformu — Mentorluk & Networking",
   description: "Lise öğrencileri ve mezunlarını buluşturan mentorluk ve networking platformu. Üniversite, Erasmus ve kariyer rehberliği.",
   openGraph: {
