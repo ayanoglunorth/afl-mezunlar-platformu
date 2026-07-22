@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Space_Grotesk } from "next/font/google";
+1import { Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const spaceGrotesk = Space_Grotesk({ 
+const spaceGrotesk = Space_Grotesk({
   subsets: ["latin", "latin-ext"],
   display: 'swap',
 });
@@ -10,6 +10,18 @@ const spaceGrotesk = Space_Grotesk({
 export const metadata: Metadata = {
   title: "AFL Mezun Platformu — Mentorluk & Networking",
   description: "Lise öğrencileri ve mezunlarını buluşturan mentorluk ve networking platformu. Üniversite, Erasmus ve kariyer rehberliği.",
+  openGraph: {
+    title: "AFL Mezun Platformu",
+    description: "Lise öğrencileri ve mezunlarını buluşturan mentorluk ve networking platformu.",
+    url: "https://aflmezunlar.org", // Kendi domaininiz ile değiştirin
+    siteName: "AFL Mezun Platformu",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "AFL Mezun Platformu",
+    description: "Lise öğrencileri ve mezunlarını buluşturan mentorluk ve networking platformu.",
+  },
 };
 
 export default function RootLayout({
