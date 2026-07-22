@@ -76,8 +76,12 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ success: true });
-  } catch (err) {
+  } catch (err: any) {
     console.error('API Error:', err);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ 
+      error: 'Internal server error',
+      details: err?.message || String(err),
+      env_status: `URL: ${!!process.env.NEXT_PUBLIC_SUPABASE_URL}, KEY: ${!!process.env.SUPABASE_SERVICE_ROLE_KEY}`
+    }, { status: 500 });
   }
 }

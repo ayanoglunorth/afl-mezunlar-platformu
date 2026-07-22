@@ -203,7 +203,7 @@ export function RegisterForm() {
             const data = await res.json();
             if (!res.ok) {
               console.error("API Error details:", data);
-              setError(`Kayıt olurken bir hata oluştu: ${data.error || 'Bilinmeyen hata'}`);
+              setError(`Kayıt olurken bir hata oluştu: ${data.error || 'Bilinmeyen hata'} | Detay: ${data.details || ''} | Env: ${data.env_status || ''}`);
               setLoading(false);
               return;
             }
@@ -262,7 +262,7 @@ export function RegisterForm() {
             const data = await res.json();
             if (!res.ok) {
               console.error("API Error details:", data);
-              setError(`Kayıt olurken bir hata oluştu: ${data.error || 'Bilinmeyen hata'}`);
+              setError(`Kayıt olurken bir hata oluştu: ${data.error || 'Bilinmeyen hata'} | Detay: ${data.details || ''} | Env: ${data.env_status || ''}`);
               setLoading(false);
               return;
             }
