@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-1import { Space_Grotesk } from "next/font/google";
+import { Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
 const spaceGrotesk = Space_Grotesk({
