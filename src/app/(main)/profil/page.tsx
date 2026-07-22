@@ -299,7 +299,7 @@ export default function ProfilePage() {
               editContent={
                 <div className="space-y-4">
                   <div>
-                    <label className="label">Lisans Kaçıncı Sınıftasınız?</label>
+                    <label className="label">Önümüzdeki güz döneminde lisans kaçıncı sınıfta olacaksınız?</label>
                     <select value={educationStatus} onChange={e => setEducationStatus(e.target.value)} className="input bg-surface-50 focus:bg-white">
                       <option value="">Seçiniz</option>
                       <option value="Hazırlık">Hazırlık</option>
