@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { CalendarBlank, Clock, Flag, FlagCheckered } from '@phosphor-icons/react';
+import { CalendarBlank, Flag, FlagCheckered } from '@phosphor-icons/react';
 
 const START_DATE = new Date('2026-07-29T00:00:00+03:00');
 const END_DATE = new Date('2026-08-10T23:59:59+03:00');
@@ -15,13 +15,10 @@ interface TimeLeft {
 
 export function YksTimeline() {
   const [timeLeft, setTimeLeft] = useState<TimeLeft>({ days: 0, hours: 0, minutes: 0, seconds: 0 });
-  const [targetDate, setTargetDate] = useState<Date | null>(null);
   const [phase, setPhase] = useState<'upcoming' | 'active' | 'ended'>('upcoming');
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-    
     const calculateTimeLeft = () => {
       const now = new Date();
       let target = START_DATE;
@@ -36,7 +33,6 @@ export function YksTimeline() {
       }
 
       setPhase(currentPhase);
-      setTargetDate(target);
 
       if (currentPhase === 'ended') return { days: 0, hours: 0, minutes: 0, seconds: 0 };
 
@@ -49,13 +45,19 @@ export function YksTimeline() {
       };
     };
 
-    setTimeLeft(calculateTimeLeft());
-    
+    const mountTimer = window.setTimeout(() => {
+      setMounted(true);
+      setTimeLeft(calculateTimeLeft());
+    }, 0);
+
     const timer = setInterval(() => {
       setTimeLeft(calculateTimeLeft());
     }, 1000);
 
-    return () => clearInterval(timer);
+    return () => {
+      window.clearTimeout(mountTimer);
+      clearInterval(timer);
+    };
   }, []);
 
   if (!mounted) return null; // Avoid hydration mismatch
@@ -64,7 +66,7 @@ export function YksTimeline() {
   const now = new Date();
   const totalDuration = END_DATE.getTime() - START_DATE.getTime();
   let progress = 0;
-  
+
   if (phase === 'active') {
     progress = ((now.getTime() - START_DATE.getTime()) / totalDuration) * 100;
   } else if (phase === 'ended') {
@@ -74,7 +76,7 @@ export function YksTimeline() {
   return (
     <div className="w-full max-w-5xl mx-auto px-6 py-16">
       <div className="flex flex-col md:flex-row items-center gap-10 bg-white border border-surface-200/80 rounded-[2rem] p-8 sm:p-12 shadow-xl shadow-surface-900/5 backdrop-blur-sm relative overflow-hidden">
-        
+
         {/* Decorative background element */}
         <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-brand-50 rounded-full blur-3xl opacity-60 pointer-events-none"></div>
 
@@ -85,12 +87,12 @@ export function YksTimeline() {
             <span className="text-[10px] font-bold tracking-widest uppercase">2026 YKS Tercih Dönemi</span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl font-serif font-semibold text-surface-900 leading-tight mb-3">
+          <h2 className="text-3xl sm:text-4xl font-semibold text-surface-900 leading-tight mb-3">
             {phase === 'upcoming' && 'Tercih Sürecinin Başlamasına'}
             {phase === 'active' && 'Tercih Sürecinin Bitmesine'}
             {phase === 'ended' && 'Tercih Süreci Sona Erdi'}
           </h2>
-          
+
           <p className="text-surface-500 text-sm md:text-base max-w-md mx-auto md:mx-0 mb-8">
             Hayalindeki üniversiteye giden yolda en önemli dönemeç. Mentörlerinden destek almayı unutma.
           </p>
@@ -113,15 +115,15 @@ export function YksTimeline() {
           <div className="relative pt-6 pb-2">
             {/* Background Line */}
             <div className="absolute top-1/2 left-0 w-full h-1.5 bg-surface-100 rounded-full -translate-y-1/2"></div>
-            
+
             {/* Active Progress Line */}
-            <div 
+            <div
               className="absolute top-1/2 left-0 h-1.5 bg-brand-500 rounded-full -translate-y-1/2 transition-all duration-1000 ease-in-out"
               style={{ width: `${progress}%` }}
             ></div>
 
             <div className="relative flex justify-between">
-              
+
               {/* Start Point */}
               <div className="flex flex-col items-center">
                 <div className={`w-10 h-10 rounded-full flex items-center justify-center border-4 border-white shadow-sm z-10 transition-colors ${phase === 'upcoming' ? 'bg-surface-200 text-surface-500' : 'bg-brand-500 text-white'}`}>
@@ -158,7 +160,7 @@ function TimeUnit({ value, label }: { value: number, label: string }) {
     <div className="flex flex-col items-center min-w-[70px]">
       <div className="w-16 h-16 sm:w-20 sm:h-20 bg-surface-50 rounded-2xl border border-surface-200/60 flex items-center justify-center shadow-sm relative overflow-hidden">
         <div className="absolute top-0 w-full h-1/2 bg-white/40"></div>
-        <span className="text-3xl sm:text-4xl font-serif font-bold text-surface-900 z-10 tabular-nums tracking-tighter">
+        <span className="text-3xl sm:text-4xl font-bold text-surface-900 z-10 tabular-nums tracking-tighter">
           {value.toString().padStart(2, '0')}
         </span>
       </div>

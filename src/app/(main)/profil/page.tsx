@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import type { Profile } from '@/types/database';
@@ -9,7 +9,6 @@ import universitiesData from '@/data/universities.json';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
 import { SearchableSelect } from '@/components/forms/SearchableSelect';
 import { CompanyAutocomplete } from '@/components/forms/CompanyAutocomplete';
-import { getTestRole, isAuthBypassEnabled, testProfiles } from '@/lib/test-auth';
 
 const allUniversities = Object.keys(universitiesData);
 const allDepartments = Array.from(new Set(
@@ -83,7 +82,7 @@ function FieldGroup({
           </button>
         )}
       </div>
-      
+
       {isEditing ? (
         <div className="space-y-5 animate-in fade-in slide-in-from-top-2 duration-300">
           {editContent}
@@ -134,7 +133,7 @@ const TagList = ({ items, emptyText = 'Belirtilmemiş', theme = 'default' }: { i
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
-  
+
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -157,19 +156,12 @@ export default function ProfilePage() {
   const [targetDepartments, setTargetDepartments] = useState<string[]>([]);
   const [expectations, setExpectations] = useState<string[]>([]);
 
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
 
   useEffect(() => {
     async function loadProfile() {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user && isAuthBypassEnabled) {
-        const testProfile = testProfiles[getTestRole()];
-        setProfile(testProfile);
-        resetStates(testProfile);
-        setLoading(false);
-        return;
-      }
       if (!user) {
         setLoading(false);
         return;
@@ -223,11 +215,6 @@ export default function ProfilePage() {
 
   const saveSection = async (updates: Partial<Profile>) => {
     if (!profile) return;
-    if (isAuthBypassEnabled) {
-      setProfile(prev => prev ? { ...prev, ...updates } : null);
-      setEditingSection(null);
-      return;
-    }
     setIsSaving(true);
 
     const { error } = await supabase
@@ -276,8 +263,8 @@ export default function ProfilePage() {
           <h1 className="text-3xl font-extrabold text-surface-900 tracking-tight mb-2">{profile.full_name}</h1>
           <div className="flex items-center gap-3">
             <span className={`px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-wider ${
-              profile.role === 'student' ? 'bg-blue-50 text-blue-700 border border-blue-100' : 
-              profile.role === 'alumni' ? 'bg-brand-50 text-brand-700 border border-brand-100' : 
+              profile.role === 'student' ? 'bg-blue-50 text-blue-700 border border-blue-100' :
+              profile.role === 'alumni' ? 'bg-brand-50 text-brand-700 border border-brand-100' :
               'bg-purple-50 text-purple-700 border border-purple-100'
             }`}>
               {ROLE_LABELS[profile.role]}
@@ -366,24 +353,24 @@ export default function ProfilePage() {
               })}
               displayContent={
                 <div className="flex flex-col">
-                  <DisplayRow 
-                    label="Çalışma Durumu" 
+                  <DisplayRow
+                    label="Çalışma Durumu"
                     value={
                       <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${profile.is_working ? 'bg-emerald-50 text-emerald-700' : 'bg-surface-100 text-surface-600'}`}>
                         {profile.is_working ? 'Çalışıyor' : 'Çalışmıyor'}
                       </span>
-                    } 
+                    }
                   />
                   {profile.is_working && (
                     <>
-                      <DisplayRow 
-                        label="Şirket" 
+                      <DisplayRow
+                        label="Şirket"
                         value={
                           <div className="flex items-center gap-2">
                             {profile.company_logo && <img src={profile.company_logo} alt="logo" className="w-5 h-5 rounded-sm object-contain bg-white" />}
                             <span>{profile.company_name}</span>
                           </div>
-                        } 
+                        }
                       />
                       <DisplayRow label="Çalışma Düzeyi" value={profile.work_title} />
                     </>
@@ -441,8 +428,8 @@ export default function ProfilePage() {
               onSave={() => saveSection({ linkedin_url: linkedinUrl || null })}
               displayContent={
                 <div className="flex flex-col">
-                  <DisplayRow 
-                    label="LinkedIn Profili" 
+                  <DisplayRow
+                    label="LinkedIn Profili"
                     value={
                       profile.linkedin_url ? (
                         <a href={profile.linkedin_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0A66C2]/10 text-[#0A66C2] font-semibold hover:bg-[#0A66C2]/20 transition-colors w-fit">
@@ -450,7 +437,7 @@ export default function ProfilePage() {
                           Profili Görüntüle
                         </a>
                       ) : null
-                    } 
+                    }
                   />
                 </div>
               }

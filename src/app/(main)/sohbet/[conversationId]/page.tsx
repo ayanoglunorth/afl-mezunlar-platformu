@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { PaperPlaneTilt, X } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
 import type { MentorshipConversation, MentorshipMessage, MentorshipRequest, MentorshipReview, Profile } from '@/types/database';
 import { getInitials, timeAgo } from '@/lib/utils';
-import { addTestMessage, getTestAcceptedRequest, getTestConversation, getTestMessages, getTestRole, isAuthBypassEnabled, saveTestAcceptedRequest, testProfiles } from '@/lib/test-auth';
 
 const CONTACT_PATTERN = /(\b[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}\b)|(\+?\d[\d\s().-]{7,}\d)|(https?:\/\/|www\.)/i;
 
@@ -29,58 +29,25 @@ export default function ChatRoomPage() {
   const [sending, setSending] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [sendingReview, setSendingReview] = useState(false);
+  const [showEndDialog, setShowEndDialog] = useState(false);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, []);
 
+  const markIncomingMessagesRead = useCallback(async (currentUserId: string) => {
+    if (!currentUserId) return;
+
+    await supabase
+      .from('mentorship_messages')
+      .update({ is_read: true })
+      .eq('conversation_id', conversationId)
+      .eq('is_read', false)
+      .neq('sender_id', currentUserId);
+  }, [conversationId, supabase]);
+
   const loadConversation = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user && isAuthBypassEnabled) {
-      const role = getTestRole();
-      const currentProfile = testProfiles[role];
-      const otherProfile = role === 'alumni' ? testProfiles.student : testProfiles.alumni;
-      const testConversation = { ...getTestConversation(), id: conversationId };
-      const testRequest = getTestAcceptedRequest();
-      setUserId(currentProfile.id);
-      setConversation({
-        id: conversationId,
-        request_id: 'test-request-accepted',
-        student_id: testProfiles.student.id,
-        mentor_id: testProfiles.alumni.id,
-        created_at: new Date().toISOString(),
-        last_message_at: new Date().toISOString(),
-      });
-      setOtherProfile(otherProfile);
-      setRequest({
-        id: 'test-request-accepted',
-        student_id: testProfiles.student.id,
-        mentor_id: testProfiles.alumni.id,
-        request_message: 'Test mentorluk isteği',
-        status: 'accepted',
-        match_reasons: ['Hedef bölümünle uyumlu'],
-        match_score: 90,
-        created_at: new Date().toISOString(),
-        responded_at: new Date().toISOString(),
-        completed_at: null,
-      });
-      setConversation(testConversation);
-      setRequest(testRequest);
-      setMessages([
-        {
-          id: 'test-message-1',
-          conversation_id: conversationId,
-          sender_id: otherProfile.id,
-          content: 'Merhaba, tercih listen için bölüm ve üniversite farklarını konuşabiliriz.',
-          is_read: true,
-          created_at: new Date(Date.now() - 1000 * 60 * 20).toISOString(),
-        },
-      ]);
-      setMessages(getTestMessages(conversationId));
-      setLoading(false);
-      setTimeout(scrollToBottom, 100);
-      return;
-    }
     if (!user) {
       setLoading(false);
       return;
@@ -116,6 +83,7 @@ export default function ChatRoomPage() {
     const currentRequest = requestData as MentorshipRequest;
     setRequest(currentRequest);
     setMessages((messagesData || []) as MentorshipMessage[]);
+    void markIncomingMessagesRead(user.id);
 
     if (currentConversation.student_id === user.id) {
       const { data: reviewData } = await supabase
@@ -128,7 +96,7 @@ export default function ChatRoomPage() {
 
     setLoading(false);
     setTimeout(scrollToBottom, 100);
-  }, [conversationId, scrollToBottom, supabase]);
+  }, [conversationId, markIncomingMessagesRead, scrollToBottom, supabase]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -138,7 +106,6 @@ export default function ChatRoomPage() {
   }, [loadConversation]);
 
   useEffect(() => {
-    if (isAuthBypassEnabled) return;
 
     const channel = supabase
       .channel(`mentorship-conversation-${conversationId}`)
@@ -153,6 +120,7 @@ export default function ChatRoomPage() {
         (payload) => {
           const message = payload.new as MentorshipMessage;
           setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
+          if (userId && message.sender_id !== userId) void markIncomingMessagesRead(userId);
           setTimeout(scrollToBottom, 100);
         }
       )
@@ -161,74 +129,55 @@ export default function ChatRoomPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [conversationId, scrollToBottom, supabase]);
+  }, [conversationId, markIncomingMessagesRead, scrollToBottom, supabase, userId]);
 
   async function handleSend(event: React.FormEvent) {
     event.preventDefault();
     if (!newMessage.trim() || sending || request?.status !== 'accepted') return;
-    if (isAuthBypassEnabled) {
-      const message: MentorshipMessage = {
-        id: `test-message-${Date.now()}`,
-        conversation_id: conversationId,
-        sender_id: userId,
-        content: newMessage.trim(),
-        is_read: false,
-        created_at: new Date().toISOString(),
-      };
-      addTestMessage(message);
-      setMessages((current) => [...current, message]);
-      setNewMessage('');
-      setTimeout(scrollToBottom, 100);
-      return;
-    }
 
     setSending(true);
-    const { error } = await supabase.from('mentorship_messages').insert({
+    const { data: sentMessage, error } = await supabase.from('mentorship_messages').insert({
       conversation_id: conversationId,
       sender_id: userId,
       content: newMessage.trim(),
       is_read: false,
-    });
+    }).select('id').single();
 
-    if (!error) setNewMessage('');
+    if (!error) {
+      setNewMessage('');
+      if (sentMessage?.id) {
+        window.setTimeout(() => {
+          void fetch('/api/mentorship/message-notification', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messageId: sentMessage.id }),
+          });
+        }, 45000);
+      }
+    }
     else alert(error.message);
     setSending(false);
   }
 
   async function markCompleted() {
-    if (!request) return;
-    if (isAuthBypassEnabled) {
-      const completedRequest: MentorshipRequest = { ...request, status: 'completed', completed_at: new Date().toISOString() };
-      saveTestAcceptedRequest(completedRequest);
-      setRequest(completedRequest);
-      return;
-    }
+    if (!request) return false;
     setCompleting(true);
     const { error } = await supabase
       .from('mentorship_requests')
       .update({ status: 'completed', completed_at: new Date().toISOString() })
       .eq('id', request.id);
 
-    if (!error) setRequest({ ...request, status: 'completed', completed_at: new Date().toISOString() });
-    else alert(error.message);
+    if (!error) {
+      setRequest({ ...request, status: 'completed', completed_at: new Date().toISOString() });
+    } else {
+      alert(error.message);
+    }
     setCompleting(false);
+    return !error;
   }
 
   async function submitReview() {
-    if (!request || !conversation || conversation.student_id !== userId) return;
-    if (isAuthBypassEnabled) {
-      setReview({
-        id: 'test-review',
-        request_id: request.id,
-        student_id: conversation.student_id,
-        mentor_id: conversation.mentor_id,
-        rating,
-        feedback: feedback.trim() || null,
-        created_at: new Date().toISOString(),
-      });
-      setFeedback('');
-      return;
-    }
+    if (!request || !conversation || conversation.student_id !== userId || review) return true;
     setSendingReview(true);
     const { error } = await supabase.from('mentorship_reviews').insert({
       request_id: request.id,
@@ -253,6 +202,19 @@ export default function ChatRoomPage() {
       alert(error.message);
     }
     setSendingReview(false);
+    return !error;
+  }
+
+  async function finishConversation() {
+    if (!request || completing || sendingReview) return;
+
+    if (conversation?.student_id === userId && !review) {
+      const reviewSaved = await submitReview();
+      if (!reviewSaved) return;
+    }
+
+    const completed = await markCompleted();
+    if (completed) setShowEndDialog(false);
   }
 
   if (loading) {
@@ -279,29 +241,33 @@ export default function ChatRoomPage() {
 
   const hasContactWarning = CONTACT_PATTERN.test(newMessage);
   const isCompleted = request.status === 'completed';
+  const canReview = conversation.student_id === userId;
 
   return (
     <div className="flex flex-col h-[calc(100dvh-8rem)] lg:h-[calc(100dvh-4rem)]">
-      <div className="card flex items-center gap-4 rounded-b-none border-b-0">
+      <div className="card flex items-center gap-4 rounded-b-none border-b-0 bg-white/95 shadow-sm">
         <Link href="/mesajlar" className="btn-ghost p-1.5 rounded-lg lg:hidden">
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
         </Link>
-        <div className="w-10 h-10 rounded-xl bg-brand-500/10 flex items-center justify-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-500/15 bg-brand-50">
           <span className="text-sm font-bold text-brand-500">{getInitials(otherProfile.full_name)}</span>
         </div>
         <div className="flex-1 min-w-0">
-          <h2 className="text-sm font-semibold text-surface-900 truncate">{otherProfile.full_name}</h2>
-          <p className="text-xs text-surface-500 truncate">
+          <div className="flex items-center gap-2">
+            <h2 className="truncate text-base font-bold text-surface-900">{otherProfile.full_name}</h2>
+            {!isCompleted && <span className="h-2 w-2 flex-shrink-0 rounded-full bg-emerald-500" />}
+          </div>
+          <p className="mt-0.5 truncate text-xs font-medium text-surface-500">
             {otherProfile.university || otherProfile.field_of_study || 'AFL tercih mentoru'}
           </p>
         </div>
         {isCompleted ? (
           <span className="badge bg-emerald-500/10 text-emerald-600">Tamamlandı</span>
         ) : (
-          <button onClick={markCompleted} disabled={completing} className="btn-secondary text-xs px-3 py-2">
-            {completing ? 'İşaretleniyor...' : 'Tamamlandı'}
+          <button onClick={() => setShowEndDialog(true)} disabled={completing} className="btn-secondary text-xs px-3 py-2">
+            {completing ? 'Bitiriliyor...' : 'Görüşmeyi sonlandır'}
           </button>
         )}
       </div>
@@ -322,30 +288,7 @@ export default function ChatRoomPage() {
         </div>
       )}
 
-      {conversation.student_id === userId && ['accepted', 'completed'].includes(request.status) && (
-        <div className="border-x border-surface-200 bg-surface-50 px-4 py-3">
-          {review ? (
-            <p className="text-xs text-surface-500">Değerlendirmen admin tarafında görünür. Herkese açık yıldız puanına dönüşmez.</p>
-          ) : (
-            <div className="flex flex-col md:flex-row md:items-center gap-3">
-              <select value={rating} onChange={(event) => setRating(parseInt(event.target.value, 10))} className="input md:w-32 bg-white">
-                {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value}/5</option>)}
-              </select>
-              <input
-                value={feedback}
-                onChange={(event) => setFeedback(event.target.value)}
-                className="input flex-1 bg-white"
-                placeholder="Mentorluk değerlendirmesi (opsiyonel)"
-              />
-              <button onClick={submitReview} disabled={sendingReview} className="btn-secondary">
-                {sendingReview ? 'Gönderiliyor...' : 'Değerlendir'}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="flex-1 overflow-y-auto border-x border-surface-200 bg-surface-0 px-4 py-4 space-y-3">
+      <div className="flex-1 overflow-y-auto border-x border-surface-200 bg-[linear-gradient(180deg,#ffffff_0%,#f8faf8_100%)] px-4 py-5 space-y-3">
         {messages.length === 0 && (
           <div className="text-center py-8">
             <p className="text-sm text-surface-500">Henüz mesaj yok. İlk mesajı gönder!</p>
@@ -355,10 +298,10 @@ export default function ChatRoomPage() {
           const isOwn = message.sender_id === userId;
           return (
             <div key={message.id} className={`flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[75%] rounded-2xl px-4 py-2.5 ${
+              <div className={`max-w-[78%] rounded-2xl px-4 py-2.5 shadow-sm ${
                 isOwn
-                  ? 'bg-brand-500 text-white rounded-br-md'
-                  : 'bg-surface-100 text-surface-900 rounded-bl-md'
+                  ? 'bg-brand-500 text-white rounded-br-md shadow-brand-500/15'
+                  : 'border border-surface-200 bg-white text-surface-900 rounded-bl-md shadow-surface-900/[0.03]'
               }`}>
                 <p className="text-sm whitespace-pre-wrap break-words">{message.content}</p>
                 <p className={`text-[10px] mt-1 ${isOwn ? 'text-white/70' : 'text-surface-500'}`}>
@@ -371,25 +314,99 @@ export default function ChatRoomPage() {
         <div ref={messagesEndRef} />
       </div>
 
-      <form onSubmit={handleSend} className="card rounded-t-none border-t flex items-center gap-3">
+      <form onSubmit={handleSend} className="card rounded-t-none border-t flex items-center gap-3 p-3">
         <input
           type="text"
           value={newMessage}
           onChange={(event) => setNewMessage(event.target.value)}
           placeholder={isCompleted ? 'Tamamlanmış mentorluk' : 'Mesaj yaz...'}
           disabled={isCompleted}
-          className="input flex-1"
+          className="input h-12 flex-1 rounded-xl"
         />
         <button
           type="submit"
           disabled={isCompleted || sending || !newMessage.trim()}
-          className="btn-primary py-3 px-4"
+          aria-label="Mesaj gönder"
+          className="inline-flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-brand-500 text-white shadow-sm shadow-brand-500/20 transition hover:bg-brand-600 active:translate-y-px disabled:cursor-not-allowed disabled:bg-surface-200 disabled:text-surface-400 disabled:shadow-none"
         >
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
-          </svg>
+          <PaperPlaneTilt size={20} weight="bold" />
         </button>
       </form>
+
+      {showEndDialog && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-surface-900/35 px-4 py-4 backdrop-blur-sm sm:items-center">
+          <div className="w-full max-w-lg rounded-2xl border border-surface-200 bg-white p-5 shadow-xl shadow-surface-900/10">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-semibold tracking-tight text-surface-900">Görüşmeyi sonlandır?</h3>
+                <p className="mt-1.5 text-sm leading-6 text-surface-600">
+                  Bu mentorluk tamamlandı olarak işaretlenecek. Sohbet geçmişi iki taraf için görünür kalmaya devam eder.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEndDialog(false)}
+                className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-surface-500 transition hover:bg-surface-100 hover:text-surface-900"
+                aria-label="Kapat"
+              >
+                <X size={18} weight="bold" />
+              </button>
+            </div>
+
+            {canReview && !review && (
+              <div className="mt-5 space-y-3 rounded-xl border border-surface-200 bg-surface-50 p-4">
+                <div>
+                  <label htmlFor="mentorship-rating" className="text-xs font-semibold uppercase tracking-[0.12em] text-surface-500">
+                    Değerlendirme
+                  </label>
+                  <p className="mt-1 text-sm text-surface-600">
+                    Bu not yalnızca admin tarafında görünür, herkese açık puana dönüşmez.
+                  </p>
+                </div>
+                <select
+                  id="mentorship-rating"
+                  value={rating}
+                  onChange={(event) => setRating(parseInt(event.target.value, 10))}
+                  className="input bg-white"
+                >
+                  {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value}/5</option>)}
+                </select>
+                <textarea
+                  value={feedback}
+                  onChange={(event) => setFeedback(event.target.value)}
+                  className="input min-h-24 resize-none bg-white"
+                  placeholder="Mentorluk değerlendirmesi (opsiyonel)"
+                />
+              </div>
+            )}
+
+            {canReview && review && (
+              <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-500/10 px-4 py-3">
+                <p className="text-sm font-medium text-emerald-700">Değerlendirmen kayıtlı. Görüşmeyi sonlandırabilirsin.</p>
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setShowEndDialog(false)}
+                className="btn-secondary justify-center"
+                disabled={completing || sendingReview}
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                onClick={finishConversation}
+                className="btn-primary justify-center"
+                disabled={completing || sendingReview}
+              >
+                {completing || sendingReview ? 'Bitiriliyor...' : canReview && !review ? 'Değerlendir ve bitir' : 'Görüşmeyi bitir'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

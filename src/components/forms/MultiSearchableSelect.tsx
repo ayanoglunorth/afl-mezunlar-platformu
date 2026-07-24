@@ -44,7 +44,7 @@ export const MultiSearchableSelect = ({
             <button
               type="button"
               onClick={() => handleRemove(selected)}
-              className="p-0.5 hover:bg-brand-100 rounded-md transition-colors"
+              className="cursor-pointer p-0.5 rounded-md transition-colors hover:bg-brand-100"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

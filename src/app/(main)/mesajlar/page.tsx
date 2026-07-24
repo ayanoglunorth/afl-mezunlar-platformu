@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ChatCircleText } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
 import type { MentorshipConversation, MentorshipMessage, MentorshipRequest, Profile } from '@/types/database';
 import { getInitials, timeAgo } from '@/lib/utils';
-import { getTestAcceptedRequest, getTestConversation, getTestLastMessage, getTestRole, isAuthBypassEnabled, testProfiles } from '@/lib/test-auth';
 
 type ConversationListItem = MentorshipConversation & {
   other_profile: Profile;
   request: MentorshipRequest;
   last_message?: MentorshipMessage;
+  unread_count: number;
 };
 
 export default function MessagesPage() {
@@ -21,42 +22,6 @@ export default function MessagesPage() {
   const loadConversations = useCallback(async () => {
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user && isAuthBypassEnabled) {
-      const role = getTestRole();
-      const profile = testProfiles[role];
-      const otherProfile = role === 'alumni' ? testProfiles.student : testProfiles.alumni;
-      const conversation = getTestConversation();
-      const request = getTestAcceptedRequest();
-      const lastMessage = getTestLastMessage(conversation.id);
-      setConversations([
-        {
-          ...conversation,
-          other_profile: otherProfile,
-          request: {
-            id: 'test-request-accepted',
-            student_id: testProfiles.student.id,
-            mentor_id: testProfiles.alumni.id,
-            request_message: 'Test mentorluk isteği',
-            status: request.status,
-            match_reasons: ['Hedef bölümünle uyumlu'],
-            match_score: 90,
-            created_at: new Date().toISOString(),
-            responded_at: request.responded_at,
-            completed_at: request.completed_at,
-          },
-          last_message: lastMessage || {
-            id: 'test-message-last',
-            conversation_id: conversation.id,
-            sender_id: profile.id,
-            content: 'Test sohbeti hazır.',
-            is_read: false,
-            created_at: conversation.last_message_at,
-          },
-        },
-      ]);
-      setLoading(false);
-      return;
-    }
     if (!user) {
       setLoading(false);
       return;
@@ -70,7 +35,7 @@ export default function MessagesPage() {
 
     const enriched = await Promise.all(((roomsData || []) as MentorshipConversation[]).map(async (conversation) => {
       const otherId = conversation.student_id === user.id ? conversation.mentor_id : conversation.student_id;
-      const [{ data: profile }, { data: request }, { data: lastMessage }] = await Promise.all([
+      const [{ data: profile }, { data: request }, { data: lastMessage }, { count: unreadCount }] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', otherId).single(),
         supabase.from('mentorship_requests').select('*').eq('id', conversation.request_id).single(),
         supabase
@@ -80,6 +45,12 @@ export default function MessagesPage() {
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
+        supabase
+          .from('mentorship_messages')
+          .select('id', { count: 'exact', head: true })
+          .eq('conversation_id', conversation.id)
+          .eq('is_read', false)
+          .neq('sender_id', user.id),
       ]);
 
       return {
@@ -87,6 +58,7 @@ export default function MessagesPage() {
         other_profile: profile as Profile,
         request: request as MentorshipRequest,
         last_message: lastMessage as MentorshipMessage | undefined,
+        unread_count: unreadCount || 0,
       };
     }));
 
@@ -101,6 +73,8 @@ export default function MessagesPage() {
     return () => window.clearTimeout(timeout);
   }, [loadConversations]);
 
+  const totalUnread = conversations.reduce((total, conversation) => total + conversation.unread_count, 0);
+
   if (loading) {
     return (
       <div className="space-y-4">
@@ -112,9 +86,17 @@ export default function MessagesPage() {
 
   return (
     <div className="space-y-6 fade-in">
-      <div>
-        <h1 className="text-2xl font-bold text-surface-900">Mentorluk Sohbetleri</h1>
-        <p className="text-surface-500 mt-1">Kabul edilmiş tercih mentorluğu görüşmeleri burada listelenir. Süre sınırı yoktur.</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-surface-900">Mentorluk Sohbetleri</h1>
+          <p className="text-surface-500 mt-1">Kabul edilmiş tercih mentorluğu görüşmeleri burada listelenir. Süre sınırı yoktur.</p>
+        </div>
+        {totalUnread > 0 && (
+          <div className="inline-flex w-fit items-center gap-2 rounded-xl border border-brand-500/15 bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700">
+            <span className="flex h-2.5 w-2.5 rounded-full bg-brand-500" />
+            {totalUnread} okunmamış mesaj
+          </div>
+        )}
       </div>
 
       {conversations.length === 0 ? (
@@ -132,33 +114,73 @@ export default function MessagesPage() {
         </div>
       ) : (
         <div className="space-y-2">
-          {conversations.map((conversation) => (
-            <Link
-              key={conversation.id}
-              href={`/sohbet/${conversation.id}`}
-              className="card-hover flex items-center gap-4"
-            >
-              <div className="w-12 h-12 rounded-xl bg-brand-500/10 flex items-center justify-center flex-shrink-0">
-                <span className="text-sm font-bold text-brand-500">
-                  {getInitials(conversation.other_profile.full_name)}
-                </span>
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold text-surface-900 truncate">{conversation.other_profile.full_name}</h3>
-                  <span className={conversation.request.status === 'completed' ? 'badge bg-emerald-500/10 text-emerald-600' : 'badge badge-brand'}>
-                    {conversation.request.status === 'completed' ? 'Tamamlandı' : 'Aktif'}
-                  </span>
+          {conversations.map((conversation) => {
+            const hasUnread = conversation.unread_count > 0;
+            const profileLine = [
+              conversation.other_profile.university,
+              conversation.other_profile.department || conversation.other_profile.field_of_study,
+            ].filter(Boolean).join(' · ');
+
+            return (
+              <Link
+                key={conversation.id}
+                href={`/sohbet/${conversation.id}`}
+                className={`group flex items-center gap-4 rounded-2xl border p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+                  hasUnread
+                    ? 'border-brand-500/25 bg-brand-50/60 shadow-brand-500/5'
+                    : 'border-surface-200 bg-white shadow-surface-900/[0.03] hover:border-surface-300'
+                }`}
+              >
+                <div className="relative flex-shrink-0">
+                  <div className={`flex h-12 w-12 items-center justify-center rounded-2xl border ${
+                    hasUnread
+                      ? 'border-brand-500/25 bg-white text-brand-600'
+                      : 'border-surface-200 bg-surface-50 text-surface-700'
+                  }`}>
+                    <span className="text-sm font-bold">
+                      {getInitials(conversation.other_profile.full_name)}
+                    </span>
+                  </div>
+                  {hasUnread && (
+                    <span className="absolute -right-1 -top-1 flex h-4 w-4 rounded-full border-2 border-white bg-brand-500" />
+                  )}
                 </div>
-                <p className="text-xs text-surface-500 truncate mt-0.5">
-                  {conversation.last_message?.content || 'Henüz mesaj yok'}
-                </p>
-                <p className="text-[11px] text-surface-400 mt-1">
-                  {conversation.last_message ? timeAgo(conversation.last_message.created_at) : timeAgo(conversation.created_at)}
-                </p>
-              </div>
-            </Link>
-          ))}
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className={`truncate text-sm text-surface-900 ${hasUnread ? 'font-bold' : 'font-semibold'}`}>
+                        {conversation.other_profile.full_name}
+                      </h3>
+                      <p className="mt-0.5 truncate text-xs text-surface-500">
+                        {profileLine || 'AFL tercih mentoru'}
+                      </p>
+                    </div>
+                    <div className="flex flex-shrink-0 items-center gap-2">
+                      {hasUnread && (
+                        <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-brand-500 px-2 py-0.5 text-xs font-bold text-white">
+                          {conversation.unread_count}
+                        </span>
+                      )}
+                      <span className={conversation.request.status === 'completed' ? 'badge bg-emerald-500/10 text-emerald-600' : 'badge badge-brand'}>
+                        {conversation.request.status === 'completed' ? 'Tamamlandı' : 'Aktif'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center gap-2">
+                    <ChatCircleText size={16} weight={hasUnread ? 'fill' : 'regular'} className={hasUnread ? 'text-brand-600' : 'text-surface-400'} />
+                    <p className={`min-w-0 flex-1 truncate text-sm ${hasUnread ? 'font-semibold text-surface-900' : 'text-surface-500'}`}>
+                      {conversation.last_message?.content || 'Henüz mesaj yok'}
+                    </p>
+                    <p className="flex-shrink-0 text-[11px] font-medium text-surface-400">
+                      {conversation.last_message ? timeAgo(conversation.last_message.created_at) : timeAgo(conversation.created_at)}
+                    </p>
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>

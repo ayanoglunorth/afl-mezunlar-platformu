@@ -2,17 +2,12 @@ import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { isAuthBypassEnabled } from '@/lib/test-auth';
 
 export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  if (isAuthBypassEnabled) {
-    return <AdminShell>{children}</AdminShell>;
-  }
-
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 

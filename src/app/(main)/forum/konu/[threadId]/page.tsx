@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useParams } from 'next/navigation';
 import type { ForumThread, ForumComment, Profile, ForumCategory } from '@/types/database';
@@ -18,7 +18,7 @@ export default function ThreadPage() {
   const [userId, setUserId] = useState('');
   const [userUpvotedThread, setUserUpvotedThread] = useState(false);
   const [userUpvotedComments, setUserUpvotedComments] = useState<Set<string>>(new Set());
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const loadData = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();

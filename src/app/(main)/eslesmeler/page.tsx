@@ -8,7 +8,6 @@ import { generateMentorshipRecommendations, type MentorshipRecommendation } from
 import { getInitials, timeAgo } from '@/lib/utils';
 import universitiesData from '@/data/universities.json';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
-import { getTestRole, isAuthBypassEnabled, testMentors, testProfiles } from '@/lib/test-auth';
 
 const allUniversities = Object.keys(universitiesData);
 const allDepartments = Array.from(new Set(
@@ -53,7 +52,7 @@ function statusClass(status: MentorshipRequest['status']) {
 }
 
 export default function MatchingPage() {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [recommendations, setRecommendations] = useState<MentorshipRecommendation[]>([]);
   const [requests, setRequests] = useState<RequestWithProfiles[]>([]);
@@ -74,38 +73,6 @@ export default function MatchingPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user && isAuthBypassEnabled) {
-      const currentProfile = testProfiles[getTestRole()];
-      setProfile(currentProfile);
-      setTargetField(currentProfile.target_field || currentProfile.field_of_study || '');
-      setTargetDepartments(currentProfile.target_departments || []);
-      setTargetUniversities(currentProfile.target_universities || []);
-      setExpectations(currentProfile.mentorship_expectations || []);
-
-      if (currentProfile.role === 'student') {
-        setRecommendations(generateMentorshipRecommendations(currentProfile, testMentors, new Map([[testMentors[0].id, 2]])));
-        setRequests([]);
-      } else {
-        setRequests([
-          {
-            id: 'test-request-1',
-            student_id: testProfiles.student.id,
-            mentor_id: currentProfile.id,
-            request_message: 'Tercih döneminde bilgisayar mühendisliği ve okul seçimi konusunda deneyimlerinizi dinlemek isterim.',
-            status: 'pending',
-            match_reasons: ['Hedef bölümünle uyumlu', 'Tercih ve bölüm seçimi konusunda destek verebilir'],
-            match_score: 88,
-            created_at: new Date().toISOString(),
-            responded_at: null,
-            completed_at: null,
-            student_profile: testProfiles.student,
-          },
-        ]);
-      }
-
-      setLoading(false);
-      return;
-    }
     if (!user) {
       setLoading(false);
       return;
@@ -190,19 +157,6 @@ export default function MatchingPage() {
 
   async function saveTargets() {
     if (!profile) return;
-    if (isAuthBypassEnabled) {
-      const updatedProfile = {
-        ...profile,
-        target_field: targetField,
-        field_of_study: targetField,
-        target_departments: targetDepartments,
-        target_universities: targetUniversities,
-        mentorship_expectations: expectations,
-      };
-      setProfile(updatedProfile);
-      setRecommendations(generateMentorshipRecommendations(updatedProfile, testMentors, new Map([[testMentors[0].id, 2]])));
-      return;
-    }
     setSavingTargets(true);
     const { error } = await supabase
       .from('profiles')
@@ -222,26 +176,6 @@ export default function MatchingPage() {
 
   async function sendRequest() {
     if (!profile || !selectedMentor || !requestMessage.trim()) return;
-    if (isAuthBypassEnabled) {
-      setRequests([
-        {
-          id: `test-request-${Date.now()}`,
-          student_id: profile.id,
-          mentor_id: selectedMentor.mentor.id,
-          request_message: requestMessage.trim(),
-          status: 'pending',
-          match_reasons: selectedMentor.reasons,
-          match_score: selectedMentor.score,
-          created_at: new Date().toISOString(),
-          responded_at: null,
-          completed_at: null,
-        },
-        ...requests,
-      ]);
-      setSelectedMentor(null);
-      setRequestMessage('');
-      return;
-    }
     setSubmittingRequest(true);
     const { error } = await supabase.from('mentorship_requests').insert({
       student_id: profile.id,
@@ -263,15 +197,6 @@ export default function MatchingPage() {
   }
 
   async function respondToRequest(requestId: string, action: 'accepted' | 'rejected' | 'cancelled') {
-    if (isAuthBypassEnabled) {
-      setRequests((current) => current.map((request) => request.id === requestId ? {
-        ...request,
-        status: action,
-        responded_at: new Date().toISOString(),
-        conversation_id: action === 'accepted' ? 'test-conversation' : request.conversation_id,
-      } : request));
-      return;
-    }
 
     if (action === 'accepted') {
       const { error } = await supabase.rpc('accept_mentorship_request', { request_id: requestId });
@@ -288,10 +213,6 @@ export default function MatchingPage() {
 
   async function setAvailability(value: Profile['mentorship_availability']) {
     if (!profile) return;
-    if (isAuthBypassEnabled) {
-      setProfile({ ...profile, mentorship_availability: value });
-      return;
-    }
     const { error } = await supabase
       .from('profiles')
       .update({ mentorship_availability: value })
@@ -419,25 +340,43 @@ export default function MatchingPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="label">Hedef alan</label>
-            <select value={targetField} onChange={(event) => setTargetField(event.target.value)} className="input bg-white">
-              <option value="">Seçiniz</option>
-              {TARGET_FIELDS.map((field) => <option key={field} value={field}>{field}</option>)}
-            </select>
+            <div className="relative">
+              <select
+                value={targetField}
+                onChange={(event) => setTargetField(event.target.value)}
+                className="input appearance-none bg-white pr-11 cursor-pointer"
+              >
+                <option value="">Seçiniz</option>
+                {TARGET_FIELDS.map((field) => <option key={field} value={field}>{field}</option>)}
+              </select>
+              <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-surface-400">
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
+                </svg>
+              </div>
+            </div>
           </div>
           <div>
             <label className="label">Beklentiler</label>
-            <select
-              value=""
-              onChange={(event) => {
-                if (event.target.value && !expectations.includes(event.target.value)) {
-                  setExpectations([...expectations, event.target.value]);
-                }
-              }}
-              className="input bg-white"
-            >
-              <option value="">Beklenti ekle</option>
-              {EXPECTATIONS.map((expectation) => <option key={expectation} value={expectation}>{expectation}</option>)}
-            </select>
+            <div className="relative">
+              <select
+                value=""
+                onChange={(event) => {
+                  if (event.target.value && !expectations.includes(event.target.value)) {
+                    setExpectations([...expectations, event.target.value]);
+                  }
+                }}
+                className="input appearance-none bg-white pr-11 cursor-pointer"
+              >
+                <option value="">Beklenti ekle</option>
+                {EXPECTATIONS.map((expectation) => <option key={expectation} value={expectation}>{expectation}</option>)}
+              </select>
+              <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-surface-400">
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
+                </svg>
+              </div>
+            </div>
           </div>
         </div>
         <div>
@@ -451,7 +390,7 @@ export default function MatchingPage() {
         {expectations.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {expectations.map((expectation) => (
-              <button key={expectation} type="button" onClick={() => setExpectations(expectations.filter((item) => item !== expectation))} className="badge badge-brand">
+              <button key={expectation} type="button" onClick={() => setExpectations(expectations.filter((item) => item !== expectation))} className="badge badge-brand cursor-pointer">
                 {expectation} ×
               </button>
             ))}
@@ -463,7 +402,7 @@ export default function MatchingPage() {
       </div>
 
       <div>
-        <h2 className="text-base font-semibold text-surface-900 mb-4">Canlı mentor önerileri</h2>
+        <h2 className="text-base font-semibold text-surface-900 mb-4">Mentor Önerileri</h2>
         {recommendations.length === 0 ? (
           <div className="card text-center py-12">
             <h3 className="text-base font-semibold text-surface-900">Henüz uygun mentor bulunamadı</h3>
@@ -500,7 +439,7 @@ export default function MatchingPage() {
 
                   <div className="flex items-center justify-between gap-3 pt-2">
                     <span className={recommendation.isAtCapacity ? 'badge bg-red-500/10 text-red-500' : 'badge badge-brand'}>
-                      {recommendation.isAtCapacity ? 'Kapasite dolu' : `${5 - recommendation.activeStudentCount} yer uygun`}
+                      {recommendation.isAtCapacity ? 'Kapasite dolu' : `${5 - recommendation.activeStudentCount} eşleşme`}
                     </span>
                     {existingRequest?.status === 'accepted' && existingRequest.conversation_id ? (
                       <Link href={`/sohbet/${existingRequest.conversation_id}`} className="btn-primary">Sohbete git</Link>

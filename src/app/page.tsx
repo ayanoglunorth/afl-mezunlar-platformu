@@ -1,15 +1,18 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import { Newsreader } from 'next/font/google';
 import { CaretRight, Sparkle } from '@phosphor-icons/react/dist/ssr';
 import { Navbar } from "@/components/layout/Navbar";
 import { YksTimeline } from "@/components/home/YksTimeline";
-import { createClient } from '@/lib/supabase/server';
 import { ProcessExplanation } from '@/components/home/ProcessExplanation';
 
-export default async function HomePage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+const heroSerif = Newsreader({
+  subsets: ['latin', 'latin-ext'],
+  style: ['normal', 'italic'],
+  weight: ['400', '500', '600'],
+  display: 'swap',
+});
 
+export default function HomePage() {
   return (
     <div className="flex flex-col relative selection:bg-brand-200 selection:text-brand-900 bg-surface-0 min-h-[100dvh]">
       <Navbar />
@@ -25,7 +28,7 @@ export default async function HomePage() {
                 <span className="text-xs font-semibold tracking-widest uppercase">AFL Mentorshıp</span>
               </div>
 
-              <h1 className="text-5xl sm:text-[3.5rem] md:text-[4.5rem] lg:text-[5rem] font-serif font-medium tracking-tight text-surface-900 leading-[1.05]">
+              <h1 className={`${heroSerif.className} text-5xl sm:text-[3.5rem] md:text-[4.5rem] lg:text-[5rem] font-medium tracking-tight text-surface-900 leading-[1.05]`}>
                 Okulundan <br />
                 <span className="italic text-brand-700">güç al.</span>
               </h1>

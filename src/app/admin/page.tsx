@@ -1,33 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
-import { isAuthBypassEnabled } from '@/lib/test-auth';
 
 export default async function AdminDashboard() {
-  if (isAuthBypassEnabled) {
-    return (
-      <div className="space-y-8 fade-in">
-        <div>
-          <h1 className="text-2xl font-bold text-surface-900">Yönetim Paneli</h1>
-          <p className="text-surface-500 mt-1">Test modu: Supabase auth ve veritabanı sorguları geçici olarak kullanılmıyor.</p>
-        </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <TestStat label="Toplam Kullanıcı" value="3" helper="1 öğrenci · 1 mezun · 1 admin" />
-          <TestStat label="Mezun Kaydı" value="42" helper="12 hesap açmış" />
-          <TestStat label="Aktif Mentorluk" value="1" helper="2 açık/tamamlanmış istek" />
-          <TestStat label="Forum Konuları" value="0" helper="Forum kapsam dışı" />
-        </div>
-        <div className="card space-y-3">
-          <h2 className="text-base font-semibold text-surface-900">Mentorluk Değerlendirmeleri</h2>
-          <div className="rounded-xl border border-surface-200 bg-surface-50 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-surface-900">TEST ÖĞRENCİ → TEST MEZUN</p>
-              <span className="badge badge-brand">5/5</span>
-            </div>
-            <p className="text-sm text-surface-600 mt-2">Test modunda örnek değerlendirme.</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   const supabase = await createClient();
 
@@ -159,16 +132,6 @@ async function MentorshipReviews() {
           {review.feedback && <p className="text-sm text-surface-600 mt-2 whitespace-pre-wrap">{review.feedback}</p>}
         </div>
       ))}
-    </div>
-  );
-}
-
-function TestStat({ label, value, helper }: { label: string; value: string; helper: string }) {
-  return (
-    <div className="card">
-      <p className="text-xs text-surface-500 uppercase tracking-wider">{label}</p>
-      <p className="text-3xl font-bold text-surface-900 mt-2">{value}</p>
-      <p className="text-xs text-surface-500 mt-3">{helper}</p>
     </div>
   );
 }

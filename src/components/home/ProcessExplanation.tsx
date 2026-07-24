@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Student, GraduationCap, Target, UsersThree, ChatTeardropText, ArrowRight, Briefcase, Handshake } from '@phosphor-icons/react';
+import { Student, GraduationCap, Target, UsersThree, ChatTeardropText, Briefcase, Handshake } from '@phosphor-icons/react';
 
 export function ProcessExplanation() {
   const [activeTab, setActiveTab] = useState<'student' | 'alumni'>('student');
@@ -13,7 +13,7 @@ export function ProcessExplanation() {
       <div className="flex border-b border-surface-100 bg-surface-50/50 p-2 gap-2 relative">
         <button
           onClick={() => setActiveTab('student')}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-300 relative z-10 ${activeTab === 'student'
+          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-300 relative z-10 cursor-pointer ${activeTab === 'student'
               ? 'bg-white text-brand-700 shadow-sm border border-surface-200/60'
               : 'text-surface-500 hover:text-surface-700 hover:bg-surface-100/50'
             }`}
@@ -23,7 +23,7 @@ export function ProcessExplanation() {
         </button>
         <button
           onClick={() => setActiveTab('alumni')}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-300 relative z-10 ${activeTab === 'alumni'
+          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-300 relative z-10 cursor-pointer ${activeTab === 'alumni'
               ? 'bg-white text-brand-700 shadow-sm border border-surface-200/60'
               : 'text-surface-500 hover:text-surface-700 hover:bg-surface-100/50'
             }`}
@@ -84,7 +84,7 @@ export function ProcessExplanation() {
               <div>
                 <h4 className="text-base font-bold text-surface-900 mb-1">1. Tecrübeni Aktar</h4>
                 <p className="text-sm text-surface-600 leading-relaxed">
-                  Eğitim ve iş bilgilerini ekle. Özellikle <strong className="text-surface-900 font-semibold">tercih dönemindeki</strong> AFL'li gençlerin doğru karar vermesine yardımcı ol.
+                  Eğitim ve iş bilgilerini ekle. Özellikle <strong className="text-surface-900 font-semibold">tercih dönemindeki</strong> AFL&apos;li gençlerin doğru karar vermesine yardımcı ol.
                 </p>
               </div>
             </div>

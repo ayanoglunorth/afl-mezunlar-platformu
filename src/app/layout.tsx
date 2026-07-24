@@ -1,10 +1,22 @@
 import type { Metadata } from "next";
-import { Space_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin", "latin-ext"],
-  display: 'swap',
+const dmSans = localFont({
+  src: [
+    {
+      path: "./fonts/DMSans-Variable.ttf",
+      weight: "100 1000",
+      style: "normal",
+    },
+    {
+      path: "./fonts/DMSans-Italic-Variable.ttf",
+      weight: "100 1000",
+      style: "italic",
+    },
+  ],
+  variable: "--font-dm-sans",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -32,7 +44,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="tr">
-      <body className={`${spaceGrotesk.className} min-h-[100dvh] antialiased`}>
+      <body className={`${dmSans.variable} min-h-[100dvh] antialiased`}>
         {children}
       </body>
     </html>
