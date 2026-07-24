@@ -1,6 +1,34 @@
 import { createClient } from '@/lib/supabase/server';
+import { isAuthBypassEnabled } from '@/lib/test-auth';
 
 export default async function AdminDashboard() {
+  if (isAuthBypassEnabled) {
+    return (
+      <div className="space-y-8 fade-in">
+        <div>
+          <h1 className="text-2xl font-bold text-surface-900">Yönetim Paneli</h1>
+          <p className="text-surface-500 mt-1">Test modu: Supabase auth ve veritabanı sorguları geçici olarak kullanılmıyor.</p>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <TestStat label="Toplam Kullanıcı" value="3" helper="1 öğrenci · 1 mezun · 1 admin" />
+          <TestStat label="Mezun Kaydı" value="42" helper="12 hesap açmış" />
+          <TestStat label="Aktif Mentorluk" value="1" helper="2 açık/tamamlanmış istek" />
+          <TestStat label="Forum Konuları" value="0" helper="Forum kapsam dışı" />
+        </div>
+        <div className="card space-y-3">
+          <h2 className="text-base font-semibold text-surface-900">Mentorluk Değerlendirmeleri</h2>
+          <div className="rounded-xl border border-surface-200 bg-surface-50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-surface-900">TEST ÖĞRENCİ → TEST MEZUN</p>
+              <span className="badge badge-brand">5/5</span>
+            </div>
+            <p className="text-sm text-surface-600 mt-2">Test modunda örnek değerlendirme.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const supabase = await createClient();
 
   const { count: totalUsers } = await supabase
@@ -26,19 +54,19 @@ export default async function AdminDashboard() {
     .select('*', { count: 'exact', head: true })
     .eq('is_claimed', true);
 
-  const { count: activeChats } = await supabase
-    .from('chat_rooms')
+  const { count: activeMentorships } = await supabase
+    .from('mentorship_requests')
     .select('*', { count: 'exact', head: true })
-    .eq('is_expired', false);
+    .eq('status', 'accepted');
 
   const { count: totalThreads } = await supabase
     .from('forum_threads')
     .select('*', { count: 'exact', head: true });
 
-  const { count: totalMatches } = await supabase
-    .from('matches')
+  const { count: totalMentorshipRequests } = await supabase
+    .from('mentorship_requests')
     .select('*', { count: 'exact', head: true })
-    .eq('status', 'accepted');
+    .in('status', ['pending', 'accepted', 'completed']);
 
   return (
     <div className="space-y-8 fade-in">
@@ -65,9 +93,9 @@ export default async function AdminDashboard() {
         </div>
 
         <div className="card">
-          <p className="text-xs text-surface-500 uppercase tracking-wider">Aktif Sohbet</p>
-          <p className="text-3xl font-bold text-surface-900 mt-2">{activeChats ?? 0}</p>
-          <p className="text-xs text-surface-500 mt-3">{totalMatches ?? 0} eşleşme</p>
+          <p className="text-xs text-surface-500 uppercase tracking-wider">Aktif Mentorluk</p>
+          <p className="text-3xl font-bold text-surface-900 mt-2">{activeMentorships ?? 0}</p>
+          <p className="text-xs text-surface-500 mt-3">{totalMentorshipRequests ?? 0} açık/tamamlanmış istek</p>
         </div>
 
         <div className="card">
@@ -83,6 +111,64 @@ export default async function AdminDashboard() {
         </div>
         <RecentAlumni />
       </div>
+
+      <div className="card space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-surface-900">Mentorluk Değerlendirmeleri</h2>
+        </div>
+        <MentorshipReviews />
+      </div>
+    </div>
+  );
+}
+
+async function MentorshipReviews() {
+  const supabase = await createClient();
+
+  const { data: reviews } = await supabase
+    .from('mentorship_reviews')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(10);
+
+  if (!reviews || reviews.length === 0) {
+    return <p className="text-sm text-surface-500">Henüz mentorluk değerlendirmesi yok.</p>;
+  }
+
+  const rows = await Promise.all(reviews.map(async (review) => {
+    const [{ data: student }, { data: mentor }] = await Promise.all([
+      supabase.from('profiles').select('full_name').eq('id', review.student_id).single(),
+      supabase.from('profiles').select('full_name').eq('id', review.mentor_id).single(),
+    ]);
+
+    return {
+      ...review,
+      student_name: student?.full_name || 'Öğrenci',
+      mentor_name: mentor?.full_name || 'Mentor',
+    };
+  }));
+
+  return (
+    <div className="space-y-3">
+      {rows.map((review) => (
+        <div key={review.id} className="rounded-xl border border-surface-200 bg-surface-50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-surface-900">{review.student_name} → {review.mentor_name}</p>
+            <span className="badge badge-brand">{review.rating}/5</span>
+          </div>
+          {review.feedback && <p className="text-sm text-surface-600 mt-2 whitespace-pre-wrap">{review.feedback}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TestStat({ label, value, helper }: { label: string; value: string; helper: string }) {
+  return (
+    <div className="card">
+      <p className="text-xs text-surface-500 uppercase tracking-wider">{label}</p>
+      <p className="text-3xl font-bold text-surface-900 mt-2">{value}</p>
+      <p className="text-xs text-surface-500 mt-3">{helper}</p>
     </div>
   );
 }

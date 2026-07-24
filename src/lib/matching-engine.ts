@@ -6,6 +6,134 @@ interface MatchResult {
   reasons: string[];
 }
 
+export interface MentorshipRecommendation {
+  mentor: Profile;
+  score: number;
+  reasons: string[];
+  activeStudentCount: number;
+  isAtCapacity: boolean;
+}
+
+function normalize(value: string | null | undefined) {
+  return (value || '')
+    .toLocaleLowerCase('tr-TR')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hasTextMatch(source: string | null | undefined, targets: string[] | null | undefined) {
+  const sourceText = normalize(source);
+  if (!sourceText || !targets?.length) return false;
+  return targets.some((target) => {
+    const targetText = normalize(target);
+    return !!targetText && (sourceText.includes(targetText) || targetText.includes(sourceText));
+  });
+}
+
+function hasAnyTopicMatch(mentorTopics: string[] | null | undefined, expectations: string[] | null | undefined) {
+  if (!mentorTopics?.length || !expectations?.length) return false;
+  return mentorTopics.some((topic) =>
+    expectations.some((expectation) => {
+      const topicText = normalize(topic);
+      const expectationText = normalize(expectation);
+      return topicText.includes(expectationText.split(' ')[0]) ||
+        expectationText.includes(topicText.split(' ')[0]) ||
+        topicText.includes('tercih') ||
+        topicText.includes('bölüm');
+    })
+  );
+}
+
+function isSameDepartmentFamily(department: string | null | undefined, targets: string[] | null | undefined) {
+  const departmentText = normalize(department);
+  if (!departmentText || !targets?.length) return false;
+
+  const familySignals = [
+    ['mühendis', 'bilgisayar', 'yazılım', 'elektrik', 'makine', 'endüstri', 'inşaat'],
+    ['tıp', 'diş', 'eczac', 'hemşire', 'sağlık'],
+    ['hukuk'],
+    ['işletme', 'iktisat', 'ekonomi', 'yönetim', 'finans'],
+    ['psikoloji', 'sosyoloji', 'pdr'],
+    ['mimarlık', 'tasarım', 'sanat'],
+    ['dil', 'ingiliz', 'çeviri', 'tercüman'],
+  ];
+
+  return familySignals.some((family) =>
+    family.some((signal) => departmentText.includes(signal)) &&
+    targets.some((target) => family.some((signal) => normalize(target).includes(signal)))
+  );
+}
+
+export function calculateMentorshipRecommendation(
+  student: Profile,
+  mentor: Profile,
+  activeStudentCount: number,
+): MentorshipRecommendation | null {
+  if (student.role !== 'student' || mentor.role !== 'alumni') return null;
+
+  const reasons: string[] = [];
+  let score = 0;
+
+  if (hasTextMatch(mentor.department, student.target_departments)) {
+    score += 42;
+    reasons.push('Hedef bölümünle uyumlu');
+  }
+
+  if (hasTextMatch(mentor.university, student.target_universities)) {
+    score += 28;
+    reasons.push('Hedef üniversitende okuyor/okumuş');
+  }
+
+  if (isSameDepartmentFamily(mentor.department, student.target_departments)) {
+    score += 16;
+    reasons.push('Alan/bölüm ailesi hedeflerinle yakın');
+  }
+
+  if (hasAnyTopicMatch(mentor.mentorship_topics, student.mentorship_expectations)) {
+    score += 18;
+    reasons.push('Tercih ve bölüm seçimi konusunda destek verebilir');
+  }
+
+  if (mentor.is_working || mentor.work_title || mentor.company_name) {
+    score += 8;
+    reasons.push('Çalışma ve sektör deneyimi sinyali var');
+  }
+
+  if (mentor.mentorship_availability === 'unavailable') {
+    score -= 30;
+    reasons.push('Şu an uygun olmadığını belirtmiş');
+  }
+
+  if (activeStudentCount >= 5) {
+    score -= 50;
+    reasons.push('Tercih mentorluğu kapasitesi dolu');
+  } else {
+    score += Math.max(0, 10 - activeStudentCount * 2);
+    reasons.push(`${5 - activeStudentCount} öğrenci kapasitesi uygun`);
+  }
+
+  if (score <= 0 && reasons.length === 0) return null;
+
+  return {
+    mentor,
+    score,
+    reasons: reasons.slice(0, 4),
+    activeStudentCount,
+    isAtCapacity: activeStudentCount >= 5,
+  };
+}
+
+export function generateMentorshipRecommendations(
+  student: Profile,
+  mentors: Profile[],
+  activeCountsByMentorId: Map<string, number>,
+) {
+  return mentors
+    .map((mentor) => calculateMentorshipRecommendation(student, mentor, activeCountsByMentorId.get(mentor.id) || 0))
+    .filter((item): item is MentorshipRecommendation => Boolean(item))
+    .sort((a, b) => b.score - a.score);
+}
+
 /**
  * Calculate match suggestions for a user based on shared interests and departments
  * 

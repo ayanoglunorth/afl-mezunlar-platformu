@@ -9,6 +9,7 @@ import universitiesData from '@/data/universities.json';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
 import { SearchableSelect } from '@/components/forms/SearchableSelect';
 import { CompanyAutocomplete } from '@/components/forms/CompanyAutocomplete';
+import { getTestRole, isAuthBypassEnabled, testProfiles } from '@/lib/test-auth';
 
 const allUniversities = Object.keys(universitiesData);
 const allDepartments = Array.from(new Set(
@@ -25,6 +26,8 @@ const EXPECTATIONS_LIST = [
   'Sınav Stresi Yönetimi',
   'Genel Fikir Alışverişi',
 ];
+
+const TARGET_FIELDS = ['Sayısal', 'Eşit Ağırlık', 'Sözel', 'Dil'];
 
 const ALUMNI_TOPICS_LIST = [
   'Üniversite, meslek ve bölüm tanıtımı / tercihler',
@@ -144,11 +147,12 @@ export default function ProfilePage() {
   const [companyLogo, setCompanyLogo] = useState('');
   const [workTitle, setWorkTitle] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
-  const [mentorshipCapacity, setMentorshipCapacity] = useState(1);
+  const [mentorshipAvailability, setMentorshipAvailability] = useState<Profile['mentorship_availability']>('active');
   const [alumniMentorshipTopics, setAlumniMentorshipTopics] = useState<string[]>([]);
 
   // Student States
   const [currentGrade, setCurrentGrade] = useState('');
+  const [targetField, setTargetField] = useState('');
   const [targetUniversities, setTargetUniversities] = useState<string[]>([]);
   const [targetDepartments, setTargetDepartments] = useState<string[]>([]);
   const [expectations, setExpectations] = useState<string[]>([]);
@@ -159,7 +163,17 @@ export default function ProfilePage() {
   useEffect(() => {
     async function loadProfile() {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user && isAuthBypassEnabled) {
+        const testProfile = testProfiles[getTestRole()];
+        setProfile(testProfile);
+        resetStates(testProfile);
+        setLoading(false);
+        return;
+      }
+      if (!user) {
+        setLoading(false);
+        return;
+      }
 
       const { data } = await supabase
         .from('profiles')
@@ -186,10 +200,11 @@ export default function ProfilePage() {
       setCompanyLogo(data.company_logo || '');
       setWorkTitle(data.work_title || '');
       setLinkedinUrl(data.linkedin_url || '');
-      setMentorshipCapacity(data.mentorship_capacity || 1);
+      setMentorshipAvailability(data.mentorship_availability || 'active');
       setAlumniMentorshipTopics(data.mentorship_topics || []);
     } else if (data.role === 'student') {
       setCurrentGrade(data.current_grade || '');
+      setTargetField(data.target_field || data.field_of_study || '');
       setTargetUniversities(data.target_universities || []);
       setTargetDepartments(data.target_departments || []);
       setExpectations(data.mentorship_expectations || []);
@@ -208,6 +223,11 @@ export default function ProfilePage() {
 
   const saveSection = async (updates: Partial<Profile>) => {
     if (!profile) return;
+    if (isAuthBypassEnabled) {
+      setProfile(prev => prev ? { ...prev, ...updates } : null);
+      setEditingSection(null);
+      return;
+    }
     setIsSaving(true);
 
     const { error } = await supabase
@@ -454,25 +474,29 @@ export default function ProfilePage() {
               onCancel={handleCancel}
               saving={isSaving}
               onSave={() => saveSection({
-                mentorship_capacity: mentorshipCapacity,
+                mentorship_capacity: 5,
+                mentorship_availability: mentorshipAvailability,
                 mentorship_topics: alumniMentorshipTopics
               })}
               displayContent={
                 <div className="flex flex-col">
-                  <DisplayRow label="Kapasite" value={`En fazla ${profile.mentorship_capacity} öğrenci`} />
+                  <DisplayRow label="Kapasite" value="En fazla 5 aktif öğrenci" />
+                  <DisplayRow label="Uygunluk" value={profile.mentorship_availability === 'unavailable' ? 'Şu an uygun değil' : 'Aktif'} />
                   <DisplayRow label="Mentorluk Konuları" value={<TagList items={profile.mentorship_topics || []} theme="brand" />} />
                 </div>
               }
               editContent={
                 <div className="space-y-5">
+                  <div className="rounded-xl border border-surface-200 bg-surface-50 p-4">
+                    <p className="text-sm font-semibold text-surface-900">Tercih mentorluğu kapasitesi</p>
+                    <p className="text-xs text-surface-500 mt-1">2026 tercih mentorluğu için kapasite en fazla 5 aktif öğrenci olarak uygulanır.</p>
+                  </div>
                   <div>
-                    <label className="label">Mentörlük Kapasitesi</label>
-                    <select value={mentorshipCapacity} onChange={e => setMentorshipCapacity(parseInt(e.target.value))} className="input w-full sm:w-64 bg-surface-50 focus:bg-white">
-                      <option value={1}>1 Öğrenciye Kadar</option>
-                      <option value={2}>2 Öğrenciye Kadar</option>
-                      <option value={3}>3 Öğrenciye Kadar</option>
+                    <label className="label">Uygunluk durumu</label>
+                    <select value={mentorshipAvailability} onChange={e => setMentorshipAvailability(e.target.value as Profile['mentorship_availability'])} className="input w-full sm:w-64 bg-surface-50 focus:bg-white">
+                      <option value="active">Aktif</option>
+                      <option value="unavailable">Şu an uygun değil</option>
                     </select>
-                    <p className="text-xs text-surface-500 mt-2 ml-1">Aynı anda en fazla kaç öğrenciye mentörlük yapabilirsiniz?</p>
                   </div>
                   <div>
                     <label className="label mb-3">Hangi Konularda Mentörlük Verebilirsiniz?</label>
@@ -546,15 +570,28 @@ export default function ProfilePage() {
               onEdit={() => handleEdit('student_targets')}
               onCancel={handleCancel}
               saving={isSaving}
-              onSave={() => saveSection({ target_universities: targetUniversities, target_departments: targetDepartments })}
+              onSave={() => saveSection({
+                target_field: targetField,
+                field_of_study: targetField,
+                target_universities: targetUniversities,
+                target_departments: targetDepartments
+              })}
               displayContent={
                 <div className="flex flex-col">
+                  <DisplayRow label="Hedef Alan" value={profile.target_field || profile.field_of_study} />
                   <DisplayRow label="Hedef Üniversiteler" value={<TagList items={profile.target_universities || []} theme="brand" />} />
                   <DisplayRow label="Hedef Bölümler" value={<TagList items={profile.target_departments || []} />} />
                 </div>
               }
               editContent={
                 <div className="space-y-5">
+                  <div>
+                    <label className="label">Hedef Alan</label>
+                    <select value={targetField} onChange={e => setTargetField(e.target.value)} className="input w-full sm:w-64 bg-surface-50 focus:bg-white">
+                      <option value="">Seçiniz</option>
+                      {TARGET_FIELDS.map(field => <option key={field} value={field}>{field}</option>)}
+                    </select>
+                  </div>
                   <div>
                     <label className="label">Hedef Üniversiteler</label>
                     <MultiSearchableSelect id="target_universities" options={allUniversities} value={targetUniversities} onChange={setTargetUniversities} placeholder="Üniversite ara..." />

@@ -2,12 +2,17 @@ import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
+import { isAuthBypassEnabled } from '@/lib/test-auth';
 
 export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  if (isAuthBypassEnabled) {
+    return <AdminShell>{children}</AdminShell>;
+  }
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -21,6 +26,10 @@ export default async function AdminLayout({
 
   if (profile?.role !== 'admin') redirect('/profil');
 
+  return <AdminShell>{children}</AdminShell>;
+}
+
+function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] bg-surface-0">
       {/* Admin Nav */}

@@ -2,6 +2,8 @@
 
 export type UserRole = 'student' | 'alumni' | 'admin';
 export type MatchStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
+export type MentorshipRequestStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'completed';
+export type MentorshipAvailability = 'active' | 'unavailable';
 
 export interface Profile {
   id: string;
@@ -28,6 +30,7 @@ export interface Profile {
   linkedin_url: string | null;
   mentorship_capacity: number;
   mentorship_topics: string[] | null;
+  mentorship_availability: MentorshipAvailability;
   is_verified: boolean;
   is_profile_complete: boolean;
   created_at: string;
@@ -105,6 +108,47 @@ export interface Message {
 
 export interface MessageWithSender extends Message {
   sender: Profile;
+}
+
+export interface MentorshipRequest {
+  id: string;
+  student_id: string;
+  mentor_id: string;
+  request_message: string;
+  status: MentorshipRequestStatus;
+  match_reasons: string[];
+  match_score: number;
+  created_at: string;
+  responded_at: string | null;
+  completed_at: string | null;
+}
+
+export interface MentorshipConversation {
+  id: string;
+  request_id: string;
+  student_id: string;
+  mentor_id: string;
+  created_at: string;
+  last_message_at: string;
+}
+
+export interface MentorshipMessage {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  content: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface MentorshipReview {
+  id: string;
+  request_id: string;
+  student_id: string;
+  mentor_id: string;
+  rating: number;
+  feedback: string | null;
+  created_at: string;
 }
 
 export interface ForumCategory {
@@ -215,6 +259,30 @@ export type Database = {
         Update: Partial<Omit<Message, 'id' | 'created_at'>>;
         Relationships: [];
       };
+      mentorship_requests: {
+        Row: MentorshipRequest;
+        Insert: Omit<MentorshipRequest, 'id' | 'created_at' | 'responded_at' | 'completed_at'>;
+        Update: Partial<Omit<MentorshipRequest, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      mentorship_conversations: {
+        Row: MentorshipConversation;
+        Insert: Omit<MentorshipConversation, 'id' | 'created_at' | 'last_message_at'>;
+        Update: Partial<Omit<MentorshipConversation, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      mentorship_messages: {
+        Row: MentorshipMessage;
+        Insert: Omit<MentorshipMessage, 'id' | 'created_at'>;
+        Update: Partial<Omit<MentorshipMessage, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      mentorship_reviews: {
+        Row: MentorshipReview;
+        Insert: Omit<MentorshipReview, 'id' | 'created_at'>;
+        Update: Partial<Omit<MentorshipReview, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
       forum_categories: {
         Row: ForumCategory;
         Insert: Omit<ForumCategory, 'id'>;
@@ -244,7 +312,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      accept_mentorship_request: {
+        Args: { request_id: string };
+        Returns: string;
+      };
     };
     Enums: {
       [_ in never]: never;

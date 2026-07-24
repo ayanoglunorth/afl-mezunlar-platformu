@@ -7,10 +7,11 @@ import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import type { Profile } from '@/types/database';
 import { getInitials } from '@/lib/utils';
+import { getTestRole, isAuthBypassEnabled, setTestRole, testProfiles, type TestRole } from '@/lib/test-auth';
 
 const NAV_ITEMS = [
-  { label: 'Eşleşmeler', href: '/eslesmeler', disabled: true },
-  { label: 'Mesajlar', href: '/mesajlar', disabled: true },
+  { label: 'Eşleşmeler', href: '/eslesmeler', disabled: false },
+  { label: 'Mesajlar', href: '/mesajlar', disabled: false },
   { label: 'Forum', href: '/forum', disabled: true },
 ];
 
@@ -26,6 +27,11 @@ export function Navbar() {
   useEffect(() => {
     async function loadUser() {
       const { data: { user } } = await supabase.auth.getUser();
+      if (!user && isAuthBypassEnabled) {
+        setProfile(testProfiles[getTestRole()]);
+        setLoading(false);
+        return;
+      }
       if (user) {
         const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
         setProfile(data);
@@ -106,6 +112,17 @@ export function Navbar() {
                       </span>
                     </div>
                   </Link>
+                  {isAuthBypassEnabled && (
+                    <select
+                      value={profile.role}
+                      onChange={(event) => setTestRole(event.target.value as TestRole)}
+                      className="rounded-lg border border-surface-200 bg-surface-50 px-2 py-1.5 text-xs font-medium text-surface-700"
+                    >
+                      <option value="student">Öğrenci</option>
+                      <option value="alumni">Mezun</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  )}
                   <button 
                     onClick={handleSignOut} 
                     disabled={signingOut} 
@@ -202,6 +219,18 @@ export function Navbar() {
           )}
           <div className="flex flex-col space-y-3 pt-2">
             {profile ? (
+              <>
+              {isAuthBypassEnabled && (
+                <select
+                  value={profile.role}
+                  onChange={(event) => setTestRole(event.target.value as TestRole)}
+                  className="rounded-lg border border-surface-200 bg-surface-50 px-2 py-2 text-sm font-medium text-surface-700"
+                >
+                  <option value="student">Öğrenci</option>
+                  <option value="alumni">Mezun</option>
+                  <option value="admin">Admin</option>
+                </select>
+              )}
               <button 
                 onClick={() => { handleSignOut(); setMobileMenuOpen(false); }} 
                 disabled={signingOut} 
@@ -224,6 +253,7 @@ export function Navbar() {
                   </>
                 )}
               </button>
+              </>
             ) : (
               <>
                 <Link href="/giris" onClick={() => setMobileMenuOpen(false)} className="text-sm font-medium text-surface-600">

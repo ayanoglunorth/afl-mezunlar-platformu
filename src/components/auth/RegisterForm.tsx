@@ -50,7 +50,7 @@ export function RegisterForm() {
   const [companyLogo, setCompanyLogo] = useState('');
   const [workTitle, setWorkTitle] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
-  const [mentorshipCapacity, setMentorshipCapacity] = useState(1);
+  const mentorshipCapacity = 5;
   const [alumniMentorshipTopics, setAlumniMentorshipTopics] = useState<string[]>([]);
 
   // Student states
@@ -165,6 +165,7 @@ export function RegisterForm() {
               work_title: isWorking ? workTitle : null,
               linkedin_url: linkedinUrl || null,
               mentorship_capacity: mentorshipCapacity,
+              mentorship_availability: 'active',
               mentorship_topics: alumniMentorshipTopics,
               is_verified: true,
               is_profile_complete: true
@@ -561,20 +562,9 @@ export function RegisterForm() {
                   <p className="text-xs text-surface-500 mt-1">Öğrencilerin sizi daha iyi tanıması için (Opsiyonel)</p>
                 </div>
 
-                <div>
-                  <label htmlFor="mentorshipCapacity" className="label">Mentörlük Kapasitesi</label>
-                  <select
-                    id="mentorshipCapacity"
-                    value={mentorshipCapacity}
-                    onChange={(e) => setMentorshipCapacity(parseInt(e.target.value))}
-                    required
-                    className="input appearance-none bg-white"
-                  >
-                    <option value={1}>1 Öğrenci</option>
-                    <option value={2}>2 Öğrenci</option>
-                    <option value={3}>3 Öğrenci</option>
-                  </select>
-                  <p className="text-xs text-surface-500 mt-1">Aynı anda en fazla kaç öğrenciye mentörlük yapabilirsiniz?</p>
+                <div className="rounded-xl border border-surface-200 bg-surface-50 p-4">
+                  <p className="text-sm font-semibold text-surface-900">Tercih mentorluğu kapasitesi</p>
+                  <p className="text-xs text-surface-500 mt-1">2026 tercih mentorluğu için kapasite en fazla 5 aktif öğrenci olarak uygulanır.</p>
                 </div>
 
                 <div>
