@@ -463,7 +463,7 @@ export function RegisterForm() {
                       className="input appearance-none bg-white"
                     >
                       <option value="">Seçiniz</option>
-                      {Object.keys((universitiesData as any)[selectedUniversity] || {}).map(fac => (
+                      {Object.keys((universitiesData as Record<string, Record<string, string[]>>)[selectedUniversity] || {}).map(fac => (
                         <option key={fac} value={fac}>{fac}</option>
                       ))}
                     </select>
@@ -481,7 +481,7 @@ export function RegisterForm() {
                       className="input appearance-none bg-white"
                     >
                       <option value="">Seçiniz</option>
-                      {((universitiesData as any)[selectedUniversity]?.[selectedFaculty] || []).map((dep: string) => (
+                      {((universitiesData as Record<string, Record<string, string[]>>)[selectedUniversity]?.[selectedFaculty] || []).map((dep: string) => (
                         <option key={dep} value={dep}>{dep}</option>
                       ))}
                     </select>

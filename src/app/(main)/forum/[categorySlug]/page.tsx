@@ -53,6 +53,7 @@ export default function CategoryPage() {
     setLoading(false);
   }, [slug, supabase]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { loadData(); }, [loadData]);
 
   async function handleCreateThread(e: React.FormEvent) {

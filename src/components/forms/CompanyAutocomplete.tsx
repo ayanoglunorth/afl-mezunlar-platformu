@@ -13,17 +13,19 @@ export const CompanyAutocomplete = ({
 }) => {
   const [query, setQuery] = useState(value);
   const [isOpen, setIsOpen] = useState(false);
-  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [suggestions, setSuggestions] = useState<Array<{name: string, domain: string, logo: string}>>([]);
   const [loading, setLoading] = useState(false);
   const [imageError, setImageError] = useState<Record<string, boolean>>({});
   const [inputLogoError, setInputLogoError] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setInputLogoError(false);
   }, [logo]);
 
   useEffect(() => {
     if (!query || query === value) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSuggestions([]);
       return;
     }

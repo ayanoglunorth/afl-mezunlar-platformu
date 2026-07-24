@@ -92,6 +92,7 @@ export default function ThreadPage() {
     setLoading(false);
   }, [threadId, supabase]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { loadData(); }, [loadData]);
 
   async function toggleThreadUpvote() {
