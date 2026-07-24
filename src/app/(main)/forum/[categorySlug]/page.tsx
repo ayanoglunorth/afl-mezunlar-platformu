@@ -37,20 +37,17 @@ export default function CategoryPage() {
         .order('created_at', { ascending: false });
 
       if (threadsData) {
-        const authorIds = Array.from(new Set(threadsData.map((t) => t.author_id)));
-        const { data: authors } = await supabase
-          .from('profiles')
-          .select('*')
-          .in('id', authorIds);
-
-        const authorMap = new Map(authors?.map((a) => [a.id, a]) || []);
-        
-        const enriched = threadsData.map((t) => ({
-          ...t,
-          author: (authorMap.get(t.author_id) || null) as unknown as Profile,
-        })).filter(t => t.author);
-
-        setThreads(enriched);
+        const enriched = await Promise.all(
+          threadsData.map(async (t) => {
+            const { data: author } = await supabase
+              .from('profiles')
+              .select('*')
+              .eq('id', t.author_id)
+              .single();
+            return { ...t, author: author as Profile };
+          })
+        );
+        setThreads(enriched.filter(t => t.author));
       }
     }
     setLoading(false);
