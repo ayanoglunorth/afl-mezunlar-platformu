@@ -56,17 +56,20 @@ export default function ThreadPage() {
       .order('created_at', { ascending: true });
 
     if (commentsData) {
-      const enriched = await Promise.all(
-        commentsData.map(async (c) => {
-          const { data: author } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', c.author_id)
-            .single();
-          return { ...c, author: author as Profile };
-        })
-      );
-      setComments(enriched.filter(c => c.author));
+      const authorIds = Array.from(new Set(commentsData.map((c) => c.author_id)));
+      const { data: authors } = await supabase
+        .from('profiles')
+        .select('*')
+        .in('id', authorIds);
+
+      const authorMap = new Map(authors?.map((a) => [a.id, a]) || []);
+      
+      const enriched = commentsData.map((c) => ({
+        ...c,
+        author: (authorMap.get(c.author_id) || null) as unknown as Profile,
+      })).filter(c => c.author);
+
+      setComments(enriched);
     }
 
     // Check user upvotes
