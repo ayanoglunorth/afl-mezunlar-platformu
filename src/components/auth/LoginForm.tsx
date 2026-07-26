@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
 
 export function LoginForm() {
   const [email, setEmail] = useState('');
@@ -12,6 +13,8 @@ export function LoginForm() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const successMessage = searchParams.get('message');
   const supabase = useMemo(() => createClient(), []);
 
   async function handleLogin(e: React.FormEvent) {
@@ -60,6 +63,12 @@ export function LoginForm() {
             </div>
           )}
 
+          {successMessage && (
+            <div className="rounded-xl bg-green-500/10 border border-green-500/20 px-4 py-3 text-sm text-green-400">
+              {successMessage}
+            </div>
+          )}
+
           <div>
             <label htmlFor="email" className="label">E-posta</label>
             <input
@@ -74,7 +83,12 @@ export function LoginForm() {
           </div>
 
           <div>
-            <label htmlFor="password" className="label">Şifre</label>
+            <div className="flex items-center justify-between mb-1">
+              <label htmlFor="password" className="label !mb-0">Şifre</label>
+              <Link href="/sifremi-unuttum" className="text-xs text-brand-400 hover:text-brand-300 font-medium">
+                Şifremi unuttum
+              </Link>
+            </div>
             <input
               id="password"
               type="password"
