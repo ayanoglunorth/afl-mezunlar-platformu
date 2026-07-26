@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+
+// Fields that users must NEVER be able to set via this endpoint
+const FORBIDDEN_UPDATE_FIELDS = ['role', 'is_verified', 'id', 'created_at'];
 
 export async function POST(req: Request) {
   try {
@@ -8,6 +12,20 @@ export async function POST(req: Request) {
 
     if (!userId || !role || !updates) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+
+    // ── Auth kontrolü: isteği atan kişi gerçekten bu userId mi? ──
+    const authClient = await createClient();
+    const { data: { user: authenticatedUser } } = await authClient.auth.getUser();
+
+    if (!authenticatedUser || authenticatedUser.id !== userId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // ── Tehlikeli alan kontrolü: role, is_verified vb. değiştirilemez ──
+    const sanitizedUpdates = { ...updates };
+    for (const field of FORBIDDEN_UPDATE_FIELDS) {
+      delete sanitizedUpdates[field];
     }
 
     const supabase = createAdminClient();
@@ -49,10 +67,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Profile already complete' }, { status: 400 });
     }
 
-    // Update the profile
+    // Update the profile with sanitized data
     const { error: updateError } = await supabase
       .from('profiles')
-      .update(updates)
+      .update(sanitizedUpdates)
       .eq('id', userId);
 
     if (updateError) {

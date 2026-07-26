@@ -71,7 +71,7 @@ export function RegisterForm() {
     setLoading(true);
 
     try {
-      // If alumni, verify against alumni registry first
+      // If alumni, verify against alumni registry using secure RPC functions
       if (role === 'alumni') {
         let registryEntry = null;
 
@@ -83,25 +83,24 @@ export function RegisterForm() {
           }
 
           const normalizedInput = normalizeTurkishName(fullName);
-          const { data: registryEntries, error: registryError } = await supabase
-            .from('alumni_registry')
-            .select('*')
-            .eq('full_name_normalized', normalizedInput)
-            .eq('graduation_year', parseInt(graduationYear, 10));
+          const { data: result, error: rpcError } = await supabase
+            .rpc('verify_alumni_by_name', {
+              p_full_name_normalized: normalizedInput,
+              p_graduation_year: parseInt(graduationYear, 10),
+            });
 
-          if (registryError || !registryEntries || registryEntries.length === 0) {
-            setError('Belirtilen isim ve mezuniyet yılına ait kayıt bulunamadı. Lütfen isminizi tam kimliğinizdeki gibi yazdığınızdan emin olun.');
+          if (rpcError || !result || !result.found) {
+            const errorMsg = result?.error;
+            if (errorMsg === 'multiple_matches') {
+              setError('Aynı isim ve yılda birden fazla mezun bulundu. Lütfen yönetici ile iletişime geçin.');
+            } else {
+              setError('Belirtilen isim ve mezuniyet yılına ait kayıt bulunamadı. Lütfen isminizi tam kimliğinizdeki gibi yazdığınızdan emin olun.');
+            }
             setLoading(false);
             return;
           }
 
-          if (registryEntries.length > 1) {
-            setError('Aynı isim ve yılda birden fazla mezun bulundu. Lütfen yönetici ile iletişime geçin.');
-            setLoading(false);
-            return;
-          }
-
-          registryEntry = registryEntries[0];
+          registryEntry = result;
         } else {
           const constructedStudentNumber = `${graduationYear}${schoolNumber}`;
           const parsed = parseStudentNumber(constructedStudentNumber);
@@ -111,33 +110,33 @@ export function RegisterForm() {
             return;
           }
 
-          // Check alumni registry
-          const { data: registryEntries, error: registryError } = await supabase
-            .from('alumni_registry')
-            .select('*')
-            .eq('student_number', parsed.studentNumber);
-
-          if (registryError || !registryEntries || registryEntries.length === 0) {
-            setError('Öğrenci numaranız mezun veri tabanında bulunamadı. Lütfen yönetici ile iletişime geçin.');
-            setLoading(false);
-            return;
-          }
-
-          registryEntry = registryEntries[0];
-
-          // Check name match (normalized)
           const normalizedInput = normalizeTurkishName(fullName);
-          const normalizedRegistry = normalizeTurkishName(registryEntry.full_name);
+          const { data: result, error: rpcError } = await supabase
+            .rpc('verify_alumni_by_student_number', {
+              p_student_number: parsed.studentNumber,
+              p_full_name_normalized: normalizedInput,
+            });
 
-          if (normalizedInput !== normalizedRegistry) {
-            setError('İsim ve öğrenci numarası eşleşmiyor. Lütfen mezun veri tabanındaki bilgilerinizle (tam kimlik isminiz) kayıt olun.');
+          if (rpcError || !result || !result.found) {
+            const errorMsg = result?.error;
+            if (errorMsg === 'name_mismatch') {
+              setError('İsim ve öğrenci numarası eşleşmiyor. Lütfen mezun veri tabanındaki bilgilerinizle (tam kimlik isminiz) kayıt olun.');
+            } else if (errorMsg === 'already_claimed') {
+              setError('Bu kayıt zaten başka bir hesap tarafından kullanılmış.');
+              setLoading(false);
+              return;
+            } else {
+              setError('Öğrenci numaranız mezun veri tabanında bulunamadı. Lütfen yönetici ile iletişime geçin.');
+            }
             setLoading(false);
             return;
           }
+
+          registryEntry = result;
         }
 
         // Check if already claimed
-        if (registryEntry.is_claimed) {
+        if (registryEntry.error === 'already_claimed') {
           setError('Bu kayıt zaten başka bir hesap tarafından kullanılmış.');
           setLoading(false);
           return;
