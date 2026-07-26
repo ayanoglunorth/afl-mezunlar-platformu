@@ -36,7 +36,7 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   // Public routes that don't require auth
-  const publicRoutes = ['/', '/giris', '/kayit', '/email-dogrulama', '/auth/callback', '/api/auth/register-update', '/opengraph-image', '/icon.svg'];
+  const publicRoutes = ['/', '/giris', '/kayit', '/email-dogrulama', '/sifremi-unuttum', '/sifre-yenile', '/auth/callback', '/api/auth/register-update', '/opengraph-image', '/icon.svg'];
   const isPublicRoute = publicRoutes.some(route => pathname === route || pathname.startsWith('/auth/') || pathname.startsWith('/opengraph-image'));
 
   if (!user && !isPublicRoute) {
@@ -46,7 +46,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Redirect authenticated users away from auth pages
-  if (user && (pathname === '/giris' || pathname === '/kayit' || pathname === '/email-dogrulama')) {
+  if (user && (pathname === '/giris' || pathname === '/kayit' || pathname === '/email-dogrulama' || pathname === '/sifremi-unuttum' || pathname === '/sifre-yenile')) {
     const url = request.nextUrl.clone();
     url.pathname = '/';
     return NextResponse.redirect(url);
