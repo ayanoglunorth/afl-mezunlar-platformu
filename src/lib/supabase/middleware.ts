@@ -46,7 +46,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Redirect authenticated users away from auth pages
-  if (user && (pathname === '/giris' || pathname === '/kayit' || pathname === '/email-dogrulama' || pathname === '/sifremi-unuttum' || pathname === '/sifre-yenile')) {
+  if (user && (pathname === '/giris' || pathname === '/kayit' || pathname === '/email-dogrulama')) {
     const url = request.nextUrl.clone();
     url.pathname = '/';
     return NextResponse.redirect(url);
