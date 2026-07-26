@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { MentorshipConversation, MentorshipRequest, Profile } from '@/types/database';
 import { generateMentorshipRecommendations, type MentorshipRecommendation } from '@/lib/matching-engine';
 import { getInitials, timeAgo } from '@/lib/utils';
+import { repairTurkishText, sanitizeProfile, sanitizeProfileUpdate } from '@/lib/turkish-text';
 import universitiesData from '@/data/universities.json';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
 
@@ -26,6 +27,16 @@ const EXPECTATIONS = [
 ];
 
 const TARGET_FIELDS = ['Sayısal', 'Eşit Ağırlık', 'Sözel', 'Dil'];
+const STUDENT_GRADES = ['9. Sınıf', '10. Sınıf', '11. Sınıf', '12. Sınıf', 'Mezun'];
+const EDUCATION_STATUS_OPTIONS = ['Hazırlık', '1. Sınıf', '2. Sınıf', '3. Sınıf', '4. Sınıf', '5. Sınıf', '6. Sınıf', 'Yüksek Lisans / Doktora', 'Mezun'];
+const PROFILE_CATALOGS = {
+  universities: allUniversities,
+  departments: allDepartments,
+  expectations: EXPECTATIONS,
+  targetFields: TARGET_FIELDS,
+  educationStatuses: EDUCATION_STATUS_OPTIONS,
+  studentGrades: STUDENT_GRADES,
+};
 
 type RequestWithProfiles = MentorshipRequest & {
   student_profile?: Profile;
@@ -89,7 +100,7 @@ export default function MatchingPage() {
       return;
     }
 
-    const currentProfile = profileData as Profile;
+    const currentProfile = sanitizeProfile(profileData as Profile, PROFILE_CATALOGS);
     setProfile(currentProfile);
     setTargetField(currentProfile.target_field || currentProfile.field_of_study || '');
     setTargetDepartments(currentProfile.target_departments || []);
@@ -113,7 +124,8 @@ export default function MatchingPage() {
         ((conversationsData || []) as MentorshipConversation[]).map((conversation) => [conversation.request_id, conversation.id])
       );
 
-      setRecommendations(generateMentorshipRecommendations(currentProfile, (mentorsData || []) as Profile[], activeCounts));
+      const cleanedMentors = ((mentorsData || []) as Profile[]).map((mentor) => sanitizeProfile(mentor, PROFILE_CATALOGS));
+      setRecommendations(generateMentorshipRecommendations(currentProfile, cleanedMentors, activeCounts));
       setRequests(((requestData || []) as MentorshipRequest[]).map((request) => ({
         ...request,
         conversation_id: conversationByRequest.get(request.id),
@@ -131,7 +143,7 @@ export default function MatchingPage() {
 
       const students = await Promise.all(((requestData || []) as MentorshipRequest[]).map(async (request) => {
         const { data } = await supabase.from('profiles').select('*').eq('id', request.student_id).single();
-        return [request.student_id, data as Profile] as const;
+        return [request.student_id, data ? sanitizeProfile(data as Profile, PROFILE_CATALOGS) : undefined] as const;
       }));
       const studentById = new Map(students);
       const conversationByRequest = new Map(
@@ -158,15 +170,17 @@ export default function MatchingPage() {
   async function saveTargets() {
     if (!profile) return;
     setSavingTargets(true);
+    const updates = sanitizeProfileUpdate({
+      target_field: targetField || null,
+      field_of_study: targetField || null,
+      target_departments: targetDepartments,
+      target_universities: targetUniversities,
+      mentorship_expectations: expectations,
+    }, PROFILE_CATALOGS);
+
     const { error } = await supabase
       .from('profiles')
-      .update({
-        target_field: targetField || null,
-        field_of_study: targetField || null,
-        target_departments: targetDepartments,
-        target_universities: targetUniversities,
-        mentorship_expectations: expectations,
-      })
+      .update(updates)
       .eq('id', profile.id);
 
     if (!error) await loadData();
@@ -177,10 +191,11 @@ export default function MatchingPage() {
   async function sendRequest() {
     if (!profile || !selectedMentor || !requestMessage.trim()) return;
     setSubmittingRequest(true);
+    const cleanedMessage = repairTurkishText(requestMessage).trim();
     const { error } = await supabase.from('mentorship_requests').insert({
       student_id: profile.id,
       mentor_id: selectedMentor.mentor.id,
-      request_message: requestMessage.trim(),
+      request_message: cleanedMessage,
       status: 'pending',
       match_reasons: selectedMentor.reasons,
       match_score: selectedMentor.score,

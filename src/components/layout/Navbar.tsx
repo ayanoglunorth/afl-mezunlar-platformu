@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, useEffect, useMemo, type MouseEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import type { Profile } from '@/types/database';
 import { getInitials } from '@/lib/utils';
@@ -21,24 +21,32 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+
   const [profile, setProfile] = useState<Profile | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState(0);
 
   useEffect(() => {
     async function loadUser() {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
       if (user) {
         const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
         setProfile(data);
+
         const { data: conversations } = await supabase
           .from('mentorship_conversations')
           .select('id')
           .or(`student_id.eq.${user.id},mentor_id.eq.${user.id}`);
 
         const conversationIds = ((conversations || []) as { id: string }[]).map((conversation) => conversation.id);
+
         if (conversationIds.length > 0) {
           const { count } = await supabase
             .from('mentorship_messages')
@@ -46,26 +54,53 @@ export function Navbar() {
             .in('conversation_id', conversationIds)
             .eq('is_read', false)
             .neq('sender_id', user.id);
+
           setUnreadMessages(count || 0);
         } else {
           setUnreadMessages(0);
         }
       }
+
       setLoading(false);
     }
-    loadUser();
+
+    void loadUser();
   }, [supabase]);
+
+  useEffect(() => {
+    function handleOutsideClick(event: globalThis.MouseEvent) {
+      if (!profileMenuRef.current?.contains(event.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setProfileMenuOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
 
   async function handleSignOut() {
     setSigningOut(true);
+    setProfileMenuOpen(false);
     await supabase.auth.signOut();
     setProfile(null);
     setSigningOut(false);
+    setMobileMenuOpen(false);
     router.push('/');
     router.refresh();
   }
 
-  function handleDisabledItem(event: MouseEvent<HTMLAnchorElement>) {
+  function handleDisabledItem(event: ReactMouseEvent<HTMLAnchorElement>) {
     event.preventDefault();
     alert(disabledFeatureMessage);
   }
@@ -75,7 +110,7 @@ export function Navbar() {
       <div className="mx-auto flex h-[72px] w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
-          className="group flex min-w-0 items-center gap-3 rounded-xl py-2 pr-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/30 cursor-pointer"
+          className="group flex min-w-0 items-center gap-3 rounded-xl py-2 pr-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/30"
           aria-label="AFL Mezun Platformu ana sayfa"
         >
           <Image
@@ -86,16 +121,14 @@ export function Navbar() {
             className="h-11 w-auto shrink-0 transition-transform duration-200 group-hover:scale-[0.97] md:h-12"
           />
           <span className="hidden min-w-0 flex-col justify-center leading-none sm:flex">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-surface-500">
-              AFL
-            </span>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-surface-500">Akhisar Fen Lisesi</span>
             <span className="truncate text-[15px] font-semibold tracking-[-0.015em] text-surface-900 md:text-base">
               Mezunlar Platformu
             </span>
           </span>
         </Link>
 
-        <div className="hidden min-w-0 flex-1 items-center justify-end gap-5 lg:flex">
+        <div className="hidden min-w-0 flex-1 items-center justify-end gap-4 lg:flex">
           {profile && !loading && (
             <div className="flex items-center gap-1 rounded-xl border border-transparent bg-transparent p-1">
               {NAV_ITEMS.map((item) => {
@@ -111,19 +144,21 @@ export function Navbar() {
                       item.disabled
                         ? 'cursor-help text-surface-400'
                         : isActive
-                          ? 'cursor-pointer bg-brand-50 text-brand-700'
-                          : 'cursor-pointer text-surface-600 hover:bg-surface-100 hover:text-surface-900'
+                          ? 'bg-brand-50 text-brand-700'
+                          : 'text-surface-600 hover:bg-surface-100 hover:text-surface-900'
                     }`}
                   >
-                    <span>{item.label}</span>
+                    <span className="inline-flex items-center gap-2">
+                      <span>{item.label}</span>
+                      {item.disabled && (
+                        <span className="inline-flex h-5 items-center self-center rounded-md border border-surface-200 bg-surface-50 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-surface-500">
+                          Yakında
+                        </span>
+                      )}
+                    </span>
                     {item.href === '/mesajlar' && unreadMessages > 0 && (
                       <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
                         {unreadMessages}
-                      </span>
-                    )}
-                    {item.disabled && (
-                      <span className="inline-flex h-5 items-center rounded-md border border-surface-200 bg-surface-50 px-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-surface-500">
-                        Yakında
                       </span>
                     )}
                     {item.disabled && (
@@ -134,6 +169,7 @@ export function Navbar() {
                   </Link>
                 );
               })}
+
               {profile.role === 'admin' && (
                 <Link
                   href="/admin"
@@ -148,46 +184,76 @@ export function Navbar() {
           {!loading && (
             <div className="flex items-center">
               {profile ? (
-                <div className="flex items-center gap-2">
-                  <Link
-                    href="/profil"
-                    className="group inline-flex h-10 items-center gap-2 rounded-lg px-2 outline-none transition-colors duration-200 hover:bg-surface-100 focus-visible:ring-2 focus-visible:ring-brand-500/30 cursor-pointer"
-                    aria-label="Profil"
+                <div ref={profileMenuRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setProfileMenuOpen((current) => !current)}
+                    className="group inline-flex h-10 items-center gap-3 rounded-xl border border-transparent px-2.5 pr-3 outline-none transition-colors duration-200 hover:bg-surface-100 focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                    aria-label="Profil menüsü"
+                    aria-expanded={profileMenuOpen}
                   >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-500/20 bg-brand-50 transition-colors duration-200 group-hover:border-brand-500/40">
-                      <span className="text-xs font-bold text-brand-600">
-                        {getInitials(profile.full_name)}
-                      </span>
+                      <span className="text-xs font-bold text-brand-600">{getInitials(profile.full_name)}</span>
                     </span>
-                  </Link>
-                  <button
-                    onClick={handleSignOut}
-                    disabled={signingOut}
-                    className="inline-flex h-10 items-center gap-2 rounded-lg px-2 text-sm font-medium text-surface-500 outline-none transition-[background-color,color,transform] duration-200 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-red-500/25 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
-                  >
-                    {signingOut ? (
-                      <>
-                        <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                        <span>Çıkılıyor...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Çıkış Yap</span>
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                        </svg>
-                      </>
-                    )}
+                    <span className="hidden max-w-32 truncate text-sm font-medium text-surface-700 xl:inline">
+                      {profile.full_name}
+                    </span>
+                    <svg
+                      className={`h-4 w-4 text-surface-500 transition-transform duration-200 ${profileMenuOpen ? 'rotate-180' : ''}`}
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
                   </button>
+
+                  {profileMenuOpen && (
+                    <div className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl border border-surface-200 bg-white p-2 shadow-[0_24px_48px_-24px_rgba(17,17,17,0.28)]">
+                      <Link
+                        href="/profil"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                      >
+                        <svg className="h-4 w-4 text-surface-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 4a4 4 0 110 8 4 4 0 010-8zm0 10c-3.314 0-6 2.239-6 5v1h12v-1c0-2.761-2.686-5-6-5z" />
+                        </svg>
+                        <span>Ayarlar</span>
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={handleSignOut}
+                        disabled={signingOut}
+                        className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-red-600 outline-none transition-[background-color,color,transform] duration-200 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500/25 active:scale-[0.99] disabled:opacity-50"
+                      >
+                        {signingOut ? (
+                          <>
+                            <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span>Çıkış yapılıyor...</span>
+                          </>
+                        ) : (
+                          <>
+                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                            </svg>
+                            <span>Çıkış Yap</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
                   <Link
                     href="/giris"
-                    className="inline-flex h-10 items-center rounded-lg px-3 text-sm font-medium text-surface-600 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30 cursor-pointer"
+                    className="inline-flex h-10 items-center rounded-lg px-3 text-sm font-medium text-surface-600 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
                   >
                     Giriş Yap
                   </Link>
@@ -202,7 +268,7 @@ export function Navbar() {
 
         <button
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-surface-600 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30 lg:hidden cursor-pointer"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-surface-600 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30 lg:hidden"
           aria-label={mobileMenuOpen ? 'Menüyü kapat' : 'Menüyü aç'}
           aria-expanded={mobileMenuOpen}
         >
@@ -237,41 +303,32 @@ export function Navbar() {
                           setMobileMenuOpen(false);
                         }
                       }}
-                    aria-disabled={item.disabled}
+                      aria-disabled={item.disabled}
                       className={`group relative flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-sm font-medium outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-brand-500/30 ${
                         item.disabled
                           ? 'cursor-help text-surface-400'
                           : isActive
-                            ? 'cursor-pointer bg-brand-50 text-brand-700'
-                            : 'cursor-pointer text-surface-700 hover:bg-surface-100 hover:text-surface-900'
+                            ? 'bg-brand-50 text-brand-700'
+                            : 'text-surface-700 hover:bg-surface-100 hover:text-surface-900'
                       }`}
                     >
-                      <span>{item.label}</span>
+                      <span className="inline-flex items-center gap-2">
+                        <span>{item.label}</span>
+                        {item.disabled && (
+                          <span className="inline-flex h-5 shrink-0 items-center self-center rounded-md border border-surface-200 bg-surface-50 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-surface-500">
+                            Yakında
+                          </span>
+                        )}
+                      </span>
                       {item.href === '/mesajlar' && unreadMessages > 0 && (
                         <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
                           {unreadMessages}
                         </span>
                       )}
-                      {item.disabled && (
-                        <span className="inline-flex h-5 shrink-0 items-center rounded-md border border-surface-200 bg-surface-50 px-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-surface-500">
-                          Yakında
-                        </span>
-                      )}
-                      {item.disabled && (
-                        <span className="pointer-events-none absolute left-3 top-full z-50 mt-2 hidden w-[17rem] rounded-xl border border-surface-200 bg-white px-3 py-2 text-left text-xs leading-5 text-surface-600 shadow-[0_16px_32px_-24px_rgba(17,17,17,0.45)] group-hover:block group-focus-visible:block">
-                          {disabledFeatureMessage}
-                        </span>
-                      )}
                     </Link>
                   );
                 })}
-                <Link
-                  href="/profil"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
-                >
-                  Profil
-                </Link>
+
                 {profile.role === 'admin' && (
                   <Link
                     href="/admin"
@@ -287,22 +344,26 @@ export function Navbar() {
             <div className="space-y-3">
               {profile ? (
                 <div className="rounded-xl border border-surface-200 bg-surface-50 p-2">
+                  <div className="flex min-h-11 items-center gap-3 rounded-lg px-2 text-sm font-medium text-surface-800">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-500/20 bg-brand-50">
+                      <span className="text-xs font-bold text-brand-600">{getInitials(profile.full_name)}</span>
+                    </span>
+                    <span className="truncate">{profile.full_name}</span>
+                  </div>
                   <Link
                     href="/profil"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex min-h-11 items-center gap-3 rounded-lg px-2 text-sm font-medium text-surface-800 outline-none transition-colors duration-200 hover:bg-surface-100 focus-visible:ring-2 focus-visible:ring-brand-500/30 cursor-pointer"
+                    className="mt-2 flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
                   >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-500/20 bg-brand-50">
-                      <span className="text-xs font-bold text-brand-600">
-                        {getInitials(profile.full_name)}
-                      </span>
-                    </span>
-                    <span className="truncate">{profile.full_name}</span>
+                    <svg className="h-4 w-4 text-surface-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4a4 4 0 110 8 4 4 0 010-8zm0 10c-3.314 0-6 2.239-6 5v1h12v-1c0-2.761-2.686-5-6-5z" />
+                    </svg>
+                    <span>Ayarlar</span>
                   </Link>
                   <button
-                    onClick={() => { handleSignOut(); setMobileMenuOpen(false); }}
+                    onClick={handleSignOut}
                     disabled={signingOut}
-                    className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-red-600 outline-none transition-[background-color,color,transform] duration-200 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500/25 active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+                    className="mt-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-red-600 outline-none transition-[background-color,color,transform] duration-200 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500/25 active:scale-[0.99] disabled:opacity-50"
                   >
                     {signingOut ? (
                       <>
@@ -310,7 +371,7 @@ export function Navbar() {
                           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                         </svg>
-                        <span>Çıkılıyor...</span>
+                        <span>Çıkış yapılıyor...</span>
                       </>
                     ) : (
                       <>
@@ -327,7 +388,7 @@ export function Navbar() {
                   <Link
                     href="/giris"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30 cursor-pointer"
+                    className="flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
                   >
                     Giriş Yap
                   </Link>

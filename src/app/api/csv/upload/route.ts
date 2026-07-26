@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { parseAlumniCSV } from '@/lib/csv-parser';
+import { repairTurkishText } from '@/lib/turkish-text';
 import { NextRequest, NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 
@@ -65,14 +66,17 @@ export async function POST(request: NextRequest) {
       const uploadErrors: { row: number; message: string }[] = [];
 
       for (const row of parseResult.success) {
+        const fullName = repairTurkishText(row.fullName).toLocaleUpperCase('tr-TR');
+        const fieldOfStudy = repairTurkishText(row.fieldOfStudy);
+
         const { error } = await adminClient
           .from('alumni_registry')
           .upsert(
             {
               sequence_number: row.sequenceNumber,
               student_number: row.studentNumber,
-              full_name: row.fullName,
-              field_of_study: row.fieldOfStudy,
+              full_name: fullName,
+              field_of_study: fieldOfStudy || null,
               graduation_year: row.graduationYear,
               uploaded_by: user.id,
             },

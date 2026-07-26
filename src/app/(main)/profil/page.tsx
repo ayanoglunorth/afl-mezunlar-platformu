@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { Profile } from '@/types/database';
 import { ROLE_LABELS } from '@/lib/utils';
+import { sanitizeProfile, sanitizeProfileUpdate } from '@/lib/turkish-text';
 import universitiesData from '@/data/universities.json';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
 import { SearchableSelect } from '@/components/forms/SearchableSelect';
@@ -36,6 +37,18 @@ const ALUMNI_TOPICS_LIST = [
   'Yurt dışı eğitim imkanları ve Erasmus süreci',
   'Sınav psikolojisi ve stres yönetimi'
 ];
+
+const STUDENT_GRADES = ['9. Sınıf', '10. Sınıf', '11. Sınıf', '12. Sınıf', 'Mezun'];
+const EDUCATION_STATUS_OPTIONS = ['Hazırlık', '1. Sınıf', '2. Sınıf', '3. Sınıf', '4. Sınıf', '5. Sınıf', '6. Sınıf', 'Yüksek Lisans / Doktora', 'Mezun'];
+const PROFILE_CATALOGS = {
+  universities: allUniversities,
+  departments: allDepartments,
+  expectations: EXPECTATIONS_LIST,
+  targetFields: TARGET_FIELDS,
+  educationStatuses: EDUCATION_STATUS_OPTIONS,
+  studentGrades: STUDENT_GRADES,
+  alumniTopics: ALUMNI_TOPICS_LIST,
+};
 
 function FieldGroup({
   title,
@@ -160,6 +173,39 @@ export default function ProfilePage() {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
 
+  const persistRepairPatch = useMemo(
+    () => async (rawProfile: Profile, cleanedProfile: Profile) => {
+      const candidatePatch = sanitizeProfileUpdate({
+        full_name: rawProfile.full_name,
+        university: rawProfile.university,
+        department: rawProfile.department,
+        field_of_study: rawProfile.field_of_study,
+        bio: rawProfile.bio,
+        current_grade: rawProfile.current_grade,
+        target_field: rawProfile.target_field,
+        target_departments: rawProfile.target_departments,
+        target_universities: rawProfile.target_universities,
+        mentorship_expectations: rawProfile.mentorship_expectations,
+        education_status: rawProfile.education_status,
+        company_name: rawProfile.company_name,
+        work_title: rawProfile.work_title,
+        mentorship_topics: rawProfile.mentorship_topics,
+      }, PROFILE_CATALOGS);
+
+      const repairPatch = Object.fromEntries(
+        Object.entries(candidatePatch).filter(([key, value]) => {
+          const rawValue = rawProfile[key as keyof Profile];
+          const cleanedValue = cleanedProfile[key as keyof Profile];
+          return JSON.stringify(rawValue) !== JSON.stringify(value) && JSON.stringify(cleanedValue) === JSON.stringify(value);
+        }),
+      ) as Partial<Profile>;
+
+      if (!Object.keys(repairPatch).length) return;
+      await supabase.from('profiles').update(repairPatch).eq('id', rawProfile.id);
+    },
+    [supabase],
+  );
+
   useEffect(() => {
     async function loadProfile() {
       const { data: { user } } = await supabase.auth.getUser();
@@ -175,13 +221,15 @@ export default function ProfilePage() {
         .single();
 
       if (data) {
-        setProfile(data);
-        resetStates(data);
+        const cleanedProfile = sanitizeProfile(data as Profile, PROFILE_CATALOGS);
+        setProfile(cleanedProfile);
+        resetStates(cleanedProfile);
+        void persistRepairPatch(data as Profile, cleanedProfile);
       }
       setLoading(false);
     }
     loadProfile();
-  }, [supabase]);
+  }, [persistRepairPatch, supabase]);
 
   function resetStates(data: Profile) {
     if (data.role === 'alumni') {
@@ -217,14 +265,15 @@ export default function ProfilePage() {
   const saveSection = async (updates: Partial<Profile>) => {
     if (!profile) return;
     setIsSaving(true);
+    const sanitizedUpdates = sanitizeProfileUpdate(updates, PROFILE_CATALOGS);
 
     const { error } = await supabase
       .from('profiles')
-      .update(updates)
+      .update(sanitizedUpdates)
       .eq('id', profile.id);
 
     if (!error) {
-      setProfile(prev => prev ? { ...prev, ...updates } : null);
+      setProfile(prev => prev ? sanitizeProfile({ ...prev, ...sanitizedUpdates }, PROFILE_CATALOGS) : null);
       setEditingSection(null);
       router.refresh();
     } else {

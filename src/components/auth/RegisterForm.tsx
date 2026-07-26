@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { normalizeTurkishName, parseStudentNumber } from '@/lib/csv-parser';
+import { repairTurkishText, sanitizeStringArray } from '@/lib/turkish-text';
 import universitiesData from '@/data/universities.json';
 import { CompanyAutocomplete } from '@/components/forms/CompanyAutocomplete';
 import { SearchableSelect } from '@/components/forms/SearchableSelect';
@@ -20,6 +21,23 @@ const allDepartments = Array.from(new Set(
     Object.values(faculties).flatMap(deps => deps)
   )
 )).sort((a, b) => a.localeCompare(b, 'tr-TR'));
+
+const EXPECTATIONS = [
+  'Meslek ve Bölüm Seçimi',
+  'YKS Çalışma Düzeni ve Motivasyon',
+  'Üniversite, Staj ve Yurt Dışı',
+  'Girişimcilik ve Projeler',
+  'Sınav Stresi Yönetimi',
+  'Genel Fikir Alışverişi',
+];
+
+const ALUMNI_TOPICS = [
+  'Üniversite, meslek ve bölüm tanıtımı / tercihler',
+  'YKS çalışma düzeni, motivasyon ve taktikler',
+  'Sektör tanıtımı ve iş hayatına hazırlık / stajlar',
+  'Yurt dışı eğitim imkanları ve Erasmus süreci',
+  'Sınav psikolojisi ve stres yönetimi',
+];
 
 export function RegisterForm() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -71,6 +89,18 @@ export function RegisterForm() {
     setLoading(true);
 
     try {
+      const cleanedFullName = repairTurkishText(fullName).toLocaleUpperCase('tr-TR');
+      const cleanedUniversity = repairTurkishText(selectedUniversity);
+      const cleanedDepartment = repairTurkishText(selectedDepartment);
+      const cleanedEducationStatus = repairTurkishText(educationStatus);
+      const cleanedCompanyName = repairTurkishText(companyName);
+      const cleanedWorkTitle = repairTurkishText(workTitle);
+      const cleanedTargetField = repairTurkishText(targetField);
+      const cleanedTargetDepartments = sanitizeStringArray(targetDepartments, allDepartments);
+      const cleanedTargetUniversities = sanitizeStringArray(targetUniversities, allUniversities);
+      const cleanedExpectations = sanitizeStringArray(expectations, EXPECTATIONS);
+      const cleanedMentorshipTopics = sanitizeStringArray(alumniMentorshipTopics, ALUMNI_TOPICS);
+
       // If alumni, verify against alumni registry using secure RPC functions
       if (role === 'alumni') {
         let registryEntry = null;
@@ -82,7 +112,7 @@ export function RegisterForm() {
             return;
           }
 
-          const normalizedInput = normalizeTurkishName(fullName);
+          const normalizedInput = normalizeTurkishName(cleanedFullName);
           const { data: result, error: rpcError } = await supabase
             .rpc('verify_alumni_by_name', {
               p_full_name_normalized: normalizedInput,
@@ -110,7 +140,7 @@ export function RegisterForm() {
             return;
           }
 
-          const normalizedInput = normalizeTurkishName(fullName);
+          const normalizedInput = normalizeTurkishName(cleanedFullName);
           const { data: result, error: rpcError } = await supabase
             .rpc('verify_alumni_by_student_number', {
               p_student_number: parsed.studentNumber,
@@ -149,23 +179,23 @@ export function RegisterForm() {
           options: {
             emailRedirectTo: `${window.location.origin}/auth/callback`,
             data: {
-              full_name: fullName.toUpperCase(),
+              full_name: cleanedFullName,
               role: 'alumni',
               registry_entry_id: registryEntry.id,
               student_number: registryEntry.student_number,
               graduation_year: registryEntry.graduation_year,
-              field_of_study: registryEntry.field_of_study,
-              university: selectedUniversity,
-              department: selectedDepartment,
-              education_status: educationStatus,
+              field_of_study: repairTurkishText(registryEntry.field_of_study),
+              university: cleanedUniversity,
+              department: cleanedDepartment,
+              education_status: cleanedEducationStatus,
               is_working: isWorking,
-              company_name: isWorking ? companyName : null,
+              company_name: isWorking ? cleanedCompanyName : null,
               company_logo: isWorking ? companyLogo : null,
-              work_title: isWorking ? workTitle : null,
+              work_title: isWorking ? cleanedWorkTitle : null,
               linkedin_url: linkedinUrl || null,
               mentorship_capacity: mentorshipCapacity,
               mentorship_availability: 'active',
-              mentorship_topics: alumniMentorshipTopics,
+              mentorship_topics: cleanedMentorshipTopics,
               is_verified: true,
               is_profile_complete: true
             },
@@ -193,14 +223,15 @@ export function RegisterForm() {
           options: {
             emailRedirectTo: `${window.location.origin}/auth/callback`,
             data: {
-              full_name: fullName.toUpperCase(),
+              full_name: cleanedFullName,
               role: 'student',
               student_number: studentSchoolNumber,
               current_grade: currentGrade,
-              field_of_study: targetField,
-              target_departments: targetDepartments,
-              target_universities: targetUniversities,
-              mentorship_expectations: expectations,
+              field_of_study: cleanedTargetField,
+              target_field: cleanedTargetField,
+              target_departments: cleanedTargetDepartments,
+              target_universities: cleanedTargetUniversities,
+              mentorship_expectations: cleanedExpectations,
               is_profile_complete: true
             },
           },

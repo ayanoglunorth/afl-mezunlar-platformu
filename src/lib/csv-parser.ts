@@ -1,26 +1,21 @@
+import { repairTurkishText } from '@/lib/turkish-text';
 import type { CSVAlumniRow, CSVParseResult } from '@/types/database';
 
 /**
  * Normalize Turkish characters for name matching
  */
 export function normalizeTurkishName(name: string): string {
-  return name
-    .toUpperCase()
+  return repairTurkishText(name)
+    .toLocaleUpperCase('tr-TR')
     .replace(/İ/g, 'I')
     .replace(/Ğ/g, 'G')
     .replace(/Ü/g, 'U')
     .replace(/Ş/g, 'S')
     .replace(/Ö/g, 'O')
     .replace(/Ç/g, 'C')
-    .replace(/ı/g, 'I')
-    .replace(/ğ/g, 'G')
-    .replace(/ü/g, 'U')
-    .replace(/ş/g, 'S')
-    .replace(/ö/g, 'O')
-    .replace(/ç/g, 'C')
-    .replace(/â/g, 'A')
-    .replace(/î/g, 'I')
-    .replace(/û/g, 'U')
+    .replace(/Â/g, 'A')
+    .replace(/Î/g, 'I')
+    .replace(/Û/g, 'U')
     .trim();
 }
 
@@ -30,19 +25,17 @@ export function normalizeTurkishName(name: string): string {
  */
 export function parseStudentNumber(raw: string): { studentNumber: string; graduationYear: number } | null {
   if (!raw) return null;
-  
-  // Clean the value: remove ".0" suffix, trim whitespace
+
   const cleaned = String(raw).replace(/\.0$/, '').replace(/\.0+$/, '').trim();
-  
+
   if (!cleaned || cleaned.length < 4) return null;
-  
-  // First 4 digits = graduation year
+
   const graduationYear = parseInt(cleaned.substring(0, 4), 10);
-  
-  if (isNaN(graduationYear) || graduationYear < 1900 || graduationYear > 2100) {
+
+  if (Number.isNaN(graduationYear) || graduationYear < 1900 || graduationYear > 2100) {
     return null;
   }
-  
+
   return { studentNumber: cleaned, graduationYear };
 }
 
@@ -58,14 +51,13 @@ const COLUMN_MAPPINGS = {
 };
 
 function findColumn(headers: string[], candidates: string[]): number {
-  const normalizedHeaders = headers.map(h => h.toLowerCase().trim());
+  const normalizedHeaders = headers.map((header) => repairTurkishText(header).toLocaleLowerCase('tr-TR').trim());
   for (const candidate of candidates) {
     const idx = normalizedHeaders.indexOf(candidate);
     if (idx !== -1) return idx;
   }
-  // Try partial match
   for (const candidate of candidates) {
-    const idx = normalizedHeaders.findIndex(h => h.includes(candidate));
+    const idx = normalizedHeaders.findIndex((h) => h.includes(candidate));
     if (idx !== -1) return idx;
   }
   return -1;
@@ -86,16 +78,13 @@ export function parseAlumniCSV(data: unknown[][]): CSVParseResult {
     return result;
   }
 
-  // Fix for semicolon-separated CSVs parsed as single column by XLSX
   let processedData = data;
   if (data[0].length === 1 && String(data[0][0] || '').includes(';')) {
-    processedData = data.map(row => String(row[0] || '').split(';').map(c => c.trim()));
+    processedData = data.map((row) => String(row[0] || '').split(';').map((c) => c.trim()));
   }
 
-  // First row is headers
-  const headers = processedData[0].map(h => String(h || ''));
-  
-  // Find column indices
+  const headers = processedData[0].map((header) => repairTurkishText(String(header || '')));
+
   const seqIdx = findColumn(headers, COLUMN_MAPPINGS.sequence);
   const snIdx = findColumn(headers, COLUMN_MAPPINGS.studentNumber);
   const nameIdx = findColumn(headers, COLUMN_MAPPINGS.fullName);
@@ -111,17 +100,16 @@ export function parseAlumniCSV(data: unknown[][]): CSVParseResult {
     return result;
   }
 
-  // Parse data rows
   for (let i = 1; i < processedData.length; i++) {
     const row = processedData[i];
     result.totalRows++;
 
-    if (!row || row.length === 0 || row.every(cell => !cell)) {
-      continue; // Skip empty rows
+    if (!row || row.length === 0 || row.every((cell) => !cell)) {
+      continue;
     }
 
     const rawStudentNumber = String(row[snIdx] || '');
-    const rawName = String(row[nameIdx] || '').trim();
+    const rawName = repairTurkishText(String(row[nameIdx] || ''));
 
     if (!rawName) {
       result.errors.push({ row: i + 1, message: 'İsim alanı boş.' });
@@ -137,8 +125,8 @@ export function parseAlumniCSV(data: unknown[][]): CSVParseResult {
     const entry: CSVAlumniRow = {
       sequenceNumber: seqIdx !== -1 ? parseInt(String(row[seqIdx] || '0').replace(/\.0$/, ''), 10) || 0 : i,
       studentNumber: parsed.studentNumber,
-      fullName: rawName.toUpperCase(),
-      fieldOfStudy: fieldIdx !== -1 ? String(row[fieldIdx] || '').trim() : '',
+      fullName: rawName.toLocaleUpperCase('tr-TR'),
+      fieldOfStudy: fieldIdx !== -1 ? repairTurkishText(String(row[fieldIdx] || '')) : '',
       graduationYear: parsed.graduationYear,
     };
 
