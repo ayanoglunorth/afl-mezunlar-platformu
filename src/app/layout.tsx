@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { AuthListener } from "@/components/auth/AuthListener";
 
 const dmSans = localFont({
   src: [
@@ -45,6 +46,7 @@ export default function RootLayout({
   return (
     <html lang="tr">
       <body className={`${dmSans.variable} min-h-[100dvh] antialiased`}>
+        <AuthListener />
         {children}
       </body>
     </html>
