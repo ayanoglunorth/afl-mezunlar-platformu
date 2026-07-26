@@ -95,13 +95,9 @@ export function LoginForm() {
               className="input"
             />
             <div className="flex justify-end mt-2">
-              <button
-                type="button"
-                onClick={() => router.push('/sifremi-unuttum')}
-                className="text-sm text-brand-400 hover:text-brand-300 font-medium"
-              >
+              <Link href="/sifremi-unuttum" className="text-sm text-brand-400 hover:text-brand-300 font-medium">
                 Şifremi unuttum?
-              </button>
+              </Link>
             </div>
           </div>
 
