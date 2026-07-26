@@ -83,12 +83,7 @@ export function LoginForm() {
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label htmlFor="password" className="label !mb-0">Şifre</label>
-              <Link href="/sifremi-unuttum" className="text-xs text-brand-400 hover:text-brand-300 font-medium">
-                Şifremi unuttum
-              </Link>
-            </div>
+            <label htmlFor="password" className="label">Şifre</label>
             <input
               id="password"
               type="password"
@@ -99,6 +94,11 @@ export function LoginForm() {
               minLength={6}
               className="input"
             />
+            <div className="flex justify-end mt-2">
+              <Link href="/sifremi-unuttum" className="text-sm text-brand-400 hover:text-brand-300 font-medium">
+                Şifremi unuttum?
+              </Link>
+            </div>
           </div>
 
           <button
