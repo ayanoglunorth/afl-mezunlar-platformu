@@ -38,11 +38,10 @@ export async function POST(req: Request) {
 
     // Determine if profile exists with retry logic for race conditions
     let profile = null;
-    let profileError = null;
     let retries = 3;
     
     while (retries > 0) {
-      const { data: p, error: pe } = await supabase
+      const { data: p } = await supabase
         .from('profiles')
         .select('id, is_profile_complete')
         .eq('id', userId)
@@ -53,7 +52,6 @@ export async function POST(req: Request) {
         break;
       }
       
-      profileError = pe;
       retries--;
       if (retries > 0) await new Promise(resolve => setTimeout(resolve, 500));
     }
@@ -99,7 +97,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ 
       error: 'Internal server error',
       details: err instanceof Error ? err.message : String(err),
-      env_status: `URL: ${!!process.env.NEXT_PUBLIC_SUPABASE_URL}, KEY: ${!!process.env.SUPABASE_SERVICE_ROLE_KEY}`
     }, { status: 500 });
   }
 }

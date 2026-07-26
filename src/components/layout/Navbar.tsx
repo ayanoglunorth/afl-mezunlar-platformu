@@ -38,7 +38,7 @@ export function Navbar() {
           .select('id')
           .or(`student_id.eq.${user.id},mentor_id.eq.${user.id}`);
 
-        const conversationIds = (conversations || []).map((conversation) => conversation.id);
+        const conversationIds = ((conversations || []) as { id: string }[]).map((conversation) => conversation.id);
         if (conversationIds.length > 0) {
           const { count } = await supabase
             .from('mentorship_messages')

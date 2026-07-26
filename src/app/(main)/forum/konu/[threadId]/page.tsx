@@ -55,9 +55,11 @@ export default function ThreadPage() {
       .eq('thread_id', threadId)
       .order('created_at', { ascending: true });
 
-    if (commentsData) {
+    const commentsList = (commentsData ?? []) as ForumComment[];
+
+    if (commentsList.length > 0) {
       const enriched = await Promise.all(
-        commentsData.map(async (c) => {
+        commentsList.map(async (c) => {
           const { data: author } = await supabase
             .from('profiles')
             .select('*')
@@ -85,8 +87,10 @@ export default function ThreadPage() {
       .eq('user_id', user.id)
       .not('comment_id', 'is', null);
 
-    if (commentUpvotes) {
-      setUserUpvotedComments(new Set(commentUpvotes.map(u => u.comment_id!)));
+    const commentUpvoteList = (commentUpvotes ?? []) as { comment_id: string | null }[];
+
+    if (commentUpvoteList.length > 0) {
+      setUserUpvotedComments(new Set(commentUpvoteList.map(u => u.comment_id!)));
     }
 
     setLoading(false);

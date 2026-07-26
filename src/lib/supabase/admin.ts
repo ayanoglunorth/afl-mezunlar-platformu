@@ -1,5 +1,4 @@
 import { createClient } from '@supabase/supabase-js';
-import type { Database } from '@/types/database';
 
 // Service role client for admin operations (server-side only)
 export function createAdminClient() {

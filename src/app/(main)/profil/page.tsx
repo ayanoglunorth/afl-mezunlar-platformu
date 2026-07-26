@@ -381,7 +381,10 @@ export default function ProfilePage() {
                         label="Şirket"
                         value={
                           <div className="flex items-center gap-2">
-                            {profile.company_logo && <img src={profile.company_logo} alt="logo" className="w-5 h-5 rounded-sm object-contain bg-white" />}
+                            {profile.company_logo && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={profile.company_logo} alt="logo" className="w-5 h-5 rounded-sm object-contain bg-white" />
+                            )}
                             <span>{profile.company_name}</span>
                           </div>
                         }

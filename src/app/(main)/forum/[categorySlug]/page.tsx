@@ -36,9 +36,11 @@ export default function CategoryPage() {
         .order('is_pinned', { ascending: false })
         .order('created_at', { ascending: false });
 
-      if (threadsData) {
+      const threadsList = (threadsData ?? []) as ForumThread[];
+
+      if (threadsList.length > 0) {
         const enriched = await Promise.all(
-          threadsData.map(async (t) => {
+          threadsList.map(async (t) => {
             const { data: author } = await supabase
               .from('profiles')
               .select('*')

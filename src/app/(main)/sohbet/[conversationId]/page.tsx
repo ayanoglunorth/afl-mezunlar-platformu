@@ -117,7 +117,7 @@ export default function ChatRoomPage() {
           table: 'mentorship_messages',
           filter: `conversation_id=eq.${conversationId}`,
         },
-        (payload) => {
+        (payload: { new: MentorshipMessage }) => {
           const message = payload.new as MentorshipMessage;
           setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
           if (userId && message.sender_id !== userId) void markIncomingMessagesRead(userId);
