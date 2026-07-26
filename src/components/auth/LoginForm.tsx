@@ -94,8 +94,8 @@ export function LoginForm() {
               minLength={6}
               className="input"
             />
-            <div className="flex justify-end mt-2">
-              <Link href="/sifremi-unuttum" className="text-sm text-brand-400 hover:text-brand-300 font-medium">
+            <div className="flex justify-end mt-1">
+              <Link href="/sifremi-unuttum" className="text-sm text-brand-400 hover:text-brand-300 font-medium inline-block py-1 px-2 -mr-2 relative z-10 cursor-pointer">
                 Şifremi unuttum?
               </Link>
             </div>
