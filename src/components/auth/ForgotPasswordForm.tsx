@@ -19,7 +19,7 @@ export function ForgotPasswordForm() {
     setLoading(true);
 
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/sifre-yenile`,
+      redirectTo: `${window.location.origin}/auth/callback?next=/sifre-yenile`,
     });
 
     if (resetError) {
