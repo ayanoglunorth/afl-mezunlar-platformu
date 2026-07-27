@@ -97,6 +97,7 @@ export function RegisterForm() {
   const [targetUniversities, setTargetUniversities] = useState<string[]>([]);
   const [expectations, setExpectations] = useState<string[]>([]);
   const [studentSchoolNumber, setStudentSchoolNumber] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -817,6 +818,29 @@ export function RegisterForm() {
                     ))}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {step === 4 && (
+              <div className="flex items-start gap-3 mt-4 animate-in fade-in duration-300">
+                <div className="relative flex items-center justify-center w-5 h-5 mt-0.5 border rounded border-surface-300 hover:border-brand-500 bg-white transition-colors">
+                  <input
+                    type="checkbox"
+                    id="acceptedTerms"
+                    required
+                    className="absolute opacity-0 cursor-pointer w-full h-full z-10"
+                    checked={acceptedTerms}
+                    onChange={(e) => setAcceptedTerms(e.target.checked)}
+                  />
+                  {acceptedTerms && (
+                    <svg className="w-3.5 h-3.5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </div>
+                <label htmlFor="acceptedTerms" className="text-sm text-surface-600 leading-snug cursor-pointer select-none">
+                  <Link href="/kullanici-sozlesmesi" target="_blank" className="text-brand-500 hover:underline">Kullanıcı Sözleşmesi</Link>'ni okudum ve kabul ediyorum.
+                </label>
               </div>
             )}
 
