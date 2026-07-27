@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { createClient } from '@supabase/supabase-js';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 
 // Service role client for admin operations. Keep this module server-only because
 // it protects the database trust boundary from client bundle exposure.
@@ -10,12 +11,10 @@ export function createAdminClient() {
 
   if (!url || !key) {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { getCloudflareContext } = require('@opennextjs/cloudflare');
       const ctx = getCloudflareContext();
       if (ctx?.env) {
-        url = url || ctx.env.NEXT_PUBLIC_SUPABASE_URL;
-        key = key || ctx.env.SUPABASE_SERVICE_ROLE_KEY;
+        url = url || (ctx.env as any).NEXT_PUBLIC_SUPABASE_URL;
+        key = key || (ctx.env as any).SUPABASE_SERVICE_ROLE_KEY;
       }
     } catch {
       // Ignore if not on Cloudflare or outside request context
