@@ -74,6 +74,12 @@ export default function SettingsPage() {
   const [resetLoading, setResetLoading] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  const [newEmail, setNewEmail] = useState('');
+  const [isEditingEmail, setIsEditingEmail] = useState(false);
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   useEffect(() => {
     async function loadSettings() {
@@ -87,6 +93,7 @@ export default function SettingsPage() {
       }
 
       setEmail(user.email || '');
+      setNewEmail(user.email || '');
 
       const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
       if (data) {
@@ -98,6 +105,53 @@ export default function SettingsPage() {
 
     void loadSettings();
   }, [router, supabase]);
+
+  async function handleEmailUpdate() {
+    if (!newEmail || newEmail === email) {
+      setIsEditingEmail(false);
+      return;
+    }
+
+    setNotice(null);
+    setEmailLoading(true);
+
+    const { error } = await supabase.auth.updateUser(
+      { email: newEmail },
+      { emailRedirectTo: `${window.location.origin}/auth/callback?next=/ayarlar` }
+    );
+
+    if (error) {
+      setNotice({ type: 'error', message: error.message });
+      setNewEmail(email);
+    } else {
+      setNotice({
+        type: 'success',
+        message: 'E-posta değiştirme talebi alındı. Lütfen eski ve yeni e-posta adresinize gelen onay bağlantılarını kontrol edin.',
+      });
+      setIsEditingEmail(false);
+    }
+
+    setEmailLoading(false);
+  }
+
+  async function handleDeleteAccount() {
+    if (deleteConfirmation !== 'SİL') return;
+    setIsDeleting(true);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/user/delete', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Hesap silinemedi');
+      
+      await supabase.auth.signOut();
+      router.push('/');
+      router.refresh();
+    } catch (err: any) {
+      setNotice({ type: 'error', message: err.message });
+      setIsDeleting(false);
+      setShowDeleteConfirm(false);
+    }
+  }
 
   async function handlePasswordReset() {
     if (!email) return;
@@ -167,13 +221,78 @@ export default function SettingsPage() {
       </div>
 
       <div className="mx-auto w-full max-w-3xl space-y-5">
+        {notice && (
+          <div
+            className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm mb-5 ${
+              notice.type === 'success'
+                ? 'border-brand-100 bg-brand-50 text-brand-800'
+                : 'border-red-200 bg-red-50 text-red-700'
+            }`}
+          >
+            {notice.type === 'success' ? (
+              <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
+            ) : (
+              <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
+            )}
+            <span>{notice.message}</span>
+          </div>
+        )}
+
         <SettingPanel
             title="Hesap bilgileri"
-            description="Giriş yaptığın temel hesap bilgileri. E-posta değişikliği için şimdilik Supabase doğrulama akışını kırmamak adına sadece görüntülenir."
+            description="Giriş yaptığın temel hesap bilgileri ve e-posta adresini buradan yönetebilirsin."
             icon={<EnvelopeSimple className="h-5 w-5" weight="duotone" />}
           >
             <dl id="hesap" className="scroll-mt-24 rounded-xl border border-surface-100 bg-surface-50 px-4">
-              <InfoRow label="E-posta" value={<span className="break-all">{email}</span>} />
+              <div className="grid gap-1 border-b border-surface-100 py-3 last:border-0 sm:grid-cols-[180px_1fr] sm:gap-4">
+                <dt className="text-sm font-medium text-surface-500">E-posta</dt>
+                <dd className="min-w-0 flex items-center justify-between gap-4">
+                  {isEditingEmail ? (
+                    <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
+                      <input
+                        type="email"
+                        value={newEmail}
+                        onChange={(e) => setNewEmail(e.target.value)}
+                        className="input h-9 w-full sm:w-64 bg-white"
+                        placeholder="yeni@eposta.com"
+                        disabled={emailLoading}
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsEditingEmail(false);
+                            setNewEmail(email);
+                          }}
+                          className="btn-ghost h-9 px-3 text-sm"
+                          disabled={emailLoading}
+                        >
+                          İptal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleEmailUpdate}
+                          className="btn-primary h-9 px-3 text-sm"
+                          disabled={emailLoading}
+                        >
+                          {emailLoading ? <SpinnerGap className="h-4 w-4 animate-spin" /> : 'Kaydet'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="break-all text-sm font-semibold text-surface-900">{email}</span>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingEmail(true)}
+                        className="text-sm font-medium text-brand-600 hover:text-brand-700 hover:underline"
+                      >
+                        Değiştir
+                      </button>
+                    </>
+                  )}
+                </dd>
+              </div>
               <InfoRow label="Nickname" value={profile.nickname ? `@${profile.nickname}` : 'Belirtilmemiş'} />
               <InfoRow label="Hesap türü" value={roleLabel} />
               <InfoRow
@@ -189,23 +308,6 @@ export default function SettingsPage() {
             icon={<LockKey className="h-5 w-5" weight="duotone" />}
           >
             <div id="guvenlik" className="scroll-mt-24 space-y-4">
-              {notice && (
-                <div
-                  className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${
-                    notice.type === 'success'
-                      ? 'border-brand-100 bg-brand-50 text-brand-800'
-                      : 'border-red-200 bg-red-50 text-red-700'
-                  }`}
-                >
-                  {notice.type === 'success' ? (
-                    <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
-                  ) : (
-                    <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
-                  )}
-                  <span>{notice.message}</span>
-                </div>
-              )}
-
               <div className="flex flex-col gap-3 rounded-xl border border-surface-100 bg-surface-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="text-sm font-bold text-surface-900">Şifre yenileme</p>
@@ -265,6 +367,68 @@ export default function SettingsPage() {
                   )}
                 </div>
               </button>
+            </div>
+        </SettingPanel>
+
+        <SettingPanel
+            title="Tehlikeli Bölge"
+            description="Hesabını sildiğinde tüm profil bilgilerin, eşleşmelerin ve sohbetlerin kalıcı olarak silinir. Bu işlem geri alınamaz."
+            icon={<WarningCircle className="h-5 w-5 text-red-600" weight="duotone" />}
+          >
+            <div id="tehlikeli" className="scroll-mt-24 space-y-4">
+              {!showDeleteConfirm ? (
+                <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-bold text-red-900">Hesabı Kalıcı Olarak Sil</p>
+                    <p className="mt-1 text-sm text-red-700">Tüm verilerin anında silinecektir.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteConfirm(true)}
+                    className="btn-primary h-11 px-4 !bg-red-600 hover:!bg-red-700 focus:ring-red-500"
+                  >
+                    Hesabı Sil
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4 rounded-xl border border-red-300 bg-red-50 p-5 shadow-sm">
+                  <div>
+                    <p className="text-base font-bold text-red-900 mb-2">Emin misin?</p>
+                    <p className="text-sm text-red-700">
+                      Bu işlem <b>geri alınamaz</b>. Onaylamak için aşağıdaki alana tam olarak <span className="font-mono bg-red-200 px-1.5 py-0.5 rounded text-red-900 font-bold select-none">SİL</span> yazmalısın.
+                    </p>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="SİL"
+                    value={deleteConfirmation}
+                    onChange={(e) => setDeleteConfirmation(e.target.value)}
+                    className="input border-red-300 focus:border-red-500 focus:ring-red-500 bg-white"
+                    disabled={isDeleting}
+                  />
+                  <div className="flex justify-end gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDeleteConfirm(false);
+                        setDeleteConfirmation('');
+                      }}
+                      className="btn-ghost h-10 px-4 text-sm"
+                      disabled={isDeleting}
+                    >
+                      İptal Et
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteAccount}
+                      disabled={deleteConfirmation !== 'SİL' || isDeleting}
+                      className="btn-primary h-10 px-4 text-sm !bg-red-600 hover:!bg-red-700 disabled:opacity-50 disabled:hover:!bg-red-600 transition-colors"
+                    >
+                      {isDeleting ? <SpinnerGap className="h-4 w-4 animate-spin" /> : 'Kalıcı Olarak Sil'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
         </SettingPanel>
       </div>

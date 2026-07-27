@@ -123,7 +123,7 @@ export function Navbar() {
       <div className="mx-auto flex h-[72px] w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
-          className="group flex min-w-0 items-center gap-3 rounded-xl py-2 pr-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/30"
+          className="group flex min-w-0 items-center gap-2 sm:gap-3 rounded-xl py-2 pr-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/30"
           aria-label="AFL Mezun Platformu ana sayfa"
         >
           <Image
@@ -131,11 +131,11 @@ export function Navbar() {
             alt="AFL Logo"
             width={841}
             height={493}
-            className="h-11 w-auto shrink-0 transition-transform duration-200 group-hover:scale-[0.97] md:h-12"
+            className="h-10 sm:h-11 md:h-12 w-auto shrink-0 transition-transform duration-200 group-hover:scale-[0.97]"
           />
-          <span className="hidden min-w-0 flex-col justify-center leading-none sm:flex">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-surface-500">Akhisar Fen Lisesi</span>
-            <span className="truncate text-[15px] font-semibold tracking-[-0.015em] text-surface-900 md:text-base">
+          <span className="flex min-w-0 flex-col justify-center leading-none">
+            <span className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.18em] text-surface-500">Akhisar Fen Lisesi</span>
+            <span className="truncate text-[13px] sm:text-[15px] md:text-base font-semibold tracking-[-0.015em] text-surface-900">
               Mezunlar Platformu
             </span>
           </span>
