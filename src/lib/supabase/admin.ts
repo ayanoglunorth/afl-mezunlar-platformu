@@ -29,9 +29,11 @@ export function createAdminClient() {
     throw new Error('createAdminClient: NEXT_PUBLIC_SUPABASE_URL is missing.');
   }
   if (!key) {
-    const envKeys = Object.keys(process.env).join(', ');
-    const globalKeys = typeof (globalThis as any).env === 'object' ? Object.keys((globalThis as any).env).join(', ') : 'no env on global';
-    throw new Error(`createAdminClient: SUPABASE_SERVICE_ROLE_KEY missing. process.env: ${envKeys}. ctx.env: ${ctxInfo}. globalThis.env: ${globalKeys}`);
+    const envVal = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    let ctxVal;
+    try { ctxVal = (getCloudflareContext()?.env as any)?.SUPABASE_SERVICE_ROLE_KEY; } catch {}
+    
+    throw new Error(`createAdminClient: SUPABASE_SERVICE_ROLE_KEY missing. envVal type: ${typeof envVal}, length: ${String(envVal).length}. ctxVal type: ${typeof ctxVal}, length: ${String(ctxVal).length}`);
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
