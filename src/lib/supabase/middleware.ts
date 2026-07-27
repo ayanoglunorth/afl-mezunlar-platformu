@@ -36,7 +36,7 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   // Public routes that don't require auth
-  const publicRoutes = ['/', '/giris', '/kayit', '/email-dogrulama', '/sifremi-unuttum', '/sifre-yenile', '/auth/callback', '/api/auth/register-update', '/opengraph-image', '/icon.svg'];
+  const publicRoutes = ['/', '/giris', '/kayit', '/email-dogrulama', '/sifremi-unuttum', '/sifre-yenile', '/auth/callback', '/api/auth/register-update', '/opengraph-image', '/icon.svg', '/kullanici-sozlesmesi', '/kvkk'];
   const isPublicRoute = publicRoutes.some(route => pathname === route || pathname.startsWith('/auth/') || pathname.startsWith('/opengraph-image'));
 
   if (!user && !isPublicRoute) {
