@@ -24,7 +24,7 @@ export const CompanyAutocomplete = ({
   }, [logo]);
 
   useEffect(() => {
-    if (!query || query === value) {
+    if (!query) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSuggestions([]);
       return;

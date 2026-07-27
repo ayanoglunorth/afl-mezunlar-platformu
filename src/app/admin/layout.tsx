@@ -8,7 +8,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const hasKey = typeof process.env.SUPABASE_SERVICE_ROLE_KEY === 'string' && process.env.SUPABASE_SERVICE_ROLE_KEY.length > 0;
+  const hasKey = Object.keys(process.env).some(k => k.includes('SUPABASE_SERVICE_ROLE_KEY'));
   const adminContext = await requirePlatformAdmin();
 
   if (!adminContext) redirect('/profil');
