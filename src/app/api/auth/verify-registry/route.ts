@@ -56,7 +56,7 @@ export async function POST(req: Request) {
       },
     });
   } catch (error) {
-    console.error('verify-registry error:', error);
-    return NextResponse.json({ ok: false, error: 'Doğrulama şu anda tamamlanamadı.' }, { status: 500 });
+    const errMessage = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ ok: false, error: 'Doğrulama şu anda tamamlanamadı.', detail: errMessage }, { status: 500 });
   }
 }
