@@ -225,6 +225,46 @@ export function RegisterForm() {
         }
       } else {
         // Student registration
+        let registryEntry: { id: string; student_number: string; graduation_year: number; field_of_study: string | null } | null = null;
+        let isVerified = true;
+
+        if (currentGrade === 'YKS 2026 Yeni Mezun') {
+          const constructedStudentNumber = `2026${studentSchoolNumber}`;
+          const parsed = parseStudentNumber(constructedStudentNumber);
+          
+          if (!parsed) {
+            setError('Geçersiz lise okul numarası formatı.');
+            setLoading(false);
+            return;
+          }
+
+          const normalizedInput = normalizeTurkishName(cleanedFullName);
+          const { data: result, error: rpcError } = await supabase
+            .rpc('verify_alumni_by_student_number', {
+              p_student_number: parsed.studentNumber,
+              p_full_name_normalized: normalizedInput,
+            });
+
+          if (rpcError || !result || !result.found) {
+            const errorMsg = result?.error;
+            if (errorMsg === 'name_mismatch') {
+              setError('İsim ve öğrenci numarası eşleşmiyor. Lütfen okuldaki tam kimlik isminizle kayıt olun.');
+            } else if (errorMsg === 'already_claimed') {
+              setError('Bu kayıt zaten başka bir hesap tarafından kullanılmış.');
+              setLoading(false);
+              return;
+            } else {
+              setError('Öğrenci numaranız okul veri tabanında bulunamadı. Lütfen yönetici ile iletişime geçin.');
+            }
+            setLoading(false);
+            return;
+          }
+
+          registryEntry = result;
+        } else {
+          isVerified = false;
+        }
+
         const { data: authData, error: authError } = await supabase.auth.signUp({
           email,
           password,
@@ -234,6 +274,8 @@ export function RegisterForm() {
               full_name: cleanedFullName,
               nickname: cleanedNickname,
               role: 'student',
+              registry_entry_id: registryEntry?.id || null,
+              is_verified: isVerified,
               student_number: studentSchoolNumber,
               current_grade: currentGrade,
               field_of_study: cleanedTargetField,

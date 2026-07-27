@@ -52,6 +52,14 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Temporarily disable specific features
+  const disabledRoutes = ['/mesajlar', '/eslesmeler', '/sohbet'];
+  if (disabledRoutes.some(route => pathname === route || pathname.startsWith(`${route}/`))) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/';
+    return NextResponse.redirect(url);
+  }
+
   // Admin route protection
   if (pathname.startsWith('/admin')) {
     if (!user) {

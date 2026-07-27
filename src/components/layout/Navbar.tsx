@@ -11,12 +11,12 @@ import { getInitials } from '@/lib/utils';
 
 const NAV_ITEMS = [
   { label: 'Forum', href: '/forum', disabled: true },
-  { label: 'Eşleşmeler', href: '/eslesmeler', disabled: false },
-  { label: 'Mesajlar', href: '/mesajlar', disabled: false },
+  { label: 'Eşleşmeler', href: '/eslesmeler', disabled: true },
+  { label: 'Mesajlar', href: '/mesajlar', disabled: true },
 ];
 
 const disabledFeatureMessage =
-  'Öğrencilerimizin ve mezunlarımızın etkileşime geçebileceği, birbirleriyle tavsiyeler ve kariyer fırsatları paylaşabileceği forum yakında.';
+  'Bu özellik şu an bakımda veya yapım aşamasındadır. Yakında erişime açılacaktır.';
 
 export function Navbar() {
   const pathname = usePathname();
