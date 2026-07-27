@@ -5,29 +5,31 @@ import type { AdminAuditLog, Profile } from '@/types/database';
 export default async function AdminDashboard() {
   const supabase = await createClient();
 
-  const [
-    { count: totalUsers },
-    { count: students },
-    { count: alumni },
-    { count: registryCount },
-    { count: claimedCount },
-    { count: activeMentorships },
-    { count: totalThreads },
-    { count: totalMentorshipRequests },
-    { count: privilegeAdmins },
-    { count: adminManagers },
-  ] = await Promise.all([
+  const results = await Promise.all([
     supabase.from('profiles').select('*', { count: 'exact', head: true }),
     supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'student'),
     supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'alumni'),
     supabase.from('alumni_registry').select('*', { count: 'exact', head: true }),
     supabase.from('alumni_registry').select('*', { count: 'exact', head: true }).eq('is_claimed', true),
+    supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'alumni').eq('is_verified', false),
     supabase.from('mentorship_requests').select('*', { count: 'exact', head: true }).eq('status', 'accepted'),
     supabase.from('forum_threads').select('*', { count: 'exact', head: true }),
     supabase.from('mentorship_requests').select('*', { count: 'exact', head: true }).in('status', ['pending', 'accepted', 'completed']),
     supabase.from('admin_privileges').select('*', { count: 'exact', head: true }),
     supabase.from('admin_privileges').select('*', { count: 'exact', head: true }).eq('can_manage_admins', true),
   ]);
+
+  const totalUsers = results[0]?.count ?? 0;
+  const students = results[1]?.count ?? 0;
+  const alumni = results[2]?.count ?? 0;
+  const registryCount = results[3]?.count ?? 0;
+  const claimedCount = results[4]?.count ?? 0;
+  const pendingAlumni = results[5]?.count ?? 0;
+  const activeMentorships = results[6]?.count ?? 0;
+  const totalThreads = results[7]?.count ?? 0;
+  const totalMentorshipRequests = results[8]?.count ?? 0;
+  const privilegeAdmins = results[9]?.count ?? 0;
+  const adminManagers = results[10]?.count ?? 0;
 
   return (
     <div className="space-y-8 fade-in">
@@ -41,12 +43,17 @@ export default async function AdminDashboard() {
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
         <StatCard
           label="Toplam Kullanıcı"
           value={totalUsers ?? 0}
           detail={`${students ?? 0} öğrenci · ${alumni ?? 0} mezun`}
         />
+        <Link href="/admin/onay-bekleyenler" className="block card hover:border-brand-500 transition-colors">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">Onay Bekleyen</p>
+          <p className="mt-2 text-3xl font-bold text-surface-900">{pendingAlumni ?? 0}</p>
+          <p className="mt-3 text-xs text-brand-600 font-medium">Onaylamak için tıkla →</p>
+        </Link>
         <StatCard
           label="Mezun Kaydı"
           value={registryCount ?? 0}

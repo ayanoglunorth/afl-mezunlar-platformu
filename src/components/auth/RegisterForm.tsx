@@ -124,6 +124,7 @@ export function RegisterForm() {
       // If alumni, verify against alumni registry using secure RPC functions
       if (role === 'alumni') {
         let registryEntry = null;
+        let isVerified = true;
 
         if (forgotSchoolNumber) {
           if (!graduationYear || graduationYear.length !== 4) {
@@ -131,26 +132,10 @@ export function RegisterForm() {
             setLoading(false);
             return;
           }
-
-          const normalizedInput = normalizeTurkishName(cleanedFullName);
-          const { data: result, error: rpcError } = await supabase
-            .rpc('verify_alumni_by_name', {
-              p_full_name_normalized: normalizedInput,
-              p_graduation_year: parseInt(graduationYear, 10),
-            });
-
-          if (rpcError || !result || !result.found) {
-            const errorMsg = result?.error;
-            if (errorMsg === 'multiple_matches') {
-              setError('Aynı isim ve yılda birden fazla mezun bulundu. Lütfen yönetici ile iletişime geçin.');
-            } else {
-              setError('Belirtilen isim ve mezuniyet yılına ait kayıt bulunamadı. Lütfen isminizi tam kimliğinizdeki gibi yazdığınızdan emin olun.');
-            }
-            setLoading(false);
-            return;
-          }
-
-          registryEntry = result;
+          
+          // Bypassing registry check since school number is forgotten.
+          // Account will be created but requires admin approval.
+          isVerified = false;
         } else {
           const constructedStudentNumber = `${graduationYear}${schoolNumber}`;
           const parsed = parseStudentNumber(constructedStudentNumber);
@@ -186,7 +171,7 @@ export function RegisterForm() {
         }
 
         // Check if already claimed
-        if (registryEntry.error === 'already_claimed') {
+        if (registryEntry?.error === 'already_claimed') {
           setError('Bu kayıt zaten başka bir hesap tarafından kullanılmış.');
           setLoading(false);
           return;
@@ -202,10 +187,10 @@ export function RegisterForm() {
               full_name: cleanedFullName,
               nickname: cleanedNickname,
               role: 'alumni',
-              registry_entry_id: registryEntry.id,
-              student_number: registryEntry.student_number,
-              graduation_year: registryEntry.graduation_year,
-              field_of_study: repairTurkishText(registryEntry.field_of_study),
+              registry_entry_id: registryEntry?.id || null,
+              student_number: registryEntry?.student_number || null,
+              graduation_year: registryEntry?.graduation_year || parseInt(graduationYear, 10),
+              field_of_study: registryEntry?.field_of_study ? repairTurkishText(registryEntry.field_of_study) : null,
               university: cleanedUniversity,
               department: cleanedDepartment,
               education_status: cleanedEducationStatus,
@@ -217,7 +202,7 @@ export function RegisterForm() {
               mentorship_capacity: mentorshipCapacity,
               mentorship_availability: 'active',
               mentorship_topics: cleanedMentorshipTopics,
-              is_verified: true,
+              is_verified: isVerified,
               is_profile_complete: true
             },
           },
@@ -753,7 +738,7 @@ export function RegisterForm() {
                 </div>
 
                 <div>
-                  <label htmlFor="targetField" className="label">Sınava Gireceği Alan</label>
+                  <label htmlFor="targetField" className="label">Sınava Girdiği Alan</label>
                   <select
                     id="targetField"
                     value={targetField}
