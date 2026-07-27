@@ -3,119 +3,105 @@ import { createClient } from '@/lib/supabase/server';
 import type { AdminAuditLog, Profile } from '@/types/database';
 
 export default async function AdminDashboard() {
-  try {
-    const supabase = await createClient();
+  const supabase = await createClient();
 
-    const results = await Promise.all([
-      supabase.from('profiles').select('*', { count: 'exact', head: true }),
-      supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'student'),
-      supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'alumni'),
-      supabase.from('alumni_registry').select('*', { count: 'exact', head: true }),
-      supabase.from('alumni_registry').select('*', { count: 'exact', head: true }).eq('is_claimed', true),
-      supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'alumni').eq('is_verified', false),
-      supabase.from('mentorship_requests').select('*', { count: 'exact', head: true }).eq('status', 'accepted'),
-      supabase.from('forum_threads').select('*', { count: 'exact', head: true }),
-      supabase.from('mentorship_requests').select('*', { count: 'exact', head: true }).in('status', ['pending', 'accepted', 'completed']),
-      supabase.from('admin_privileges').select('*', { count: 'exact', head: true }),
-      supabase.from('admin_privileges').select('*', { count: 'exact', head: true }).eq('can_manage_admins', true),
-    ]);
+  const results = await Promise.all([
+    supabase.from('profiles').select('*', { count: 'exact', head: true }),
+    supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'student'),
+    supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'alumni'),
+    supabase.from('alumni_registry').select('*', { count: 'exact', head: true }),
+    supabase.from('alumni_registry').select('*', { count: 'exact', head: true }).eq('is_claimed', true),
+    supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'alumni').eq('is_verified', false),
+    supabase.from('mentorship_requests').select('*', { count: 'exact', head: true }).eq('status', 'accepted'),
+    supabase.from('forum_threads').select('*', { count: 'exact', head: true }),
+    supabase.from('mentorship_requests').select('*', { count: 'exact', head: true }).in('status', ['pending', 'accepted', 'completed']),
+    supabase.from('admin_privileges').select('*', { count: 'exact', head: true }),
+    supabase.from('admin_privileges').select('*', { count: 'exact', head: true }).eq('can_manage_admins', true),
+  ]);
 
-    const totalUsers = results[0]?.count ?? 0;
-    const students = results[1]?.count ?? 0;
-    const alumni = results[2]?.count ?? 0;
-    const registryCount = results[3]?.count ?? 0;
-    const claimedCount = results[4]?.count ?? 0;
-    const pendingAlumni = results[5]?.count ?? 0;
-    const activeMentorships = results[6]?.count ?? 0;
-    const totalThreads = results[7]?.count ?? 0;
-    const totalMentorshipRequests = results[8]?.count ?? 0;
-    const privilegeAdmins = results[9]?.count ?? 0;
-    const adminManagers = results[10]?.count ?? 0;
+  const totalUsers = results[0]?.count ?? 0;
+  const students = results[1]?.count ?? 0;
+  const alumni = results[2]?.count ?? 0;
+  const registryCount = results[3]?.count ?? 0;
+  const claimedCount = results[4]?.count ?? 0;
+  const pendingAlumni = results[5]?.count ?? 0;
+  const activeMentorships = results[6]?.count ?? 0;
+  const totalThreads = results[7]?.count ?? 0;
+  const totalMentorshipRequests = results[8]?.count ?? 0;
+  const privilegeAdmins = results[9]?.count ?? 0;
+  const adminManagers = results[10]?.count ?? 0;
 
-    return (
-      <div className="space-y-8 fade-in">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-surface-900">Yönetim Paneli</h1>
-            <p className="mt-1 text-surface-500">Platform istatistikleri ve yönetim araçları</p>
-          </div>
-          <Link href="/admin/kullanicilar" className="btn-primary h-11 px-4">
-            Kullanıcıları yönet
-          </Link>
+  return (
+    <div className="space-y-8 fade-in">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-surface-900">Yönetim Paneli</h1>
+          <p className="mt-1 text-surface-500">Platform istatistikleri ve yönetim araçları</p>
         </div>
+        <Link href="/admin/kullanicilar" className="btn-primary h-11 px-4">
+          Kullanıcıları yönet
+        </Link>
+      </div>
 
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-          <StatCard
-            label="Toplam Kullanıcı"
-            value={totalUsers ?? 0}
-            detail={`${students ?? 0} öğrenci · ${alumni ?? 0} mezun`}
-          />
-          <Link href="/admin/onay-bekleyenler" className="block card hover:border-brand-500 transition-colors">
-            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">Onay Bekleyen</p>
-            <p className="mt-2 text-3xl font-bold text-surface-900">{pendingAlumni ?? 0}</p>
-            <p className="mt-3 text-xs text-brand-600 font-medium">Onaylamak için tıkla →</p>
-          </Link>
-          <StatCard
-            label="Mezun Kaydı"
-            value={registryCount ?? 0}
-            detail={`${claimedCount ?? 0} hesap açmış`}
-          />
-          <StatCard
-            label="Aktif Mentorluk"
-            value={activeMentorships ?? 0}
-            detail={`${totalMentorshipRequests ?? 0} açık/tamamlanmış istek`}
-          />
-          <StatCard label="Forum Konuları" value={totalThreads ?? 0} detail="Toplam konu" />
-          <StatCard
-            label="Admin"
-            value={privilegeAdmins ?? 0}
-            detail={`${adminManagers ?? 0} admin yöneticisi`}
-          />
-        </div>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
+        <StatCard
+          label="Toplam Kullanıcı"
+          value={totalUsers ?? 0}
+          detail={`${students ?? 0} öğrenci · ${alumni ?? 0} mezun`}
+        />
+        <Link href="/admin/onay-bekleyenler" className="block card hover:border-brand-500 transition-colors">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">Onay Bekleyen</p>
+          <p className="mt-2 text-3xl font-bold text-surface-900">{pendingAlumni ?? 0}</p>
+          <p className="mt-3 text-xs text-brand-600 font-medium">Onaylamak için tıkla →</p>
+        </Link>
+        <StatCard
+          label="Mezun Kaydı"
+          value={registryCount ?? 0}
+          detail={`${claimedCount ?? 0} hesap açmış`}
+        />
+        <StatCard
+          label="Aktif Mentorluk"
+          value={activeMentorships ?? 0}
+          detail={`${totalMentorshipRequests ?? 0} açık/tamamlanmış istek`}
+        />
+        <StatCard label="Forum Konuları" value={totalThreads ?? 0} detail="Toplam konu" />
+        <StatCard
+          label="Admin"
+          value={privilegeAdmins ?? 0}
+          detail={`${adminManagers ?? 0} admin yöneticisi`}
+        />
+      </div>
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_0.9fr]">
-          <div className="card space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-surface-900">Son Eklenen Mezunlar</h2>
-              <Link href="/admin/csv-yukle" className="text-sm font-semibold text-brand-700 hover:text-brand-800">
-                CSV yükle
-              </Link>
-            </div>
-            <RecentAlumni />
+      <div className="grid gap-6 lg:grid-cols-[1fr_0.9fr]">
+        <div className="card space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-surface-900">Son Eklenen Mezunlar</h2>
+            <Link href="/admin/csv-yukle" className="text-sm font-semibold text-brand-700 hover:text-brand-800">
+              CSV yükle
+            </Link>
           </div>
-
-          <div className="card space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-surface-900">Son Admin İşlemleri</h2>
-              <Link href="/admin/kullanicilar" className="text-sm font-semibold text-brand-700 hover:text-brand-800">
-                Tümünü gör
-              </Link>
-            </div>
-            <RecentAdminActions />
-          </div>
+          <RecentAlumni />
         </div>
 
         <div className="card space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-surface-900">Mentorluk Değerlendirmeleri</h2>
+            <h2 className="text-base font-semibold text-surface-900">Son Admin İşlemleri</h2>
+            <Link href="/admin/kullanicilar" className="text-sm font-semibold text-brand-700 hover:text-brand-800">
+              Tümünü gör
+            </Link>
           </div>
-          <MentorshipReviews />
+          <RecentAdminActions />
         </div>
       </div>
-    );
-  } catch (error: any) {
-    return (
-      <div className="bg-red-50 p-6 rounded-xl border border-red-200">
-        <h1 className="text-lg font-bold text-red-700 mb-2">AdminDashboard Error</h1>
-        <pre className="text-xs text-red-600 whitespace-pre-wrap font-mono">
-          {error.message || String(error)}
-        </pre>
-        <pre className="mt-2 text-[10px] text-surface-500 whitespace-pre-wrap font-mono">
-          {error.stack || ''}
-        </pre>
+
+      <div className="card space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-surface-900">Mentorluk Değerlendirmeleri</h2>
+        </div>
+        <MentorshipReviews />
       </div>
-    );
-  }
+    </div>
+  );
 }
 
 function StatCard({ label, value, detail }: { label: string; value: number; detail: string }) {

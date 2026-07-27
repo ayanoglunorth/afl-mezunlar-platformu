@@ -8,21 +8,30 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const hasKey = typeof process.env.SUPABASE_SERVICE_ROLE_KEY === 'string' && process.env.SUPABASE_SERVICE_ROLE_KEY.length > 0;
+  
   try {
     const adminContext = await requirePlatformAdmin();
     if (!adminContext) redirect('/profil');
 
-    return <AdminShell>{children}</AdminShell>;
+    return (
+      <>
+        {!hasKey && (
+          <div className="bg-red-500 text-white p-4 text-center font-bold">
+            CRITICAL: SUPABASE_SERVICE_ROLE_KEY is MISSING in process.env at runtime!
+          </div>
+        )}
+        <AdminShell>{children}</AdminShell>
+      </>
+    );
   } catch (error: any) {
     return (
       <div className="min-h-screen bg-red-50 p-8 flex items-center justify-center">
         <div className="bg-white p-6 rounded-lg shadow-lg border border-red-200 max-w-2xl w-full">
           <h1 className="text-xl font-bold text-red-700 mb-4">AdminLayout Error</h1>
+          <p className="text-sm font-semibold mb-4 text-red-800">Has Key: {hasKey ? 'YES' : 'NO'}</p>
           <pre className="text-sm text-red-600 whitespace-pre-wrap font-mono">
             {error.message || String(error)}
-          </pre>
-          <pre className="mt-4 text-xs text-surface-500 whitespace-pre-wrap font-mono">
-            {error.stack || ''}
           </pre>
         </div>
       </div>
