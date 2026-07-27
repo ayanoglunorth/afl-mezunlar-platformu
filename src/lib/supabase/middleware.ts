@@ -60,13 +60,9 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single();
+    const { data: isAdmin } = await supabase.rpc('is_platform_admin', { p_user_id: user.id });
 
-    if (profile?.role !== 'admin') {
+    if (!isAdmin) {
       const url = request.nextUrl.clone();
       url.pathname = '/';
       return NextResponse.redirect(url);

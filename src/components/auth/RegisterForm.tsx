@@ -6,7 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { normalizeTurkishName, parseStudentNumber } from '@/lib/csv-parser';
-import { repairTurkishText, sanitizeStringArray } from '@/lib/turkish-text';
+import { normalizeNickname, repairTurkishText, sanitizeStringArray } from '@/lib/turkish-text';
 import universitiesData from '@/data/universities.json';
 import { CompanyAutocomplete } from '@/components/forms/CompanyAutocomplete';
 import { SearchableSelect } from '@/components/forms/SearchableSelect';
@@ -16,6 +16,17 @@ type Role = 'student' | 'alumni';
 
 
 const allUniversities = Object.keys(universitiesData);
+const STUDENT_GRADE_OPTIONS = [
+  { value: '9. Sınıf', label: '9. Sınıf', disabled: true },
+  { value: '10. Sınıf', label: '10. Sınıf', disabled: true },
+  { value: '11. Sınıf', label: '11. Sınıf', disabled: true },
+  { value: '12. Sınıf', label: '12. Sınıf', disabled: true },
+  {
+    value: '2026 Yeni Mezun',
+    label: '2026 Yeni Mezun',
+    disabled: false,
+  },
+] as const;
 const allDepartments = Array.from(new Set(
   Object.values(universitiesData).flatMap(faculties =>
     Object.values(faculties).flatMap(deps => deps)
@@ -52,6 +63,7 @@ export function RegisterForm() {
     }
   };
   const [fullName, setFullName] = useState('');
+  const [nickname, setNickname] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [graduationYear, setGraduationYear] = useState('');
@@ -90,6 +102,7 @@ export function RegisterForm() {
 
     try {
       const cleanedFullName = repairTurkishText(fullName).toLocaleUpperCase('tr-TR');
+      const cleanedNickname = normalizeNickname(nickname);
       const cleanedUniversity = repairTurkishText(selectedUniversity);
       const cleanedDepartment = repairTurkishText(selectedDepartment);
       const cleanedEducationStatus = repairTurkishText(educationStatus);
@@ -180,6 +193,7 @@ export function RegisterForm() {
             emailRedirectTo: `${window.location.origin}/auth/callback`,
             data: {
               full_name: cleanedFullName,
+              nickname: cleanedNickname,
               role: 'alumni',
               registry_entry_id: registryEntry.id,
               student_number: registryEntry.student_number,
@@ -224,6 +238,7 @@ export function RegisterForm() {
             emailRedirectTo: `${window.location.origin}/auth/callback`,
             data: {
               full_name: cleanedFullName,
+              nickname: cleanedNickname,
               role: 'student',
               student_number: studentSchoolNumber,
               current_grade: currentGrade,
@@ -361,6 +376,25 @@ export function RegisterForm() {
                 </div>
 
                 <div>
+                  <label htmlFor="nickname" className="label">Nickname</label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-surface-400">@</span>
+                    <input
+                      id="nickname"
+                      type="text"
+                      value={nickname}
+                      onChange={(e) => setNickname(normalizeNickname(e.target.value) || e.target.value.replace(/^@+/, '').toLocaleLowerCase('en-US'))}
+                      placeholder="ornek.nickname"
+                      className="input pl-8"
+                      minLength={3}
+                      maxLength={32}
+                      pattern="[a-z0-9][a-z0-9._]{1,30}[a-z0-9]"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-surface-500">İsteğe bağlı. Harf, rakam, nokta ve alt çizgi kullanabilirsin.</p>
+                </div>
+
+                <div>
                   <label htmlFor="email" className="label">E-posta</label>
                   <input
                     id="email"
@@ -456,7 +490,7 @@ export function RegisterForm() {
                     <option value="5. Sınıf">5. Sınıf</option>
                     <option value="6. Sınıf">6. Sınıf</option>
                     <option value="Yüksek Lisans / Doktora">Yüksek Lisans / Doktora</option>
-                    <option value="Mezun">Mezun</option>
+                    <option value="2026 Yeni Mezun">2026 Yeni Mezun</option>
                   </select>
                 </div>
 
@@ -660,12 +694,20 @@ export function RegisterForm() {
                       className="input appearance-none bg-white"
                     >
                       <option value="">Seçiniz</option>
-                      <option value="9. Sınıf">9. Sınıf</option>
-                      <option value="10. Sınıf">10. Sınıf</option>
-                      <option value="11. Sınıf">11. Sınıf</option>
-                      <option value="12. Sınıf">12. Sınıf</option>
-                      <option value="Mezun">Mezun</option>
+                      {STUDENT_GRADE_OPTIONS.map((grade) => (
+                        <option
+                          key={grade.value}
+                          value={grade.value}
+                          disabled={grade.disabled}
+                          title={grade.disabled ? 'İlk etapta, sadece yeni mezunlarımıza YKS tercih süreci mentorluğu sağlamayı hedefliyoruz. Tercih süreci sonunda diğer sınıflarımız için de platformu kullanıma açacağız.' : undefined}
+                        >
+                          {grade.label}
+                        </option>
+                      ))}
                     </select>
+                    <p className="mt-1 text-xs text-surface-500">
+                      İlk etapta, sadece yeni mezunlarımıza YKS tercih süreci mentorluğu sağlamayı hedefliyoruz. Tercih süreci sonunda diğer sınıflarımız için de platformu kullanıma açacağız.
+                    </p>
                   </div>
                 </div>
 

@@ -141,16 +141,22 @@ export default function MatchingPage() {
         supabase.from('mentorship_conversations').select('*').eq('mentor_id', user.id),
       ]);
 
-      const students = await Promise.all(((requestData || []) as MentorshipRequest[]).map(async (request) => {
-        const { data } = await supabase.from('profiles').select('*').eq('id', request.student_id).single();
-        return [request.student_id, data ? sanitizeProfile(data as Profile, PROFILE_CATALOGS) : undefined] as const;
-      }));
-      const studentById = new Map(students);
+      const requests = (requestData || []) as MentorshipRequest[];
+      const studentIds = Array.from(new Set(requests.map((request) => request.student_id)));
+      const { data: studentsData } = studentIds.length > 0
+        ? await supabase.from('profiles').select('*').in('id', studentIds)
+        : { data: [] };
+      const studentById = new Map(
+        ((studentsData || []) as Profile[]).map((student) => [
+          student.id,
+          sanitizeProfile(student, PROFILE_CATALOGS),
+        ]),
+      );
       const conversationByRequest = new Map(
         ((conversationsData || []) as MentorshipConversation[]).map((conversation) => [conversation.request_id, conversation.id])
       );
 
-      setRequests(((requestData || []) as MentorshipRequest[]).map((request) => ({
+      setRequests(requests.map((request) => ({
         ...request,
         student_profile: studentById.get(request.student_id),
         conversation_id: conversationByRequest.get(request.id),
@@ -232,8 +238,20 @@ export default function MatchingPage() {
       .from('profiles')
       .update({ mentorship_availability: value })
       .eq('id', profile.id);
-    if (!error) setProfile({ ...profile, mentorship_availability: value });
-    else alert(error.message);
+    if (!error) {
+      setProfile({ ...profile, mentorship_availability: value });
+      return;
+    }
+
+    const isMissingAvailabilityColumn =
+      error.message.includes('mentorship_availability') &&
+      error.message.includes('schema cache');
+
+    alert(
+      isMissingAvailabilityColumn
+        ? 'Uygunluk durumu kaydedilemedi. Supabase veritabanında mentorship_availability kolonu eksik ya da schema cache yenilenmemiş. Yeni migrationları uygulayıp schema cache yenileyin.'
+        : error.message,
+    );
   }
 
   if (loading) {
@@ -343,7 +361,7 @@ export default function MatchingPage() {
   return (
     <div className="space-y-8 fade-in">
       <div>
-        <h1 className="text-2xl font-bold text-surface-900">AFL 2026 Tercih Mentorluğu</h1>
+        <h1 className="text-2xl font-bold text-surface-900">YKS 2026 Tercih Mentorluğu</h1>
         <p className="text-surface-500 mt-1">Hedeflerini güncelle; mentor önerileri her açılışta canlı profil kriterlerine göre yeniden hesaplansın.</p>
       </div>
 

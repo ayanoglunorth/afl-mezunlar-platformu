@@ -8,6 +8,7 @@ export type MentorshipAvailability = 'active' | 'unavailable';
 export interface Profile {
   id: string;
   full_name: string;
+  nickname: string | null;
   role: UserRole;
   avatar_url: string | null;
   university: string | null;
@@ -204,6 +205,23 @@ export interface Upvote {
   created_at: string;
 }
 
+export interface AdminPrivilege {
+  user_id: string;
+  can_manage_admins: boolean;
+  granted_by: string | null;
+  granted_at: string;
+  updated_at: string;
+}
+
+export interface AdminAuditLog {
+  id: string;
+  actor_id: string | null;
+  target_id: string | null;
+  action: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
 // CSV parsing types
 export interface CSVAlumniRow {
   sequenceNumber: number;
@@ -307,6 +325,18 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      admin_privileges: {
+        Row: AdminPrivilege;
+        Insert: Omit<AdminPrivilege, 'granted_at' | 'updated_at'>;
+        Update: Partial<Omit<AdminPrivilege, 'user_id' | 'granted_at'>>;
+        Relationships: [];
+      };
+      admin_audit_logs: {
+        Row: AdminAuditLog;
+        Insert: Omit<AdminAuditLog, 'id' | 'created_at'>;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -315,6 +345,14 @@ export type Database = {
       accept_mentorship_request: {
         Args: { request_id: string };
         Returns: string;
+      };
+      is_platform_admin: {
+        Args: { p_user_id?: string };
+        Returns: boolean;
+      };
+      can_manage_admins: {
+        Args: { p_user_id?: string };
+        Returns: boolean;
       };
     };
     Enums: {

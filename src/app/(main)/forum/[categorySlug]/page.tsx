@@ -39,17 +39,21 @@ export default function CategoryPage() {
       const threadsList = (threadsData ?? []) as ForumThread[];
 
       if (threadsList.length > 0) {
-        const enriched = await Promise.all(
-          threadsList.map(async (t) => {
-            const { data: author } = await supabase
-              .from('profiles')
-              .select('*')
-              .eq('id', t.author_id)
-              .single();
-            return { ...t, author: author as Profile };
-          })
+        const authorIds = Array.from(new Set(threadsList.map((thread) => thread.author_id)));
+        const { data: authorsData } = await supabase
+          .from('profiles')
+          .select('*')
+          .in('id', authorIds);
+        const authorById = new Map(
+          ((authorsData || []) as Profile[]).map((author) => [author.id, author])
         );
+        const enriched = threadsList.map((thread) => ({
+          ...thread,
+          author: authorById.get(thread.author_id) as Profile,
+        }));
         setThreads(enriched.filter(t => t.author));
+      } else {
+        setThreads([]);
       }
     }
     setLoading(false);

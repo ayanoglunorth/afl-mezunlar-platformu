@@ -27,25 +27,32 @@ export default async function ForumPage() {
     .select('*')
     .order('sort_order', { ascending: true });
 
-  // Get thread counts per category
-  const categoriesWithCounts = await Promise.all(
-    (categories || []).map(async (cat) => {
-      const { count } = await supabase
-        .from('forum_threads')
-        .select('*', { count: 'exact', head: true })
-        .eq('category_id', cat.id);
+  const categoryIds = (categories || []).map((category) => category.id);
+  const { data: threads } = categoryIds.length > 0
+    ? await supabase
+      .from('forum_threads')
+      .select('category_id, title, created_at')
+      .in('category_id', categoryIds)
+      .order('created_at', { ascending: false })
+    : { data: [] };
 
-      const { data: latestThread } = await supabase
-        .from('forum_threads')
-        .select('title, created_at')
-        .eq('category_id', cat.id)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .single();
+  const categoryStats = new Map<string, { threadCount: number; latestThread?: { title: string; created_at: string } }>();
+  (threads || []).forEach((thread) => {
+    const current = categoryStats.get(thread.category_id) || { threadCount: 0 };
+    categoryStats.set(thread.category_id, {
+      threadCount: current.threadCount + 1,
+      latestThread: current.latestThread || {
+        title: thread.title,
+        created_at: thread.created_at,
+      },
+    });
+  });
 
-      return { ...cat, threadCount: count ?? 0, latestThread };
-    })
-  );
+  const categoriesWithCounts = (categories || []).map((category) => ({
+    ...category,
+    threadCount: categoryStats.get(category.id)?.threadCount || 0,
+    latestThread: categoryStats.get(category.id)?.latestThread,
+  }));
 
   return (
     <div className="space-y-6 fade-in">

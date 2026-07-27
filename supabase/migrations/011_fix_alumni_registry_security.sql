@@ -12,6 +12,7 @@
 
 -- Mevcut update politikasını kaldır
 DROP POLICY IF EXISTS "Users can update own profile" ON profiles;
+DROP POLICY IF EXISTS "Users can update own profile (restricted)" ON profiles;
 
 -- Yeni politika: role, is_verified gibi alanları korur
 -- Kullanıcı kendi profilini güncelleyebilir AMA role değiştiremez
@@ -33,6 +34,7 @@ CREATE POLICY "Users can update own profile (restricted)"
 
 -- Mevcut açık SELECT politikasını kaldır
 DROP POLICY IF EXISTS "Authenticated users can read alumni registry" ON alumni_registry;
+DROP POLICY IF EXISTS "Users can only see their own claimed registry entry" ON alumni_registry;
 
 -- Yeni politika: Kullanıcılar sadece kendi kayıtlarını görebilir
 -- Kayıt sırasında doğrulama için RPC fonksiyonu kullanılacak

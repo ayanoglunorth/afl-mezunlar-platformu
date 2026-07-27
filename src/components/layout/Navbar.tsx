@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import { Gear } from '@phosphor-icons/react/dist/ssr';
 import { createClient } from '@/lib/supabase/client';
 import type { Profile } from '@/types/database';
 import { getInitials } from '@/lib/utils';
@@ -15,7 +16,7 @@ const NAV_ITEMS = [
 ];
 
 const disabledFeatureMessage =
-  'Öğrencilerimizin ve mezunlarımızın etkileşime geçebileceği, birbirleriyle yol tavsiyeleri ve kariyer fırsatları paylaşabileceği forum yakında.';
+  'Öğrencilerimizin ve mezunlarımızın etkileşime geçebileceği, birbirleriyle tavsiyeler ve kariyer fırsatları paylaşabileceği forum yakında.';
 
 export function Navbar() {
   const pathname = usePathname();
@@ -29,6 +30,7 @@ export function Navbar() {
   const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
 
   useEffect(() => {
     async function loadUser() {
@@ -39,6 +41,16 @@ export function Navbar() {
       if (user) {
         const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
         setProfile(data);
+        setIsPlatformAdmin(data?.role === 'admin');
+
+        if (data?.role !== 'admin') {
+          const { data: adminPrivilege } = await supabase
+            .from('admin_privileges')
+            .select('user_id')
+            .eq('user_id', user.id)
+            .maybeSingle();
+          setIsPlatformAdmin(Boolean(adminPrivilege));
+        }
 
         const { data: conversations } = await supabase
           .from('mentorship_conversations')
@@ -94,6 +106,7 @@ export function Navbar() {
     setProfileMenuOpen(false);
     await supabase.auth.signOut();
     setProfile(null);
+    setIsPlatformAdmin(false);
     setSigningOut(false);
     setMobileMenuOpen(false);
     router.push('/');
@@ -170,7 +183,7 @@ export function Navbar() {
                 );
               })}
 
-              {profile.role === 'admin' && (
+              {isPlatformAdmin && (
                 <Link
                   href="/admin"
                   className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium text-amber-600 outline-none transition-colors duration-200 hover:bg-amber-50 hover:text-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500/30"
@@ -188,7 +201,7 @@ export function Navbar() {
                   <button
                     type="button"
                     onClick={() => setProfileMenuOpen((current) => !current)}
-                    className="group inline-flex h-10 items-center gap-3 rounded-xl border border-transparent px-2.5 pr-3 outline-none transition-colors duration-200 hover:bg-surface-100 focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                    className="group inline-flex h-10 cursor-pointer items-center gap-3 rounded-xl border border-transparent px-2.5 pr-3 outline-none transition-colors duration-200 hover:bg-surface-100 focus-visible:ring-2 focus-visible:ring-brand-500/30"
                     aria-label="Profil menüsü"
                     aria-expanded={profileMenuOpen}
                   >
@@ -196,7 +209,7 @@ export function Navbar() {
                       <span className="text-xs font-bold text-brand-600">{getInitials(profile.full_name)}</span>
                     </span>
                     <span className="hidden max-w-32 truncate text-sm font-medium text-surface-700 xl:inline">
-                      {profile.full_name}
+                      {profile.nickname ? `@${profile.nickname}` : profile.full_name}
                     </span>
                     <svg
                       className={`h-4 w-4 text-surface-500 transition-transform duration-200 ${profileMenuOpen ? 'rotate-180' : ''}`}
@@ -215,11 +228,20 @@ export function Navbar() {
                       <Link
                         href="/profil"
                         onClick={() => setProfileMenuOpen(false)}
-                        className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                        className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
                       >
                         <svg className="h-4 w-4 text-surface-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M12 4a4 4 0 110 8 4 4 0 010-8zm0 10c-3.314 0-6 2.239-6 5v1h12v-1c0-2.761-2.686-5-6-5z" />
                         </svg>
+                        <span>Profil</span>
+                      </Link>
+
+                      <Link
+                        href="/ayarlar"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                      >
+                        <Gear className="h-4 w-4 text-surface-500" weight="bold" aria-hidden="true" />
                         <span>Ayarlar</span>
                       </Link>
 
@@ -329,7 +351,7 @@ export function Navbar() {
                   );
                 })}
 
-                {profile.role === 'admin' && (
+                {isPlatformAdmin && (
                   <Link
                     href="/admin"
                     onClick={() => setMobileMenuOpen(false)}
@@ -348,16 +370,24 @@ export function Navbar() {
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-500/20 bg-brand-50">
                       <span className="text-xs font-bold text-brand-600">{getInitials(profile.full_name)}</span>
                     </span>
-                    <span className="truncate">{profile.full_name}</span>
+                    <span className="truncate">{profile.nickname ? `@${profile.nickname}` : profile.full_name}</span>
                   </div>
                   <Link
                     href="/profil"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="mt-2 flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                    className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
                   >
                     <svg className="h-4 w-4 text-surface-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 4a4 4 0 110 8 4 4 0 010-8zm0 10c-3.314 0-6 2.239-6 5v1h12v-1c0-2.761-2.686-5-6-5z" />
                     </svg>
+                    <span>Profil</span>
+                  </Link>
+                  <Link
+                    href="/ayarlar"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm font-medium text-surface-700 outline-none transition-colors duration-200 hover:bg-surface-100 hover:text-surface-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                  >
+                    <Gear className="h-4 w-4 text-surface-500" weight="bold" aria-hidden="true" />
                     <span>Ayarlar</span>
                   </Link>
                   <button

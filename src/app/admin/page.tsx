@@ -1,88 +1,90 @@
+import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
+import type { AdminAuditLog, Profile } from '@/types/database';
 
 export default async function AdminDashboard() {
-
   const supabase = await createClient();
 
-  const { count: totalUsers } = await supabase
-    .from('profiles')
-    .select('*', { count: 'exact', head: true });
-
-  const { count: students } = await supabase
-    .from('profiles')
-    .select('*', { count: 'exact', head: true })
-    .eq('role', 'student');
-
-  const { count: alumni } = await supabase
-    .from('profiles')
-    .select('*', { count: 'exact', head: true })
-    .eq('role', 'alumni');
-
-  const { count: registryCount } = await supabase
-    .from('alumni_registry')
-    .select('*', { count: 'exact', head: true });
-
-  const { count: claimedCount } = await supabase
-    .from('alumni_registry')
-    .select('*', { count: 'exact', head: true })
-    .eq('is_claimed', true);
-
-  const { count: activeMentorships } = await supabase
-    .from('mentorship_requests')
-    .select('*', { count: 'exact', head: true })
-    .eq('status', 'accepted');
-
-  const { count: totalThreads } = await supabase
-    .from('forum_threads')
-    .select('*', { count: 'exact', head: true });
-
-  const { count: totalMentorshipRequests } = await supabase
-    .from('mentorship_requests')
-    .select('*', { count: 'exact', head: true })
-    .in('status', ['pending', 'accepted', 'completed']);
+  const [
+    { count: totalUsers },
+    { count: students },
+    { count: alumni },
+    { count: registryCount },
+    { count: claimedCount },
+    { count: activeMentorships },
+    { count: totalThreads },
+    { count: totalMentorshipRequests },
+    { count: privilegeAdmins },
+    { count: adminManagers },
+  ] = await Promise.all([
+    supabase.from('profiles').select('*', { count: 'exact', head: true }),
+    supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'student'),
+    supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'alumni'),
+    supabase.from('alumni_registry').select('*', { count: 'exact', head: true }),
+    supabase.from('alumni_registry').select('*', { count: 'exact', head: true }).eq('is_claimed', true),
+    supabase.from('mentorship_requests').select('*', { count: 'exact', head: true }).eq('status', 'accepted'),
+    supabase.from('forum_threads').select('*', { count: 'exact', head: true }),
+    supabase.from('mentorship_requests').select('*', { count: 'exact', head: true }).in('status', ['pending', 'accepted', 'completed']),
+    supabase.from('admin_privileges').select('*', { count: 'exact', head: true }),
+    supabase.from('admin_privileges').select('*', { count: 'exact', head: true }).eq('can_manage_admins', true),
+  ]);
 
   return (
     <div className="space-y-8 fade-in">
-      <div>
-        <h1 className="text-2xl font-bold text-surface-900">Yönetim Paneli</h1>
-        <p className="text-surface-500 mt-1">Platform istatistikleri ve yönetim araçları</p>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-surface-900">Yönetim Paneli</h1>
+          <p className="mt-1 text-surface-500">Platform istatistikleri ve yönetim araçları</p>
+        </div>
+        <Link href="/admin/kullanicilar" className="btn-primary h-11 px-4">
+          Kullanıcıları yönet
+        </Link>
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="card">
-          <p className="text-xs text-surface-500 uppercase tracking-wider">Toplam Kullanıcı</p>
-          <p className="text-3xl font-bold text-surface-900 mt-2">{totalUsers ?? 0}</p>
-          <div className="flex items-center gap-3 mt-3 text-xs text-surface-500">
-            <span>{students ?? 0} öğrenci</span>
-            <span>{alumni ?? 0} mezun</span>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <StatCard
+          label="Toplam Kullanıcı"
+          value={totalUsers ?? 0}
+          detail={`${students ?? 0} öğrenci · ${alumni ?? 0} mezun`}
+        />
+        <StatCard
+          label="Mezun Kaydı"
+          value={registryCount ?? 0}
+          detail={`${claimedCount ?? 0} hesap açmış`}
+        />
+        <StatCard
+          label="Aktif Mentorluk"
+          value={activeMentorships ?? 0}
+          detail={`${totalMentorshipRequests ?? 0} açık/tamamlanmış istek`}
+        />
+        <StatCard label="Forum Konuları" value={totalThreads ?? 0} detail="Toplam konu" />
+        <StatCard
+          label="Admin"
+          value={privilegeAdmins ?? 0}
+          detail={`${adminManagers ?? 0} admin yöneticisi`}
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_0.9fr]">
+        <div className="card space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-surface-900">Son Eklenen Mezunlar</h2>
+            <Link href="/admin/csv-yukle" className="text-sm font-semibold text-brand-700 hover:text-brand-800">
+              CSV yükle
+            </Link>
           </div>
+          <RecentAlumni />
         </div>
 
-        <div className="card">
-          <p className="text-xs text-surface-500 uppercase tracking-wider">Mezun Kaydı</p>
-          <p className="text-3xl font-bold text-surface-900 mt-2">{registryCount ?? 0}</p>
-          <p className="text-xs text-surface-500 mt-3">{claimedCount ?? 0} hesap açmış</p>
+        <div className="card space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-surface-900">Son Admin İşlemleri</h2>
+            <Link href="/admin/kullanicilar" className="text-sm font-semibold text-brand-700 hover:text-brand-800">
+              Tümünü gör
+            </Link>
+          </div>
+          <RecentAdminActions />
         </div>
-
-        <div className="card">
-          <p className="text-xs text-surface-500 uppercase tracking-wider">Aktif Mentorluk</p>
-          <p className="text-3xl font-bold text-surface-900 mt-2">{activeMentorships ?? 0}</p>
-          <p className="text-xs text-surface-500 mt-3">{totalMentorshipRequests ?? 0} açık/tamamlanmış istek</p>
-        </div>
-
-        <div className="card">
-          <p className="text-xs text-surface-500 uppercase tracking-wider">Forum Konuları</p>
-          <p className="text-3xl font-bold text-surface-900 mt-2">{totalThreads ?? 0}</p>
-        </div>
-      </div>
-
-      {/* Recent Alumni Registry */}
-      <div className="card space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-surface-900">Son Eklenen Mezunlar</h2>
-        </div>
-        <RecentAlumni />
       </div>
 
       <div className="card space-y-4">
@@ -91,6 +93,16 @@ export default async function AdminDashboard() {
         </div>
         <MentorshipReviews />
       </div>
+    </div>
+  );
+}
+
+function StatCard({ label, value, detail }: { label: string; value: number; detail: string }) {
+  return (
+    <div className="card">
+      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">{label}</p>
+      <p className="mt-2 text-3xl font-bold text-surface-900">{value}</p>
+      <p className="mt-3 text-xs text-surface-500">{detail}</p>
     </div>
   );
 }
@@ -108,28 +120,57 @@ async function MentorshipReviews() {
     return <p className="text-sm text-surface-500">Henüz mentorluk değerlendirmesi yok.</p>;
   }
 
-  const rows = await Promise.all(reviews.map(async (review) => {
-    const [{ data: student }, { data: mentor }] = await Promise.all([
-      supabase.from('profiles').select('full_name').eq('id', review.student_id).single(),
-      supabase.from('profiles').select('full_name').eq('id', review.mentor_id).single(),
-    ]);
-
-    return {
-      ...review,
-      student_name: student?.full_name || 'Öğrenci',
-      mentor_name: mentor?.full_name || 'Mentor',
-    };
-  }));
+  const profileIds = Array.from(new Set(reviews.flatMap((review) => [review.student_id, review.mentor_id])));
+  const { data: profiles } = await supabase
+    .from('profiles')
+    .select('id, full_name')
+    .in('id', profileIds);
+  const profileById = new Map(((profiles || []) as Pick<Profile, 'id' | 'full_name'>[]).map((profile) => [profile.id, profile]));
 
   return (
     <div className="space-y-3">
-      {rows.map((review) => (
+      {reviews.map((review) => (
         <div key={review.id} className="rounded-xl border border-surface-200 bg-surface-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-surface-900">{review.student_name} → {review.mentor_name}</p>
+            <p className="text-sm font-semibold text-surface-900">
+              {profileById.get(review.student_id)?.full_name || 'Öğrenci'} → {profileById.get(review.mentor_id)?.full_name || 'Mentor'}
+            </p>
             <span className="badge badge-brand">{review.rating}/5</span>
           </div>
-          {review.feedback && <p className="text-sm text-surface-600 mt-2 whitespace-pre-wrap">{review.feedback}</p>}
+          {review.feedback && <p className="mt-2 whitespace-pre-wrap text-sm text-surface-600">{review.feedback}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+async function RecentAdminActions() {
+  const supabase = await createClient();
+  const { data: logs } = await supabase
+    .from('admin_audit_logs')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(6);
+
+  if (!logs || logs.length === 0) {
+    return <p className="text-sm text-surface-500">Henüz admin işlemi kaydı yok.</p>;
+  }
+
+  const ids = Array.from(new Set((logs as AdminAuditLog[]).flatMap((log) => [log.actor_id, log.target_id]).filter(Boolean))) as string[];
+  const { data: profiles } = ids.length > 0
+    ? await supabase.from('profiles').select('id, full_name').in('id', ids)
+    : { data: [] };
+  const profileById = new Map(((profiles || []) as Pick<Profile, 'id' | 'full_name'>[]).map((profile) => [profile.id, profile]));
+
+  return (
+    <div className="space-y-2">
+      {(logs as AdminAuditLog[]).map((log) => (
+        <div key={log.id} className="rounded-xl border border-surface-100 bg-surface-50 px-4 py-3">
+          <p className="text-sm font-semibold text-surface-900">{log.action}</p>
+          <p className="mt-1 text-xs text-surface-500">
+            {log.actor_id ? profileById.get(log.actor_id)?.full_name || log.actor_id : 'Sistem'} →{' '}
+            {log.target_id ? profileById.get(log.target_id)?.full_name || log.target_id : 'Genel işlem'}
+          </p>
         </div>
       ))}
     </div>
@@ -153,7 +194,7 @@ async function RecentAlumni() {
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-xs text-surface-500 border-b border-surface-200">
+          <tr className="border-b border-surface-200 text-left text-xs text-surface-500">
             <th className="pb-2 pr-4 font-medium">Öğr. No</th>
             <th className="pb-2 pr-4 font-medium">Ad Soyad</th>
             <th className="pb-2 pr-4 font-medium">Alan</th>
@@ -165,8 +206,8 @@ async function RecentAlumni() {
           {recent.map((entry) => (
             <tr key={entry.id}>
               <td className="py-2.5 pr-4 text-surface-700">{entry.student_number}</td>
-              <td className="py-2.5 pr-4 text-surface-900 font-medium">{entry.full_name}</td>
-              <td className="py-2.5 pr-4 text-surface-500 text-xs max-w-[200px] truncate">{entry.field_of_study}</td>
+              <td className="py-2.5 pr-4 font-medium text-surface-900">{entry.full_name}</td>
+              <td className="max-w-[200px] truncate py-2.5 pr-4 text-xs text-surface-500">{entry.field_of_study}</td>
               <td className="py-2.5 pr-4 text-surface-700">{entry.graduation_year}</td>
               <td className="py-2.5">
                 {entry.is_claimed ? (

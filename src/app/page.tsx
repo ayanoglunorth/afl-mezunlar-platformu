@@ -215,7 +215,7 @@ function AuthDashboard({ profile }: { profile: Profile }) {
               ))}
             </div>
             <Link
-              href="/profil"
+              href="/ayarlar"
               className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-brand-700 transition-colors hover:text-brand-800"
             >
               Ayarları aç

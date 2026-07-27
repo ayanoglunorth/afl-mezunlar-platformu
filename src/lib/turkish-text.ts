@@ -251,10 +251,25 @@ export function sanitizeStringArray(values: string[] | null | undefined, options
   );
 }
 
+export function normalizeNickname(value: string | null | undefined) {
+  const normalized = repairTurkishText(value)
+    .trim()
+    .replace(/^@+/, '')
+    .toLocaleLowerCase('en-US')
+    .replace(/\s+/g, '.')
+    .replace(/[^a-z0-9._]/g, '')
+    .replace(/[._]{2,}/g, '.')
+    .replace(/^[._]+|[._]+$/g, '');
+
+  if (!normalized) return null;
+  return /^[a-z0-9][a-z0-9._]{1,30}[a-z0-9]$/.test(normalized) ? normalized : null;
+}
+
 export function sanitizeProfile(profile: Profile, catalogs: Catalogs = {}): Profile {
   return {
     ...profile,
     full_name: repairTurkishText(profile.full_name),
+    nickname: normalizeNickname(profile.nickname),
     university: canonicalizeTurkishOption(profile.university, catalogs.universities) || null,
     department: canonicalizeTurkishOption(profile.department, catalogs.departments) || null,
     field_of_study: repairTurkishText(profile.field_of_study) || null,
@@ -275,6 +290,7 @@ export function sanitizeProfileUpdate(updates: Partial<Profile>, catalogs: Catal
   const next = { ...updates };
 
   if ('full_name' in next) next.full_name = repairTurkishText(next.full_name) || '';
+  if ('nickname' in next) next.nickname = normalizeNickname(next.nickname);
   if ('university' in next) next.university = canonicalizeTurkishOption(next.university, catalogs.universities) || null;
   if ('department' in next) next.department = canonicalizeTurkishOption(next.department, catalogs.departments) || null;
   if ('field_of_study' in next) next.field_of_study = repairTurkishText(next.field_of_study) || null;

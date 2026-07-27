@@ -1,5 +1,5 @@
-import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { requirePlatformAdmin } from '@/lib/admin-auth';
 import { parseAlumniCSV } from '@/lib/csv-parser';
 import { repairTurkishText } from '@/lib/turkish-text';
 import { NextRequest, NextResponse } from 'next/server';
@@ -7,25 +7,11 @@ import * as XLSX from 'xlsx';
 
 export async function POST(request: NextRequest) {
   try {
-    // Verify admin role
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ success: false, error: 'Yetkisiz erişim.' }, { status: 401 });
-    }
-
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single();
-
-    if (profile?.role !== 'admin') {
+    const adminContext = await requirePlatformAdmin();
+    if (!adminContext) {
       return NextResponse.json({ success: false, error: 'Yönetici yetkisi gerekli.' }, { status: 403 });
     }
 
-    // Parse form data
     const formData = await request.formData();
     const file = formData.get('file') as File;
     const action = formData.get('action') as string;
@@ -34,13 +20,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Dosya bulunamadı.' }, { status: 400 });
     }
 
-    // Read file
     const buffer = await file.arrayBuffer();
     const workbook = XLSX.read(buffer, { type: 'array' });
     const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
     const rawData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 }) as unknown[][];
-
-    // Parse CSV data
     const parseResult = parseAlumniCSV(rawData);
 
     if (action === 'preview') {
@@ -61,45 +44,43 @@ export async function POST(request: NextRequest) {
       }
 
       const adminClient = createAdminClient();
-      let inserted = 0;
-      let skipped = 0;
-      const uploadErrors: { row: number; message: string }[] = [];
+      const rows = parseResult.success.map((row) => ({
+        sequence_number: row.sequenceNumber,
+        student_number: row.studentNumber,
+        full_name: repairTurkishText(row.fullName).toLocaleUpperCase('tr-TR'),
+        field_of_study: repairTurkishText(row.fieldOfStudy) || null,
+        graduation_year: row.graduationYear,
+        uploaded_by: adminContext.userId,
+      }));
 
-      for (const row of parseResult.success) {
-        const fullName = repairTurkishText(row.fullName).toLocaleUpperCase('tr-TR');
-        const fieldOfStudy = repairTurkishText(row.fieldOfStudy);
+      const { error } = await adminClient
+        .from('alumni_registry')
+        .upsert(rows, { onConflict: 'student_number' });
 
-        const { error } = await adminClient
-          .from('alumni_registry')
-          .upsert(
-            {
-              sequence_number: row.sequenceNumber,
-              student_number: row.studentNumber,
-              full_name: fullName,
-              field_of_study: fieldOfStudy || null,
-              graduation_year: row.graduationYear,
-              uploaded_by: user.id,
-            },
-            { onConflict: 'student_number' }
-          );
-
-        if (error) {
-          if (error.code === '23505') {
-            skipped++;
-          } else {
-            uploadErrors.push({ row: row.sequenceNumber, message: error.message });
-          }
-        } else {
-          inserted++;
-        }
+      if (error) {
+        return NextResponse.json({
+          success: false,
+          error: error.message,
+        }, { status: 500 });
       }
+
+      await adminClient.from('admin_audit_logs').insert({
+        actor_id: adminContext.userId,
+        target_id: null,
+        action: 'upload_alumni_registry',
+        metadata: {
+          rowCount: rows.length,
+          parseErrorCount: parseResult.errors.length,
+          fileName: file.name,
+        },
+      });
 
       return NextResponse.json({
         success: true,
         result: {
-          inserted,
-          skipped,
-          errors: [...parseResult.errors, ...uploadErrors],
+          inserted: rows.length,
+          skipped: 0,
+          errors: parseResult.errors,
         },
       });
     }

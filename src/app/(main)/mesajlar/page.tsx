@@ -33,34 +33,61 @@ export default function MessagesPage() {
       .or(`student_id.eq.${user.id},mentor_id.eq.${user.id}`)
       .order('last_message_at', { ascending: false });
 
-    const enriched = await Promise.all(((roomsData || []) as MentorshipConversation[]).map(async (conversation) => {
+    const conversations = (roomsData || []) as MentorshipConversation[];
+    const conversationIds = conversations.map((conversation) => conversation.id);
+    const requestIds = conversations.map((conversation) => conversation.request_id);
+    const otherProfileIds = conversations.map((conversation) =>
+      conversation.student_id === user.id ? conversation.mentor_id : conversation.student_id
+    );
+
+    if (conversations.length === 0) {
+      setConversations([]);
+      setLoading(false);
+      return;
+    }
+
+    const [{ data: profilesData }, { data: requestsData }, { data: messagesData }, { data: unreadData }] = await Promise.all([
+      supabase.from('profiles').select('*').in('id', otherProfileIds),
+      supabase.from('mentorship_requests').select('*').in('id', requestIds),
+      supabase
+        .from('mentorship_messages')
+        .select('*')
+        .in('conversation_id', conversationIds)
+        .order('created_at', { ascending: false })
+        .limit(Math.max(conversationIds.length * 3, 20)),
+      supabase
+        .from('mentorship_messages')
+        .select('conversation_id')
+        .in('conversation_id', conversationIds)
+        .eq('is_read', false)
+        .neq('sender_id', user.id),
+    ]);
+
+    const profileById = new Map(((profilesData || []) as Profile[]).map((profile) => [profile.id, profile]));
+    const requestById = new Map(((requestsData || []) as MentorshipRequest[]).map((request) => [request.id, request]));
+    const lastMessageByConversation = new Map<string, MentorshipMessage>();
+    ((messagesData || []) as MentorshipMessage[]).forEach((message) => {
+      if (!lastMessageByConversation.has(message.conversation_id)) {
+        lastMessageByConversation.set(message.conversation_id, message);
+      }
+    });
+
+    const unreadByConversation = new Map<string, number>();
+    ((unreadData || []) as Pick<MentorshipMessage, 'conversation_id'>[]).forEach((message) => {
+      unreadByConversation.set(message.conversation_id, (unreadByConversation.get(message.conversation_id) || 0) + 1);
+    });
+
+    const enriched = conversations.map((conversation) => {
       const otherId = conversation.student_id === user.id ? conversation.mentor_id : conversation.student_id;
-      const [{ data: profile }, { data: request }, { data: lastMessage }, { count: unreadCount }] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', otherId).single(),
-        supabase.from('mentorship_requests').select('*').eq('id', conversation.request_id).single(),
-        supabase
-          .from('mentorship_messages')
-          .select('*')
-          .eq('conversation_id', conversation.id)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        supabase
-          .from('mentorship_messages')
-          .select('id', { count: 'exact', head: true })
-          .eq('conversation_id', conversation.id)
-          .eq('is_read', false)
-          .neq('sender_id', user.id),
-      ]);
 
       return {
         ...conversation,
-        other_profile: profile as Profile,
-        request: request as MentorshipRequest,
-        last_message: lastMessage as MentorshipMessage | undefined,
-        unread_count: unreadCount || 0,
+        other_profile: profileById.get(otherId) as Profile,
+        request: requestById.get(conversation.request_id) as MentorshipRequest,
+        last_message: lastMessageByConversation.get(conversation.id),
+        unread_count: unreadByConversation.get(conversation.id) || 0,
       };
-    }));
+    });
 
     setConversations(enriched.filter((item) => item.other_profile && item.request));
     setLoading(false);
@@ -89,7 +116,6 @@ export default function MessagesPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-surface-900">Mentorluk Sohbetleri</h1>
-          <p className="text-surface-500 mt-1">Kabul edilmiş tercih mentorluğu görüşmeleri burada listelenir. Süre sınırı yoktur.</p>
         </div>
         {totalUnread > 0 && (
           <div className="inline-flex w-fit items-center gap-2 rounded-xl border border-brand-500/15 bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700">

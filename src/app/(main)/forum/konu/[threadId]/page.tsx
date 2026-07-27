@@ -33,17 +33,18 @@ export default function ThreadPage() {
       .single();
 
     if (threadData) {
-      const { data: author } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', threadData.author_id)
-        .single();
-
-      const { data: category } = await supabase
-        .from('forum_categories')
-        .select('*')
-        .eq('id', threadData.category_id)
-        .single();
+      const [{ data: author }, { data: category }] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', threadData.author_id)
+          .single(),
+        supabase
+          .from('forum_categories')
+          .select('*')
+          .eq('id', threadData.category_id)
+          .single(),
+      ]);
 
       setThread({ ...threadData, author: author as Profile, category: category as ForumCategory });
     }
@@ -58,17 +59,21 @@ export default function ThreadPage() {
     const commentsList = (commentsData ?? []) as ForumComment[];
 
     if (commentsList.length > 0) {
-      const enriched = await Promise.all(
-        commentsList.map(async (c) => {
-          const { data: author } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', c.author_id)
-            .single();
-          return { ...c, author: author as Profile };
-        })
+      const authorIds = Array.from(new Set(commentsList.map((comment) => comment.author_id)));
+      const { data: authorsData } = await supabase
+        .from('profiles')
+        .select('*')
+        .in('id', authorIds);
+      const authorById = new Map(
+        ((authorsData || []) as Profile[]).map((author) => [author.id, author])
       );
+      const enriched = commentsList.map((comment) => ({
+        ...comment,
+        author: authorById.get(comment.author_id) as Profile,
+      }));
       setComments(enriched.filter(c => c.author));
+    } else {
+      setComments([]);
     }
 
     // Check user upvotes
@@ -81,17 +86,16 @@ export default function ThreadPage() {
 
     setUserUpvotedThread(!!threadUpvote);
 
-    const { data: commentUpvotes } = await supabase
-      .from('upvotes')
-      .select('comment_id')
-      .eq('user_id', user.id)
-      .not('comment_id', 'is', null);
+    const commentIds = commentsList.map((comment) => comment.id);
+    const { data: commentUpvotes } = commentIds.length > 0
+      ? await supabase
+        .from('upvotes')
+        .select('comment_id')
+        .eq('user_id', user.id)
+        .in('comment_id', commentIds)
+      : { data: [] };
 
-    const commentUpvoteList = (commentUpvotes ?? []) as { comment_id: string | null }[];
-
-    if (commentUpvoteList.length > 0) {
-      setUserUpvotedComments(new Set(commentUpvoteList.map(u => u.comment_id!)));
-    }
+    setUserUpvotedComments(new Set(((commentUpvotes ?? []) as { comment_id: string | null }[]).map(u => u.comment_id!)));
 
     setLoading(false);
   }, [threadId, supabase]);

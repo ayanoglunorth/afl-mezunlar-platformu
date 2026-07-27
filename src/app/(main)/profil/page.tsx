@@ -150,6 +150,7 @@ export default function ProfilePage() {
 
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [nickname, setNickname] = useState('');
 
   // Alumni States
   const [educationStatus, setEducationStatus] = useState('');
@@ -177,6 +178,7 @@ export default function ProfilePage() {
     () => async (rawProfile: Profile, cleanedProfile: Profile) => {
       const candidatePatch = sanitizeProfileUpdate({
         full_name: rawProfile.full_name,
+        nickname: rawProfile.nickname,
         university: rawProfile.university,
         department: rawProfile.department,
         field_of_study: rawProfile.field_of_study,
@@ -232,6 +234,8 @@ export default function ProfilePage() {
   }, [persistRepairPatch, supabase]);
 
   function resetStates(data: Profile) {
+    setNickname(data.nickname || '');
+
     if (data.role === 'alumni') {
       setEducationStatus(data.education_status || '');
       setUniversity(data.university || '');
@@ -277,6 +281,23 @@ export default function ProfilePage() {
       setEditingSection(null);
       router.refresh();
     } else {
+      const isMissingNicknameColumn =
+        error.message.includes('nickname') &&
+        (error.message.includes('schema cache') || error.message.includes('column'));
+      const isDuplicateNickname =
+        error.code === '23505' || error.message.toLocaleLowerCase('tr-TR').includes('duplicate');
+
+      if (isMissingNicknameColumn) {
+        alert('Nickname kaydedilemedi. Supabase veritabanında nickname kolonu eksik ya da schema cache yenilenmemiş. Yeni migrationları uygulayıp schema cache yenileyin.');
+        setIsSaving(false);
+        return;
+      }
+
+      if (isDuplicateNickname) {
+        alert('Bu nickname başka bir kullanıcı tarafından kullanılıyor.');
+        setIsSaving(false);
+        return;
+      }
       alert('Kaydedilirken bir hata oluştu: ' + error.message);
     }
     setIsSaving(false);
@@ -311,7 +332,7 @@ export default function ProfilePage() {
         </div>
         <div className="flex-1">
           <h1 className="text-3xl font-extrabold text-surface-900 tracking-tight mb-2">{profile.full_name}</h1>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className={`px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-wider ${
               profile.role === 'student' ? 'bg-blue-50 text-blue-700 border border-blue-100' :
               profile.role === 'alumni' ? 'bg-brand-50 text-brand-700 border border-brand-100' :
@@ -325,19 +346,58 @@ export default function ProfilePage() {
         
         <div className="self-start sm:self-center ml-auto">
           <Link
-            href="/sifre-yenile"
+            href="/ayarlar"
             className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-surface-600 bg-surface-50 hover:bg-surface-100 hover:text-surface-900 rounded-xl border border-surface-200 transition-colors"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
-            Ayarlar (Şifre)
+            Ayarlar
           </Link>
         </div>
       </div>
 
       <div className="space-y-6">
+        <FieldGroup
+          title="Profil Bilgileri"
+          icon={
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4a4 4 0 110 8 4 4 0 010-8zm0 10c-3.314 0-6 2.239-6 5v1h12v-1c0-2.761-2.686-5-6-5z" />
+            </svg>
+          }
+          isEditing={editingSection === 'profile_identity'}
+          onEdit={() => handleEdit('profile_identity')}
+          onCancel={handleCancel}
+          saving={isSaving}
+          onSave={() => saveSection({ nickname: nickname || null })}
+          displayContent={
+            <div className="flex flex-col">
+              <DisplayRow label="Ad Soyad" value={profile.full_name} />
+              <DisplayRow label="Nickname" value={profile.nickname ? `@${profile.nickname}` : null} />
+            </div>
+          }
+          editContent={
+            <div>
+              <label className="label" htmlFor="profileNickname">Nickname</label>
+              <div className="relative">
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-surface-400">@</span>
+                <input
+                  id="profileNickname"
+                  value={nickname}
+                  onChange={(event) => setNickname(event.target.value.replace(/^@+/, '').toLocaleLowerCase('en-US'))}
+                  placeholder="ornek.nickname"
+                  className="input pl-8"
+                  minLength={3}
+                  maxLength={32}
+                  pattern="[a-z0-9][a-z0-9._]{1,30}[a-z0-9]"
+                />
+              </div>
+              <p className="mt-1.5 text-xs text-surface-500">Boş bırakabilirsin. Harf, rakam, nokta ve alt çizgi desteklenir.</p>
+            </div>
+          }
+        />
+
         {profile.role === 'alumni' && (
           <>
             <FieldGroup
