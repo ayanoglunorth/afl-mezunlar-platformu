@@ -29,11 +29,24 @@ export function createAdminClient() {
     throw new Error('createAdminClient: NEXT_PUBLIC_SUPABASE_URL is missing.');
   }
   if (!key) {
-    const envVal = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    let ctxVal;
-    try { ctxVal = (getCloudflareContext()?.env as any)?.SUPABASE_SERVICE_ROLE_KEY; } catch {}
-    
-    throw new Error(`createAdminClient: SUPABASE_SERVICE_ROLE_KEY missing. envVal type: ${typeof envVal}, length: ${String(envVal).length}. ctxVal type: ${typeof ctxVal}, length: ${String(ctxVal).length}`);
+    const envKeys = Object.keys(process.env);
+    const sloppyKey = envKeys.find(k => k.includes('SUPABASE_SERVICE_ROLE_KEY'));
+    if (sloppyKey) {
+      key = process.env[sloppyKey];
+    } else {
+      let ctxVal;
+      try { 
+        const ctxKeys = Object.keys(getCloudflareContext()?.env || {});
+        const sloppyCtx = ctxKeys.find(k => k.includes('SUPABASE_SERVICE_ROLE_KEY'));
+        if (sloppyCtx) {
+          key = (getCloudflareContext()?.env as any)[sloppyCtx];
+        }
+      } catch {}
+    }
+  }
+
+  if (!key) {
+    throw new Error(`createAdminClient: Still missing. Double check variable name in Cloudflare.`);
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
