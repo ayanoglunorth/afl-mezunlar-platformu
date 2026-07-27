@@ -36,7 +36,7 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   // Public routes that don't require auth
-  const publicRoutes = ['/', '/giris', '/kayit', '/email-dogrulama', '/sifremi-unuttum', '/sifre-yenile', '/auth/callback', '/api/auth/register-update', '/opengraph-image', '/icon.svg', '/kullanici-sozlesmesi', '/kvkk'];
+  const publicRoutes = ['/', '/giris', '/kayit', '/email-dogrulama', '/sifremi-unuttum', '/sifre-yenile', '/onay-bekliyor', '/api/auth/verify-registry', '/auth/callback', '/opengraph-image', '/icon.svg', '/kullanici-sozlesmesi', '/kvkk'];
   const isPublicRoute = publicRoutes.some(route => pathname === route || pathname.startsWith('/auth/') || pathname.startsWith('/opengraph-image'));
 
   if (!user && !isPublicRoute) {
@@ -50,6 +50,20 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = '/';
     return NextResponse.redirect(url);
+  }
+
+  if (user && pathname !== '/onay-bekliyor' && !pathname.startsWith('/auth/')) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role, is_verified')
+      .eq('id', user.id)
+      .single();
+
+    if (profile?.role === 'alumni' && !profile.is_verified) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/onay-bekliyor';
+      return NextResponse.redirect(url);
+    }
   }
 
   // Temporarily disable specific features

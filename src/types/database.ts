@@ -1,6 +1,6 @@
 // Database type definitions matching our Supabase schema
 
-export type UserRole = 'student' | 'alumni' | 'admin';
+export type UserRole = 'student' | 'alumni' | 'teacher' | 'admin';
 export type MatchStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
 export type MentorshipRequestStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'completed';
 export type MentorshipAvailability = 'active' | 'unavailable';

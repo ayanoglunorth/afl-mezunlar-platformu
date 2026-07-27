@@ -1,5 +1,4 @@
 import { Navbar } from '@/components/layout/Navbar';
-import { RouteTransition } from '@/components/layout/RouteTransition';
 
 export default function MainLayout({
   children,
@@ -11,7 +10,7 @@ export default function MainLayout({
       <Navbar />
       <main className="flex-1 pt-[72px]">
         <div className="p-6 lg:p-8 max-w-6xl mx-auto">
-          <RouteTransition>{children}</RouteTransition>
+          {children}
         </div>
       </main>
     </div>

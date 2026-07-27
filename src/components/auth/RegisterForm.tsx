@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { normalizeTurkishName, parseStudentNumber } from '@/lib/csv-parser';
+import { parseStudentNumber } from '@/lib/csv-parser';
 import { normalizeNickname, repairTurkishText, sanitizeStringArray } from '@/lib/turkish-text';
 import universitiesData from '@/data/universities.json';
 import { CompanyAutocomplete } from '@/components/forms/CompanyAutocomplete';
@@ -13,6 +13,17 @@ import { SearchableSelect } from '@/components/forms/SearchableSelect';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
 
 type Role = 'student' | 'alumni';
+
+type RegistryEntry = {
+  id: number;
+  student_number: string;
+  graduation_year: number;
+  field_of_study: string | null;
+};
+
+type RegistryVerificationResponse =
+  | { ok: true; entry: RegistryEntry }
+  | { ok: false; error?: string };
 
 
 const allUniversities = Object.keys(universitiesData);
@@ -54,13 +65,21 @@ export function RegisterForm() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [role, setRole] = useState<Role>('student');
 
-  const handleNextOrSubmit = (e: React.FormEvent) => {
+  const handleNextOrSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (step === 2 && password !== passwordConfirm) {
       setError('Şifreler eşleşmiyor.');
       return;
     }
     setError('');
+
+    if (step === 3) {
+      setLoading(true);
+      const canContinue = await verifyRegistryBeforeDetails();
+      setLoading(false);
+      if (!canContinue) return;
+    }
+
     if (step < 4) {
       setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
     } else {
@@ -99,11 +118,86 @@ export function RegisterForm() {
   const [studentSchoolNumber, setStudentSchoolNumber] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [acceptedKvkk, setAcceptedKvkk] = useState(false);
+  const [verifiedRegistryEntry, setVerifiedRegistryEntry] = useState<RegistryEntry | null>(null);
+  const [verifiedStudentNumber, setVerifiedStudentNumber] = useState('');
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+
+  function clearRegistryVerification() {
+    setVerifiedRegistryEntry(null);
+    setVerifiedStudentNumber('');
+  }
+
+  async function verifyRegistry(studentNumber: string, cleanedFullName: string) {
+    const response = await fetch('/api/auth/verify-registry', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentNumber, fullName: cleanedFullName }),
+    });
+
+    const result = (await response.json()) as RegistryVerificationResponse;
+    if (!response.ok) {
+      setError('Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.');
+      return null;
+    }
+
+    if (!result.ok) {
+      setError(result.error || 'Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.');
+      return null;
+    }
+
+    setVerifiedRegistryEntry(result.entry);
+    setVerifiedStudentNumber(result.entry.student_number);
+    return result.entry;
+  }
+
+  async function verifyRegistryBeforeDetails() {
+    const cleanedFullName = repairTurkishText(fullName).toLocaleUpperCase('tr-TR');
+
+    if (role === 'alumni') {
+      if (!graduationYear || graduationYear.length !== 4) {
+        setError('Lütfen geçerli bir mezuniyet yılı giriniz.');
+        return false;
+      }
+
+      if (forgotSchoolNumber) {
+        clearRegistryVerification();
+        return true;
+      }
+
+      const parsed = parseStudentNumber(`${graduationYear}${schoolNumber}`);
+      if (!parsed) {
+        setError('Geçersiz mezuniyet yılı veya lise okul numarası formatı.');
+        return false;
+      }
+
+      if (verifiedRegistryEntry && verifiedStudentNumber === parsed.studentNumber) {
+        return true;
+      }
+
+      return Boolean(await verifyRegistry(parsed.studentNumber, cleanedFullName));
+    }
+
+    if (currentGrade !== 'YKS 2026 Yeni Mezun') {
+      clearRegistryVerification();
+      return true;
+    }
+
+    const parsed = parseStudentNumber(`2026${studentSchoolNumber}`);
+    if (!parsed) {
+      setError('Geçersiz lise okul numarası formatı.');
+      return false;
+    }
+
+    if (verifiedRegistryEntry && verifiedStudentNumber === parsed.studentNumber) {
+      return true;
+    }
+
+    return Boolean(await verifyRegistry(parsed.studentNumber, cleanedFullName));
+  }
 
   async function handleRegister() {
     setError('');
@@ -125,7 +219,7 @@ export function RegisterForm() {
 
       // If alumni, verify against alumni registry using secure RPC functions
       if (role === 'alumni') {
-        let registryEntry = null;
+        let registryEntry: RegistryEntry | null = null;
         let isVerified = true;
 
         if (forgotSchoolNumber) {
@@ -147,36 +241,13 @@ export function RegisterForm() {
             return;
           }
 
-          const normalizedInput = normalizeTurkishName(cleanedFullName);
-          const { data: result, error: rpcError } = await supabase
-            .rpc('verify_alumni_by_student_number', {
-              p_student_number: parsed.studentNumber,
-              p_full_name_normalized: normalizedInput,
-            });
-
-          if (rpcError || !result || !result.found) {
-            const errorMsg = result?.error;
-            if (errorMsg === 'name_mismatch') {
-              setError('İsim ve öğrenci numarası eşleşmiyor. Lütfen mezun veri tabanındaki bilgilerinizle (tam kimlik isminiz) kayıt olun.');
-            } else if (errorMsg === 'already_claimed') {
-              setError('Bu kayıt zaten başka bir hesap tarafından kullanılmış.');
-              setLoading(false);
-              return;
-            } else {
-              setError('Öğrenci numaranız mezun veri tabanında bulunamadı. Lütfen yönetici ile iletişime geçin.');
-            }
+          const result = await verifyRegistry(parsed.studentNumber, cleanedFullName);
+          if (!result) {
             setLoading(false);
             return;
           }
 
           registryEntry = result;
-        }
-
-        // Check if already claimed
-        if (registryEntry?.error === 'already_claimed') {
-          setError('Bu kayıt zaten başka bir hesap tarafından kullanılmış.');
-          setLoading(false);
-          return;
         }
 
         // Register with Supabase Auth
@@ -225,7 +296,7 @@ export function RegisterForm() {
         }
       } else {
         // Student registration
-        let registryEntry: { id: string; student_number: string; graduation_year: number; field_of_study: string | null } | null = null;
+        let registryEntry: RegistryEntry | null = null;
         let isVerified = true;
 
         if (currentGrade === 'YKS 2026 Yeni Mezun') {
@@ -238,24 +309,8 @@ export function RegisterForm() {
             return;
           }
 
-          const normalizedInput = normalizeTurkishName(cleanedFullName);
-          const { data: result, error: rpcError } = await supabase
-            .rpc('verify_alumni_by_student_number', {
-              p_student_number: parsed.studentNumber,
-              p_full_name_normalized: normalizedInput,
-            });
-
-          if (rpcError || !result || !result.found) {
-            const errorMsg = result?.error;
-            if (errorMsg === 'name_mismatch') {
-              setError('İsim ve öğrenci numarası eşleşmiyor. Lütfen okuldaki tam kimlik isminizle kayıt olun.');
-            } else if (errorMsg === 'already_claimed') {
-              setError('Bu kayıt zaten başka bir hesap tarafından kullanılmış.');
-              setLoading(false);
-              return;
-            } else {
-              setError('Öğrenci numaranız okul veri tabanında bulunamadı. Lütfen yönetici ile iletişime geçin.');
-            }
+          const result = await verifyRegistry(parsed.studentNumber, cleanedFullName);
+          if (!result) {
             setLoading(false);
             return;
           }
@@ -303,7 +358,7 @@ export function RegisterForm() {
         }
       }
 
-      router.push('/email-dogrulama');
+      router.push(role === 'alumni' && forgotSchoolNumber ? '/onay-bekliyor' : '/email-dogrulama');
     } catch {
       setError('Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.');
     }
@@ -399,7 +454,10 @@ export function RegisterForm() {
                     id="fullName"
                     type="text"
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value.toLocaleUpperCase('tr-TR'))}
+                    onChange={(e) => {
+                      setFullName(e.target.value.toLocaleUpperCase('tr-TR'));
+                      clearRegistryVerification();
+                    }}
                     placeholder="Kimlikteki isminizi yazın"
                     required
                     className="input"
@@ -502,7 +560,10 @@ export function RegisterForm() {
                       id="graduationYear"
                       type="number"
                       value={graduationYear}
-                      onChange={(e) => setGraduationYear(e.target.value)}
+                      onChange={(e) => {
+                        setGraduationYear(e.target.value);
+                        clearRegistryVerification();
+                      }}
                       placeholder="2022"
                       required
                       min={1900}
@@ -517,7 +578,10 @@ export function RegisterForm() {
                         id="schoolNumber"
                         type="number"
                         value={schoolNumber}
-                        onChange={(e) => setSchoolNumber(e.target.value)}
+                        onChange={(e) => {
+                          setSchoolNumber(e.target.value);
+                          clearRegistryVerification();
+                        }}
                         placeholder="34"
                         required={!forgotSchoolNumber}
                         className="input"
@@ -560,7 +624,7 @@ export function RegisterForm() {
                     <option value="5. Sınıf">5. Sınıf</option>
                     <option value="6. Sınıf">6. Sınıf</option>
                     <option value="Yüksek Lisans / Doktora">Yüksek Lisans / Doktora</option>
-                    <option value="YKS 2026 Yeni Mezun">2026 Yeni Mezun</option>
+                    <option value="Mezun">Mezun</option>
                   </select>
                 </div>
 
@@ -748,7 +812,10 @@ export function RegisterForm() {
                       id="studentSchoolNumber"
                       type="text"
                       value={studentSchoolNumber}
-                      onChange={(e) => setStudentSchoolNumber(e.target.value)}
+                      onChange={(e) => {
+                        setStudentSchoolNumber(e.target.value);
+                        clearRegistryVerification();
+                      }}
                       placeholder="1234"
                       required
                       className="input"
@@ -759,7 +826,10 @@ export function RegisterForm() {
                     <select
                       id="currentGrade"
                       value={currentGrade}
-                      onChange={(e) => setCurrentGrade(e.target.value)}
+                      onChange={(e) => {
+                        setCurrentGrade(e.target.value);
+                        clearRegistryVerification();
+                      }}
                       required
                       className="input appearance-none bg-white"
                     >
@@ -883,7 +953,7 @@ export function RegisterForm() {
                     )}
                   </div>
                   <label htmlFor="acceptedTerms" className="text-sm text-surface-600 leading-snug cursor-pointer select-none">
-                    <Link href="/kullanici-sozlesmesi" target="_blank" className="text-brand-500 hover:underline">Kullanıcı Sözleşmesi</Link>'ni okudum ve kabul ediyorum.
+                    <Link href="/kullanici-sozlesmesi" target="_blank" className="text-brand-500 hover:underline">Kullanıcı Sözleşmesi</Link>&apos;ni okudum ve kabul ediyorum.
                   </label>
                 </div>
                 
@@ -904,7 +974,7 @@ export function RegisterForm() {
                     )}
                   </div>
                   <label htmlFor="acceptedKvkk" className="text-sm text-surface-600 leading-snug cursor-pointer select-none">
-                    <Link href="/kvkk" target="_blank" className="text-brand-500 hover:underline">KVKK Aydınlatma Metni</Link>'ni okudum ve kabul ediyorum.
+                    <Link href="/kvkk" target="_blank" className="text-brand-500 hover:underline">KVKK Aydınlatma Metni</Link>&apos;ni okudum ve kabul ediyorum.
                   </label>
                 </div>
               </div>

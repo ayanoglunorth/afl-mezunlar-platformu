@@ -1,22 +1,12 @@
 'use server';
 
 import { createAdminClient } from '@/lib/supabase/admin';
-import { createClient } from '@/lib/supabase/server';
+import { requirePlatformAdmin } from '@/lib/admin-auth';
 import { revalidatePath } from 'next/cache';
 
 export async function approveAlumni(userId: string) {
-  const supabase = await createClient();
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Unauthorized');
-  
-  const { data: adminCheck } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single();
-    
-  if (adminCheck?.role !== 'admin') {
+  const context = await requirePlatformAdmin();
+  if (!context) {
     throw new Error('Yetkisiz işlem');
   }
 
@@ -32,7 +22,7 @@ export async function approveAlumni(userId: string) {
   
   await adminClient.from('admin_audit_logs').insert({
     action: 'approved_pending_alumni',
-    actor_id: user.id,
+    actor_id: context.userId,
     target_id: userId,
     metadata: {},
   });

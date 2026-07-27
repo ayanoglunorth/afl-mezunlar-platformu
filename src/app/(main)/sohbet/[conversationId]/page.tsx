@@ -7,6 +7,7 @@ import { PaperPlaneTilt, X } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
 import type { MentorshipConversation, MentorshipMessage, MentorshipRequest, MentorshipReview, Profile } from '@/types/database';
 import { getInitials, timeAgo } from '@/lib/utils';
+import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
 
 const CONTACT_PATTERN = /(\b[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}\b)|(\+?\d[\d\s().-]{7,}\d)|(https?:\/\/|www\.)/i;
 
@@ -30,6 +31,7 @@ export default function ChatRoomPage() {
   const [completing, setCompleting] = useState(false);
   const [sendingReview, setSendingReview] = useState(false);
   const [showEndDialog, setShowEndDialog] = useState(false);
+  const [notice, setNotice] = useState<{ type: SiteNoticeType; message: string } | null>(null);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -155,7 +157,7 @@ export default function ChatRoomPage() {
         }, 45000);
       }
     }
-    else alert(error.message);
+    else setNotice({ type: 'error', message: error.message });
     setSending(false);
   }
 
@@ -170,7 +172,7 @@ export default function ChatRoomPage() {
     if (!error) {
       setRequest({ ...request, status: 'completed', completed_at: new Date().toISOString() });
     } else {
-      alert(error.message);
+      setNotice({ type: 'error', message: error.message });
     }
     setCompleting(false);
     return !error;
@@ -199,7 +201,7 @@ export default function ChatRoomPage() {
       });
       setFeedback('');
     } else {
-      alert(error.message);
+      setNotice({ type: 'error', message: error.message });
     }
     setSendingReview(false);
     return !error;
@@ -245,6 +247,14 @@ export default function ChatRoomPage() {
 
   return (
     <div className="flex flex-col h-[calc(100dvh-8rem)] lg:h-[calc(100dvh-4rem)]">
+      {notice && (
+        <SiteNotice
+          type={notice.type}
+          message={notice.message}
+          onDismiss={() => setNotice(null)}
+          className="mb-3"
+        />
+      )}
       <div className="card flex items-center gap-4 rounded-b-none border-b-0 bg-white/95 shadow-sm">
         <Link href="/mesajlar" className="btn-ghost p-1.5 rounded-lg lg:hidden">
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

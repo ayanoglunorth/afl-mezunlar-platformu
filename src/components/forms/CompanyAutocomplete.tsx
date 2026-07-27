@@ -72,9 +72,10 @@ export const CompanyAutocomplete = ({
           placeholder="Örn: Google, Aselsan, Trendyol..."
           value={query}
           onChange={(e) => {
-            setQuery(e.target.value);
+            const nextValue = e.target.value;
+            setQuery(nextValue);
             setIsOpen(true);
-            if (!e.target.value) onChange('', '');
+            onChange(nextValue, '');
           }}
           onFocus={() => setIsOpen(true)}
           onBlur={() => setTimeout(() => setIsOpen(false), 200)}

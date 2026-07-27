@@ -9,6 +9,7 @@ import { getInitials, timeAgo } from '@/lib/utils';
 import { repairTurkishText, sanitizeProfile, sanitizeProfileUpdate } from '@/lib/turkish-text';
 import universitiesData from '@/data/universities.json';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
+import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
 
 const allUniversities = Object.keys(universitiesData);
 const allDepartments = Array.from(new Set(
@@ -76,6 +77,7 @@ export default function MatchingPage() {
   const [targetDepartments, setTargetDepartments] = useState<string[]>([]);
   const [targetUniversities, setTargetUniversities] = useState<string[]>([]);
   const [expectations, setExpectations] = useState<string[]>([]);
+  const [notice, setNotice] = useState<{ type: SiteNoticeType; message: string } | null>(null);
 
   const requestByMentor = useMemo(() => {
     return new Map(requests.map((request) => [request.mentor_id, request]));
@@ -190,7 +192,7 @@ export default function MatchingPage() {
       .eq('id', profile.id);
 
     if (!error) await loadData();
-    else alert(error.message);
+    else setNotice({ type: 'error', message: error.message });
     setSavingTargets(false);
   }
 
@@ -208,7 +210,7 @@ export default function MatchingPage() {
     });
 
     if (error) {
-      alert(error.message.includes('duplicate') ? 'Bu mentora zaten açık bir isteğin var.' : error.message);
+      setNotice({ type: 'error', message: error.message.includes('duplicate') ? 'Bu mentora zaten açık bir isteğin var.' : error.message });
     } else {
       setSelectedMentor(null);
       setRequestMessage('');
@@ -221,13 +223,13 @@ export default function MatchingPage() {
 
     if (action === 'accepted') {
       const { error } = await supabase.rpc('accept_mentorship_request', { request_id: requestId });
-      if (error) alert(error.message.includes('capacity') ? 'Aktif öğrenci kapasiten dolu.' : error.message);
+      if (error) setNotice({ type: 'error', message: error.message.includes('capacity') ? 'Aktif öğrenci kapasiten dolu.' : error.message });
     } else {
       const { error } = await supabase
         .from('mentorship_requests')
         .update({ status: action, responded_at: new Date().toISOString() })
         .eq('id', requestId);
-      if (error) alert(error.message);
+      if (error) setNotice({ type: 'error', message: error.message });
     }
     await loadData();
   }
@@ -247,11 +249,12 @@ export default function MatchingPage() {
       error.message.includes('mentorship_availability') &&
       error.message.includes('schema cache');
 
-    alert(
-      isMissingAvailabilityColumn
-        ? 'Uygunluk durumu kaydedilemedi. Supabase veritabanında mentorship_availability kolonu eksik ya da schema cache yenilenmemiş. Yeni migrationları uygulayıp schema cache yenileyin.'
+    setNotice({
+      type: 'error',
+      message: isMissingAvailabilityColumn
+        ? 'Uygunluk durumu kaydedilemedi. Supabase veritabanında mentorship_availability kolonu eksik ya da schema cache yenilenmemiş.'
         : error.message,
-    );
+    });
   }
 
   if (loading) {
@@ -268,10 +271,28 @@ export default function MatchingPage() {
 
   if (!profile) return null;
 
+  if (profile.role === 'teacher' || profile.role === 'admin') {
+    return (
+      <div className="space-y-6 fade-in">
+        {notice && <SiteNotice type={notice.type} message={notice.message} onDismiss={() => setNotice(null)} />}
+        <div className="card py-10 text-center">
+          <h1 className="text-xl font-bold text-surface-900">Tercih mentorluğu öğrenci ve mezun hesaplarına açıktır</h1>
+          <p className="mx-auto mt-2 max-w-[54ch] text-sm leading-6 text-surface-500">
+            Öğretmen hesabınla profil ve hesap ayarlarını yönetebilirsin. Tercih süreci başladığında öğretmenlere özel takip akışları buradan ayrıca açılabilir.
+          </p>
+          <Link href="/profil" className="btn-primary mt-5 px-5 py-3 text-sm">
+            Profile dön
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (profile.role === 'alumni') {
     const activeCount = requests.filter((request) => request.status === 'accepted').length;
     return (
       <div className="space-y-8 fade-in">
+        {notice && <SiteNotice type={notice.type} message={notice.message} onDismiss={() => setNotice(null)} />}
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-surface-900">Tercih Mentorluğu İstekleri</h1>
@@ -360,6 +381,7 @@ export default function MatchingPage() {
 
   return (
     <div className="space-y-8 fade-in">
+      {notice && <SiteNotice type={notice.type} message={notice.message} onDismiss={() => setNotice(null)} />}
       <div>
         <h1 className="text-2xl font-bold text-surface-900">YKS 2026 Tercih Mentorluğu</h1>
         <p className="text-surface-500 mt-1">Hedeflerini güncelle; mentor önerileri her açılışta canlı profil kriterlerine göre yeniden hesaplansın.</p>

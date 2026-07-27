@@ -34,6 +34,7 @@ type DashboardCard = {
 function getRoleLabel(role: Profile['role']) {
   if (role === 'student') return 'AFL Öğrencisi';
   if (role === 'alumni') return 'AFL Mezunu';
+  if (role === 'teacher') return 'AFL Öğretmeni';
   return 'Yönetici';
 }
 
@@ -61,6 +62,35 @@ function getDashboardCards(profile: Profile): DashboardCard[] {
         description: 'Kabul edilen mentorluk isteklerin ve aktif görüşmelerin tek yerde dursun.',
         href: '/mesajlar',
         cta: 'Mesajlara git',
+        icon: <ChatCircleText className="h-5 w-5" weight="duotone" />,
+        accent: 'bg-amber-50 text-amber-700 border-amber-100',
+      },
+    ];
+  }
+
+  if (profile.role === 'teacher') {
+    return [
+      {
+        title: 'Profilini güncelle',
+        description: 'Öğretmen hesabında görünen temel bilgileri güncel tut.',
+        href: '/profil',
+        cta: 'Profili düzenle',
+        icon: <UserCircleGear className="h-5 w-5" weight="duotone" />,
+        accent: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+      },
+      {
+        title: 'Ayarlarını kontrol et',
+        description: 'E-posta, şifre ve hesap güvenliği ayarlarını yönet.',
+        href: '/ayarlar',
+        cta: 'Ayarları aç',
+        icon: <GraduationCap className="h-5 w-5" weight="duotone" />,
+        accent: 'bg-blue-50 text-blue-700 border-blue-100',
+      },
+      {
+        title: 'Platform akışı',
+        description: 'Tercih süreci başladığında ilgili öğrenci ve iletişim akışlarını buradan takip edebileceksin.',
+        href: '/profil',
+        cta: 'Profiline git',
         icon: <ChatCircleText className="h-5 w-5" weight="duotone" />,
         accent: 'bg-amber-50 text-amber-700 border-amber-100',
       },
@@ -140,17 +170,21 @@ function AuthDashboard({ profile }: { profile: Profile }) {
   const cards = getDashboardCards(profile);
   const quickStats = [
     {
-      label: profile.role === 'student' ? 'Hedef üniversite' : 'Mentorluk konusu',
+      label: profile.role === 'student' ? 'Hedef üniversite' : profile.role === 'teacher' ? 'Rol' : 'Mentorluk konusu',
       value:
         profile.role === 'student'
           ? String(profile.target_universities?.length || 0)
+          : profile.role === 'teacher'
+            ? 'Öğretmen'
           : String(profile.mentorship_topics?.length || 0),
     },
     {
-      label: profile.role === 'student' ? 'Hedef bölüm' : 'Durum',
+      label: profile.role === 'student' ? 'Hedef bölüm' : profile.role === 'teacher' ? 'Durum' : 'Durum',
       value:
         profile.role === 'student'
           ? String(profile.target_departments?.length || 0)
+          : profile.role === 'teacher'
+            ? 'Aktif'
           : profile.mentorship_availability === 'unavailable'
             ? 'Pasif'
             : 'Aktif',
@@ -185,12 +219,14 @@ function AuthDashboard({ profile }: { profile: Profile }) {
               <p className="max-w-[56ch] text-base leading-7 text-surface-600">
                 {profile.role === 'student'
                   ? 'Bugün platformda en kısa yol: hedeflerini güncelle, doğru mentorla eşleş ve aktif görüşmelerini buradan sürdür.'
+                  : profile.role === 'teacher'
+                    ? 'Bugün platformda en kısa yol: profilini güncel tut ve platform akışını öğretmen hesabınla takip et.'
                   : 'Bugün platformda en kısa yol: gelen talepleri gözden geçir, mentor profilini netleştir ve öğrencilerle sohbet akışını canlı tut.'}
               </p>
 
               <div className="flex flex-wrap gap-3 pt-2">
                 <Link href={profile.role === 'student' ? '/eslesmeler' : '/profil'} className="btn-primary px-5 py-3 text-sm">
-                  {profile.role === 'student' ? 'Mentor önerilerini aç' : 'Mentor profilini aç'}
+                  {profile.role === 'student' ? 'Mentor önerilerini aç' : profile.role === 'teacher' ? 'Profilini aç' : 'Mentor profilini aç'}
                 </Link>
                 <Link href="/mesajlar" className="btn-secondary px-5 py-3 text-sm">
                   Mesajlara git

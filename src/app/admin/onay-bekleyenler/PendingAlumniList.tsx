@@ -26,8 +26,8 @@ export function PendingAlumniList({ initialAlumni }: { initialAlumni: Profile[] 
         if (res.success) {
           setAlumniList((prev) => prev.filter((a) => a.id !== id));
         }
-      } catch (err: any) {
-        setError(err.message || 'Onay sırasında bir hata oluştu');
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Onay sırasında bir hata oluştu');
       }
     });
   };

@@ -1,5 +1,4 @@
 import { createClient } from '@/lib/supabase/server';
-import type { Profile } from '@/types/database';
 import Link from 'next/link';
 import { PendingAlumniList } from './PendingAlumniList';
 

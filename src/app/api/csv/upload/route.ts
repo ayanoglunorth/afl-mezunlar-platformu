@@ -4,12 +4,22 @@ import { parseAlumniCSV } from '@/lib/csv-parser';
 import { repairTurkishText } from '@/lib/turkish-text';
 import { NextRequest, NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+const MAX_ROWS = 5000;
+const ALLOWED_EXTENSIONS = new Set(['csv', 'xlsx', 'xls']);
 
 export async function POST(request: NextRequest) {
   try {
     const adminContext = await requirePlatformAdmin();
     if (!adminContext) {
       return NextResponse.json({ success: false, error: 'Yönetici yetkisi gerekli.' }, { status: 403 });
+    }
+
+    const rateLimit = checkRateLimit(`csv:${adminContext.userId}:${getClientIp(request)}`, 8, 60_000);
+    if (!rateLimit.allowed) {
+      return NextResponse.json({ success: false, error: 'Too many attempts.' }, { status: 429 });
     }
 
     const formData = await request.formData();
@@ -20,10 +30,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Dosya bulunamadı.' }, { status: 400 });
     }
 
+    const extension = file.name.split('.').pop()?.toLocaleLowerCase('en-US') || '';
+    if (!ALLOWED_EXTENSIONS.has(extension)) {
+      return NextResponse.json({ success: false, error: 'Invalid file type.' }, { status: 400 });
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json({ success: false, error: 'File is too large.' }, { status: 413 });
+    }
+
     const buffer = await file.arrayBuffer();
     const workbook = XLSX.read(buffer, { type: 'array' });
     const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
     const rawData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 }) as unknown[][];
+    if (rawData.length > MAX_ROWS) {
+      return NextResponse.json({ success: false, error: 'Too many rows.' }, { status: 413 });
+    }
     const parseResult = parseAlumniCSV(rawData);
 
     if (action === 'preview') {
@@ -60,7 +82,7 @@ export async function POST(request: NextRequest) {
       if (error) {
         return NextResponse.json({
           success: false,
-          error: error.message,
+          error: 'Upload failed.',
         }, { status: 500 });
       }
 
@@ -87,7 +109,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: false, error: 'Geçersiz işlem.' }, { status: 400 });
   } catch (error) {
-    console.error('CSV upload error:', error);
+    console.error('CSV upload error:', error instanceof Error ? error.message : 'unknown error');
     return NextResponse.json({ success: false, error: 'Sunucu hatası.' }, { status: 500 });
   }
 }

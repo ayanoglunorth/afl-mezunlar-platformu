@@ -78,5 +78,6 @@ export const INTEREST_OPTIONS = [
 export const ROLE_LABELS: Record<string, string> = {
   student: 'Öğrenci',
   alumni: 'Mezun',
+  teacher: 'Öğretmen',
   admin: 'Yönetici',
 };

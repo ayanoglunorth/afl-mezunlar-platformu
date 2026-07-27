@@ -11,6 +11,7 @@ import universitiesData from '@/data/universities.json';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
 import { SearchableSelect } from '@/components/forms/SearchableSelect';
 import { CompanyAutocomplete } from '@/components/forms/CompanyAutocomplete';
+import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
 
 const allUniversities = Object.keys(universitiesData);
 const allDepartments = Array.from(new Set(
@@ -147,6 +148,7 @@ const TagList = ({ items, emptyText = 'Belirtilmemiş', theme = 'default' }: { i
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<{ type: SiteNoticeType; message: string } | null>(null);
 
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -288,17 +290,17 @@ export default function ProfilePage() {
         error.code === '23505' || error.message.toLocaleLowerCase('tr-TR').includes('duplicate');
 
       if (isMissingNicknameColumn) {
-        alert('Nickname kaydedilemedi. Supabase veritabanında nickname kolonu eksik ya da schema cache yenilenmemiş. Yeni migrationları uygulayıp schema cache yenileyin.');
+        setNotice({ type: 'error', message: 'Nickname kaydedilemedi. Supabase veritabanında nickname kolonu eksik ya da schema cache yenilenmemiş.' });
         setIsSaving(false);
         return;
       }
 
       if (isDuplicateNickname) {
-        alert('Bu nickname başka bir kullanıcı tarafından kullanılıyor.');
+        setNotice({ type: 'error', message: 'Bu nickname başka bir kullanıcı tarafından kullanılıyor.' });
         setIsSaving(false);
         return;
       }
-      alert('Kaydedilirken bir hata oluştu: ' + error.message);
+      setNotice({ type: 'error', message: `Kaydedilirken bir hata oluştu: ${error.message}` });
     }
     setIsSaving(false);
   };
@@ -336,6 +338,7 @@ export default function ProfilePage() {
             <span className={`px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-wider ${
               profile.role === 'student' ? 'bg-blue-50 text-blue-700 border border-blue-100' :
               profile.role === 'alumni' ? 'bg-brand-50 text-brand-700 border border-brand-100' :
+              profile.role === 'teacher' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' :
               'bg-purple-50 text-purple-700 border border-purple-100'
             }`}>
               {ROLE_LABELS[profile.role]}
@@ -373,6 +376,14 @@ export default function ProfilePage() {
       )}
 
       <div className="space-y-6">
+        {notice && (
+          <SiteNotice
+            type={notice.type}
+            message={notice.message}
+            onDismiss={() => setNotice(null)}
+          />
+        )}
+
         <FieldGroup
           title="Profil Bilgileri"
           icon={

@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdminManager, requirePlatformAdmin } from '@/lib/admin-auth';
 import type { AdminPrivilege, Profile, UserRole } from '@/types/database';
 
-type AdminAction = 'grant_admin' | 'revoke_admin' | 'grant_manager' | 'revoke_manager';
+type AdminAction = 'grant_admin' | 'revoke_admin' | 'grant_manager' | 'revoke_manager' | 'delete_user';
 
 type AdminUserRow = Pick<
   Profile,
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
       .from('profiles')
       .select('id, full_name, role, student_number, university, department, graduation_year, is_profile_complete, created_at')
       .order('created_at', { ascending: false })
-      .limit(300),
+      .limit(1000),
     adminClient.from('admin_privileges').select('*'),
     adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 }),
     adminClient
@@ -265,6 +265,52 @@ export async function PATCH(request: NextRequest) {
       targetId: targetUserId,
       action: 'revoke_manager',
     });
+
+    return NextResponse.json({ success: true });
+  }
+
+  if (action === 'delete_user') {
+    if (targetUserId === context.userId) {
+      return NextResponse.json({ error: 'Kendi hesabını yönetim panelinden silemezsin.' }, { status: 400 });
+    }
+
+    const { data: targetPrivilege } = await adminClient
+      .from('admin_privileges')
+      .select('*')
+      .eq('user_id', targetUserId)
+      .maybeSingle();
+    const typedPrivilege = (targetPrivilege || null) as AdminPrivilege | null;
+
+    if (targetProfile.role === 'admin' || typedPrivilege) {
+      const remainingAdmins = await countRemainingAdmins(adminClient, targetUserId);
+      if (remainingAdmins < 1) {
+        return NextResponse.json({ error: 'Son admin silinemez.' }, { status: 400 });
+      }
+    }
+
+    if (typedPrivilege?.can_manage_admins) {
+      const remainingManagers = await countRemainingManagers(adminClient, targetUserId);
+      if (remainingManagers < 1) {
+        return NextResponse.json({ error: 'Son admin yöneticisi silinemez.' }, { status: 400 });
+      }
+    }
+
+    await writeAuditLog({
+      actorId: context.userId,
+      targetId: targetUserId,
+      action: 'admin_deleted_user',
+      metadata: {
+        target_user_id: targetUserId,
+        target_role: targetProfile.role,
+        was_admin: targetProfile.role === 'admin' || Boolean(typedPrivilege),
+        was_admin_manager: Boolean(typedPrivilege?.can_manage_admins),
+      },
+    });
+
+    const { error } = await adminClient.auth.admin.deleteUser(targetUserId);
+    if (error) {
+      return NextResponse.json({ error: 'Kullanıcı silinemedi.' }, { status: 400 });
+    }
 
     return NextResponse.json({ success: true });
   }

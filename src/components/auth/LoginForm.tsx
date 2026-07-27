@@ -38,7 +38,7 @@ export function LoginForm() {
       return;
     }
 
-    router.push('/profil');
+    router.push('/');
     router.refresh();
   }
 

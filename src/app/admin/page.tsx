@@ -1,9 +1,11 @@
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
-import type { AdminAuditLog, Profile } from '@/types/database';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { getAdminActionLabel } from '@/lib/admin-audit';
+import { AdminDirectoryPanels, type AdminDirectoryUser } from './AdminDirectoryPanels';
+import type { AdminAuditLog, AlumniRegistryEntry, Profile } from '@/types/database';
 
 export default async function AdminDashboard() {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
 
   const results = await Promise.all([
     supabase.from('profiles').select('*', { count: 'exact', head: true }),
@@ -30,75 +32,70 @@ export default async function AdminDashboard() {
   const totalMentorshipRequests = results[8]?.count ?? 0;
   const privilegeAdmins = results[9]?.count ?? 0;
   const adminManagers = results[10]?.count ?? 0;
+  const [{ data: directoryProfiles }, authUsersResult, { data: registryData }] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, full_name, role, student_number, university, department, graduation_year')
+      .order('full_name', { ascending: true })
+      .limit(1000),
+    supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+    supabase
+      .from('alumni_registry')
+      .select('*')
+      .order('full_name', { ascending: true })
+      .limit(1000),
+  ]);
+  const emailByUserId = new Map((authUsersResult.data?.users || []).map((user) => [user.id, user.email || null]));
+  const directoryUsers = ((directoryProfiles || []) as AdminDirectoryUser[]).map((profile) => ({
+    ...profile,
+    email: emailByUserId.get(profile.id) || null,
+  }));
 
   return (
     <div className="space-y-8 fade-in">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-surface-900">Yönetim Paneli</h1>
-          <p className="mt-1 text-surface-500">Platform istatistikleri ve yönetim araçları</p>
-        </div>
-        <Link href="/admin/kullanicilar" className="btn-primary h-11 px-4">
-          Kullanıcıları yönet
-        </Link>
+      <div className="flex flex-col gap-2">
+        <h1 className="text-2xl font-bold text-surface-900">Yönetim Paneli</h1>
+        <p className="max-w-[78ch] text-sm leading-6 text-surface-500">
+          Kullanıcı, mezun veri tabanı, onay ve denetim kayıtlarını tek ekrandan izle.
+          Kritik işlemler yalnızca admin yöneticilerine açıktır.
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-        <StatCard
-          label="Toplam Kullanıcı"
-          value={totalUsers ?? 0}
-          detail={`${students ?? 0} öğrenci · ${alumni ?? 0} mezun`}
-        />
+        <StatCard label="Toplam Kullanıcı" value={totalUsers} detail={`${students} öğrenci · ${alumni} mezun`} />
         <Link href="/admin/onay-bekleyenler" className="block card hover:border-brand-500 transition-colors">
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">Onay Bekleyen</p>
-          <p className="mt-2 text-3xl font-bold text-surface-900">{pendingAlumni ?? 0}</p>
-          <p className="mt-3 text-xs text-brand-600 font-medium">Onaylamak için tıkla →</p>
+          <p className="mt-2 text-3xl font-bold text-surface-900">{pendingAlumni}</p>
+          <p className="mt-3 text-xs font-medium text-brand-600">İncele ve onayla</p>
         </Link>
-        <StatCard
-          label="Mezun Kaydı"
-          value={registryCount ?? 0}
-          detail={`${claimedCount ?? 0} hesap açmış`}
-        />
-        <StatCard
-          label="Aktif Mentorluk"
-          value={activeMentorships ?? 0}
-          detail={`${totalMentorshipRequests ?? 0} açık/tamamlanmış istek`}
-        />
-        <StatCard label="Forum Konuları" value={totalThreads ?? 0} detail="Toplam konu" />
-        <StatCard
-          label="Admin"
-          value={privilegeAdmins ?? 0}
-          detail={`${adminManagers ?? 0} admin yöneticisi`}
-        />
+        <StatCard label="Mezun Kaydı" value={registryCount} detail={`${claimedCount} hesap açmış`} />
+        <StatCard label="Aktif Mentorluk" value={activeMentorships} detail={`${totalMentorshipRequests} açık/tamamlanmış istek`} />
+        <StatCard label="Forum Konuları" value={totalThreads} detail="Toplam konu" />
+        <StatCard label="Admin" value={privilegeAdmins} detail={`${adminManagers} admin yöneticisi`} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_0.9fr]">
-        <div className="card space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-surface-900">Son Eklenen Mezunlar</h2>
-            <Link href="/admin/csv-yukle" className="text-sm font-semibold text-brand-700 hover:text-brand-800">
-              CSV yükle
-            </Link>
-          </div>
-          <RecentAlumni />
-        </div>
+      <AdminDirectoryPanels
+        users={directoryUsers}
+        registryEntries={(registryData || []) as AlumniRegistryEntry[]}
+      />
 
+      <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
         <div className="card space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-surface-900">Son Admin İşlemleri</h2>
             <Link href="/admin/kullanicilar" className="text-sm font-semibold text-brand-700 hover:text-brand-800">
-              Tümünü gör
+              Kullanıcı yönetimi
             </Link>
           </div>
           <RecentAdminActions />
         </div>
-      </div>
 
-      <div className="card space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-surface-900">Mentorluk Değerlendirmeleri</h2>
+        <div className="card space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-surface-900">Mentorluk Değerlendirmeleri</h2>
+          </div>
+          <MentorshipReviews />
         </div>
-        <MentorshipReviews />
       </div>
     </div>
   );
@@ -115,13 +112,12 @@ function StatCard({ label, value, detail }: { label: string; value: number; deta
 }
 
 async function MentorshipReviews() {
-  const supabase = await createClient();
-
+  const supabase = createAdminClient();
   const { data: reviews } = await supabase
     .from('mentorship_reviews')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(10);
+    .limit(8);
 
   if (!reviews || reviews.length === 0) {
     return <p className="text-sm text-surface-500">Henüz mentorluk değerlendirmesi yok.</p>;
@@ -137,7 +133,7 @@ async function MentorshipReviews() {
   return (
     <div className="space-y-3">
       {reviews.map((review) => (
-        <div key={review.id} className="rounded-xl border border-surface-200 bg-surface-50 p-4">
+        <div key={review.id} className="rounded-lg border border-surface-200 bg-surface-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-surface-900">
               {profileById.get(review.student_id)?.full_name || 'Öğrenci'} → {profileById.get(review.mentor_id)?.full_name || 'Mentor'}
@@ -152,12 +148,12 @@ async function MentorshipReviews() {
 }
 
 async function RecentAdminActions() {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const { data: logs } = await supabase
     .from('admin_audit_logs')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(6);
+    .limit(8);
 
   if (!logs || logs.length === 0) {
     return <p className="text-sm text-surface-500">Henüz admin işlemi kaydı yok.</p>;
@@ -172,61 +168,14 @@ async function RecentAdminActions() {
   return (
     <div className="space-y-2">
       {(logs as AdminAuditLog[]).map((log) => (
-        <div key={log.id} className="rounded-xl border border-surface-100 bg-surface-50 px-4 py-3">
-          <p className="text-sm font-semibold text-surface-900">{log.action}</p>
+        <div key={log.id} className="rounded-lg border border-surface-100 bg-surface-50 px-4 py-3">
+          <p className="text-sm font-semibold text-surface-900">{getAdminActionLabel(log.action)}</p>
           <p className="mt-1 text-xs text-surface-500">
             {log.actor_id ? profileById.get(log.actor_id)?.full_name || log.actor_id : 'Sistem'} →{' '}
             {log.target_id ? profileById.get(log.target_id)?.full_name || log.target_id : 'Genel işlem'}
           </p>
         </div>
       ))}
-    </div>
-  );
-}
-
-async function RecentAlumni() {
-  const supabase = await createClient();
-
-  const { data: recent } = await supabase
-    .from('alumni_registry')
-    .select('*')
-    .order('uploaded_at', { ascending: false })
-    .limit(10);
-
-  if (!recent || recent.length === 0) {
-    return <p className="text-sm text-surface-500">Henüz mezun verisi yüklenmemiş.</p>;
-  }
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-surface-200 text-left text-xs text-surface-500">
-            <th className="pb-2 pr-4 font-medium">Öğr. No</th>
-            <th className="pb-2 pr-4 font-medium">Ad Soyad</th>
-            <th className="pb-2 pr-4 font-medium">Alan</th>
-            <th className="pb-2 pr-4 font-medium">Mezuniyet</th>
-            <th className="pb-2 font-medium">Durum</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-surface-200">
-          {recent.map((entry) => (
-            <tr key={entry.id}>
-              <td className="py-2.5 pr-4 text-surface-700">{entry.student_number}</td>
-              <td className="py-2.5 pr-4 font-medium text-surface-900">{entry.full_name}</td>
-              <td className="max-w-[200px] truncate py-2.5 pr-4 text-xs text-surface-500">{entry.field_of_study}</td>
-              <td className="py-2.5 pr-4 text-surface-700">{entry.graduation_year}</td>
-              <td className="py-2.5">
-                {entry.is_claimed ? (
-                  <span className="badge badge-brand text-xs">Kayıtlı</span>
-                ) : (
-                  <span className="badge badge-neutral text-xs">Bekliyor</span>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

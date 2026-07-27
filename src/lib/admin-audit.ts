@@ -1,0 +1,14 @@
+export const ADMIN_ACTION_LABELS: Record<string, string> = {
+  approved_pending_alumni: 'Kullanıcıyı onayladı.',
+  grant_admin: 'Admin yetkisi verdi.',
+  revoke_admin: 'Admin yetkisini aldı.',
+  grant_manager: 'Admin yönetme yetkisi verdi.',
+  revoke_manager: 'Admin yönetme yetkisini aldı.',
+  admin_deleted_user: 'Kullanıcıyı sildi.',
+  user_requested_account_deletion: 'Kullanıcı hesabını sildi.',
+  upload_alumni_registry: 'Mezun verisi yükledi.',
+};
+
+export function getAdminActionLabel(action: string) {
+  return ADMIN_ACTION_LABELS[action] || action;
+}

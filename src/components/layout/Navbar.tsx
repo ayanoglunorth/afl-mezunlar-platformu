@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useState, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { Gear } from '@phosphor-icons/react/dist/ssr';
 import { createClient } from '@/lib/supabase/client';
-import type { Profile } from '@/types/database';
 import { getInitials } from '@/lib/utils';
+import { SiteNotice } from '@/components/ui/SiteNotice';
 
 const NAV_ITEMS = [
   { label: 'Forum', href: '/forum', disabled: true },
@@ -16,21 +16,28 @@ const NAV_ITEMS = [
 ];
 
 const disabledFeatureMessage =
-  'Bu özellik şu an bakımda veya yapım aşamasındadır. Yakında erişime açılacaktır.';
+  'Bu özellik tercih süreci başladığında erişime açılacaktır.';
+
+type NavbarProfile = {
+  id: string;
+  full_name: string;
+  nickname: string | null;
+  role: 'student' | 'alumni' | 'teacher' | 'admin';
+};
 
 export function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<NavbarProfile | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     async function loadUser() {
@@ -39,8 +46,12 @@ export function Navbar() {
       } = await supabase.auth.getUser();
 
       if (user) {
-        const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
-        setProfile(data);
+        const { data } = await supabase
+          .from('profiles')
+          .select('id, full_name, nickname, role')
+          .eq('id', user.id)
+          .single();
+        setProfile(data as NavbarProfile | null);
         setIsPlatformAdmin(data?.role === 'admin');
 
         if (data?.role !== 'admin') {
@@ -52,25 +63,7 @@ export function Navbar() {
           setIsPlatformAdmin(Boolean(adminPrivilege));
         }
 
-        const { data: conversations } = await supabase
-          .from('mentorship_conversations')
-          .select('id')
-          .or(`student_id.eq.${user.id},mentor_id.eq.${user.id}`);
-
-        const conversationIds = ((conversations || []) as { id: string }[]).map((conversation) => conversation.id);
-
-        if (conversationIds.length > 0) {
-          const { count } = await supabase
-            .from('mentorship_messages')
-            .select('id', { count: 'exact', head: true })
-            .in('conversation_id', conversationIds)
-            .eq('is_read', false)
-            .neq('sender_id', user.id);
-
-          setUnreadMessages(count || 0);
-        } else {
-          setUnreadMessages(0);
-        }
+        setUnreadMessages(0);
       }
 
       setLoading(false);
@@ -104,22 +97,31 @@ export function Navbar() {
   async function handleSignOut() {
     setSigningOut(true);
     setProfileMenuOpen(false);
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setSigningOut(false);
+      return;
+    }
     setProfile(null);
     setIsPlatformAdmin(false);
     setSigningOut(false);
     setMobileMenuOpen(false);
-    router.push('/');
-    router.refresh();
+    window.location.assign('/');
   }
 
   function handleDisabledItem(event: ReactMouseEvent<HTMLAnchorElement>) {
     event.preventDefault();
-    alert(disabledFeatureMessage);
+    setNotice(disabledFeatureMessage);
+    window.setTimeout(() => setNotice(''), 3500);
   }
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 border-b border-surface-200/80 bg-white/94 shadow-[0_1px_0_rgba(17,17,17,0.025)] backdrop-blur-sm">
+      {notice && (
+        <div className="fixed right-4 top-20 z-[60] w-[min(24rem,calc(100vw-2rem))]">
+          <SiteNotice type="info" message={notice} onDismiss={() => setNotice('')} />
+        </div>
+      )}
       <div className="mx-auto flex h-[72px] w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
@@ -208,8 +210,8 @@ export function Navbar() {
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-500/20 bg-brand-50 transition-colors duration-200 group-hover:border-brand-500/40">
                       <span className="text-xs font-bold text-brand-600">{getInitials(profile.full_name)}</span>
                     </span>
-                    <span className="hidden max-w-32 truncate text-sm font-medium text-surface-700 xl:inline">
-                      {profile.nickname ? `@${profile.nickname}` : profile.full_name}
+                    <span className="hidden max-w-40 truncate text-sm font-medium text-surface-700 xl:inline">
+                      {profile.full_name}
                     </span>
                     <svg
                       className={`h-4 w-4 text-surface-500 transition-transform duration-200 ${profileMenuOpen ? 'rotate-180' : ''}`}
@@ -249,7 +251,7 @@ export function Navbar() {
                         type="button"
                         onClick={handleSignOut}
                         disabled={signingOut}
-                        className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-red-600 outline-none transition-[background-color,color,transform] duration-200 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500/25 active:scale-[0.99] disabled:opacity-50"
+                        className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-sm font-medium text-red-600 outline-none transition-[background-color,color,transform] duration-200 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500/25 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {signingOut ? (
                           <>
@@ -370,7 +372,7 @@ export function Navbar() {
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-500/20 bg-brand-50">
                       <span className="text-xs font-bold text-brand-600">{getInitials(profile.full_name)}</span>
                     </span>
-                    <span className="truncate">{profile.nickname ? `@${profile.nickname}` : profile.full_name}</span>
+                    <span className="truncate">{profile.full_name}</span>
                   </div>
                   <Link
                     href="/profil"
@@ -393,7 +395,7 @@ export function Navbar() {
                   <button
                     onClick={handleSignOut}
                     disabled={signingOut}
-                    className="mt-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-red-600 outline-none transition-[background-color,color,transform] duration-200 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500/25 active:scale-[0.99] disabled:opacity-50"
+                    className="mt-2 flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-sm font-medium text-red-600 outline-none transition-[background-color,color,transform] duration-200 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500/25 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {signingOut ? (
                       <>

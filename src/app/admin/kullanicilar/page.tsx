@@ -8,8 +8,10 @@ import {
   ShieldCheck,
   ShieldSlash,
   SpinnerGap,
+  Trash,
   UserGear,
 } from '@phosphor-icons/react';
+import { getAdminActionLabel } from '@/lib/admin-audit';
 import type { AdminAuditLog, AdminPrivilege, Profile, UserRole } from '@/types/database';
 
 type AdminUser = Pick<
@@ -40,14 +42,8 @@ type UsersResponse = {
 const ROLE_LABELS: Record<UserRole, string> = {
   student: 'Öğrenci',
   alumni: 'Mezun',
+  teacher: 'Öğretmen',
   admin: 'Eski admin rolü',
-};
-
-const ACTION_LABELS: Record<string, string> = {
-  grant_admin: 'Adminlik verdi',
-  revoke_admin: 'Adminliği aldı',
-  grant_manager: 'Admin yönetme yetkisi verdi',
-  revoke_manager: 'Admin yönetme yetkisini aldı',
 };
 
 function formatDate(value: string) {
@@ -144,13 +140,20 @@ export default function AdminUsersPage() {
     void runAction(user, action);
   }
 
+  function handleDeleteUser(user: AdminUser) {
+    const label = user.full_name || user.email || user.id;
+    const adminWarning = user.is_platform_admin ? ' Bu kullanıcı admin olduğu için yetkileri de kaldırılacak.' : '';
+    if (!window.confirm(`${label} kullanıcısı kalıcı olarak silinsin mi? Bu işlem geri alınamaz.${adminWarning}`)) return;
+    void runAction(user, 'delete_user');
+  }
+
   return (
     <div className="space-y-6 fade-in">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-surface-900">Kullanıcı Yönetimi</h1>
           <p className="mt-1 max-w-[70ch] text-sm leading-6 text-surface-500">
-            Adminlik ayrı bir yetki olarak tutulur. Admin verme ve alma işlemini yalnızca admin yöneticileri yapabilir.
+            Adminlik ayrı bir yetki olarak tutulur. Admin verme, yetki alma ve kullanıcı silme işlemlerini yalnızca admin yöneticileri yapabilir.
           </p>
         </div>
         <button
@@ -193,7 +196,7 @@ export default function AdminUsersPage() {
 
         {!data?.canManageAdmins && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            Bu sayfayı görüntüleyebilirsin, fakat admin verme veya alma yetkin yok.
+            Bu sayfayı görüntüleyebilirsin, fakat admin verme, yetki alma veya kullanıcı silme yetkin yok.
           </div>
         )}
 
@@ -204,9 +207,9 @@ export default function AdminUsersPage() {
             ))}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-sm">
-              <thead>
+          <div className="max-h-[42rem] overflow-auto rounded-xl border border-surface-100">
+            <table className="w-full min-w-[1040px] text-sm">
+              <thead className="sticky top-0 z-10 bg-white">
                 <tr className="border-b border-surface-200 text-left text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">
                   <th className="pb-3 pr-4">Kullanıcı</th>
                   <th className="pb-3 pr-4">Rol</th>
@@ -220,6 +223,7 @@ export default function AdminUsersPage() {
                   const canAct = Boolean(data?.canManageAdmins) && user.id !== data?.currentUserId;
                   const adminActionKey = `${user.is_platform_admin ? 'revoke_admin' : 'grant_admin'}:${user.id}`;
                   const managerActionKey = `${user.can_manage_admins ? 'revoke_manager' : 'grant_manager'}:${user.id}`;
+                  const deleteActionKey = `delete_user:${user.id}`;
 
                   return (
                     <tr key={user.id} className="align-top">
@@ -283,6 +287,20 @@ export default function AdminUsersPage() {
                             )}
                             {user.can_manage_admins ? 'Yetkiyi al' : 'Yönetebilir yap'}
                           </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(user)}
+                            disabled={!canAct || pendingAction === deleteActionKey}
+                            className="btn-secondary h-9 px-3 text-xs text-red-700 hover:border-red-200 hover:bg-red-50"
+                          >
+                            {pendingAction === deleteActionKey ? (
+                              <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" />
+                            ) : (
+                              <Trash className="h-4 w-4" weight="bold" />
+                            )}
+                            Sil
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -309,7 +327,7 @@ export default function AdminUsersPage() {
                 <div key={log.id} className="rounded-xl border border-surface-100 bg-surface-50 px-4 py-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-semibold text-surface-900">
-                      {actor?.full_name || 'Bilinmeyen admin'} · {ACTION_LABELS[log.action] || log.action}
+                      {actor?.full_name || 'Bilinmeyen admin'} · {getAdminActionLabel(log.action)}
                     </p>
                     <span className="text-xs font-medium text-surface-400">{formatDate(log.created_at)}</span>
                   </div>

@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
-  CheckCircle,
   EnvelopeSimple,
   LockKey,
   SignOut,
@@ -17,6 +16,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { Profile } from '@/types/database';
 import { ROLE_LABELS } from '@/lib/utils';
 import { sanitizeProfile } from '@/lib/turkish-text';
+import { SiteNotice } from '@/components/ui/SiteNotice';
 
 type Notice = {
   type: 'success' | 'error';
@@ -26,6 +26,7 @@ type Notice = {
 const ROLE_TEXT: Record<string, string> = {
   student: 'Öğrenci',
   alumni: 'Mezun',
+  teacher: 'Öğretmen',
   admin: 'Yönetici',
 };
 
@@ -77,8 +78,12 @@ export default function SettingsPage() {
   const [newEmail, setNewEmail] = useState('');
   const [isEditingEmail, setIsEditingEmail] = useState(false);
   const [emailLoading, setEmailLoading] = useState(false);
+  const [emailVerificationSent, setEmailVerificationSent] = useState(false);
+  const [emailNonce, setEmailNonce] = useState('');
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deleteNonce, setDeleteNonce] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
+  const [requestingDeleteCode, setRequestingDeleteCode] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   useEffect(() => {
@@ -109,45 +114,97 @@ export default function SettingsPage() {
   async function handleEmailUpdate() {
     if (!newEmail || newEmail === email) {
       setIsEditingEmail(false);
+      setEmailVerificationSent(false);
+      setEmailNonce('');
       return;
     }
 
     setNotice(null);
     setEmailLoading(true);
 
+    if (!emailVerificationSent) {
+      const { error } = await supabase.auth.reauthenticate();
+      if (error) {
+        setNotice({ type: 'error', message: error.message });
+      } else {
+        setEmailVerificationSent(true);
+        setNotice({
+          type: 'success',
+          message: 'Mevcut e-posta adresine doğrulama kodu gönderildi. E-posta değişikliğini tamamlamak için kodu gir.',
+        });
+      }
+      setEmailLoading(false);
+      return;
+    }
+
+    if (!emailNonce.trim()) {
+      setNotice({ type: 'error', message: 'Mevcut e-postana gelen doğrulama kodunu gir.' });
+      setEmailLoading(false);
+      return;
+    }
+
     const { error } = await supabase.auth.updateUser(
-      { email: newEmail },
-      { emailRedirectTo: `${window.location.origin}/auth/callback?next=/ayarlar` }
+      { email: newEmail, nonce: emailNonce.trim() },
+      { emailRedirectTo: `${window.location.origin}/auth/callback?next=/ayarlar` },
     );
 
     if (error) {
       setNotice({ type: 'error', message: error.message });
-      setNewEmail(email);
     } else {
       setNotice({
         type: 'success',
-        message: 'E-posta değiştirme talebi alındı. Lütfen eski ve yeni e-posta adresinize gelen onay bağlantılarını kontrol edin.',
+        message: 'Mevcut e-posta doğrulandı. E-posta değişikliğini tamamlamak için yeni e-posta adresine gelen bağlantıyı onayla.',
       });
       setIsEditingEmail(false);
+      setEmailVerificationSent(false);
+      setEmailNonce('');
     }
 
     setEmailLoading(false);
   }
 
+  async function handleRequestDeleteCode() {
+    const confirmed = window.confirm(
+      'Hesabını silme işlemine devam etmek istiyor musun? Devam edersen kayıtlı e-posta adresine doğrulama kodu gönderilecek.',
+    );
+    if (!confirmed) return;
+
+    setNotice(null);
+    setRequestingDeleteCode(true);
+
+    const response = await fetch('/api/user/delete/request', { method: 'POST' });
+    const payload = await response.json();
+    if (!response.ok) {
+      setNotice({ type: 'error', message: payload.error || 'Doğrulama kodu gönderilemedi.' });
+      setRequestingDeleteCode(false);
+      return;
+    }
+
+    setShowDeleteConfirm(true);
+    setRequestingDeleteCode(false);
+    setNotice({
+      type: 'success',
+      message: 'Hesap silme doğrulama kodu kayıtlı e-posta adresine gönderildi.',
+    });
+  }
+
   async function handleDeleteAccount() {
-    if (deleteConfirmation !== 'SİL') return;
+    if (deleteConfirmation !== 'SİL' || !deleteNonce.trim()) return;
     setIsDeleting(true);
     setNotice(null);
     try {
-      const res = await fetch('/api/user/delete', { method: 'POST' });
+      const res = await fetch('/api/user/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nonce: deleteNonce.trim() }),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Hesap silinemedi');
       
       await supabase.auth.signOut();
-      router.push('/');
-      router.refresh();
-    } catch (err: any) {
-      setNotice({ type: 'error', message: err.message });
+      window.location.assign('/');
+    } catch (err: unknown) {
+      setNotice({ type: 'error', message: err instanceof Error ? err.message : 'Hesap silinemedi.' });
       setIsDeleting(false);
       setShowDeleteConfirm(false);
     }
@@ -177,9 +234,13 @@ export default function SettingsPage() {
 
   async function handleSignOut() {
     setSigningOut(true);
-    await supabase.auth.signOut();
-    router.push('/');
-    router.refresh();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setNotice({ type: 'error', message: error.message });
+      setSigningOut(false);
+      return;
+    }
+    window.location.assign('/');
   }
 
   if (loading) {
@@ -222,20 +283,7 @@ export default function SettingsPage() {
 
       <div className="mx-auto w-full max-w-3xl space-y-5">
         {notice && (
-          <div
-            className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm mb-5 ${
-              notice.type === 'success'
-                ? 'border-brand-100 bg-brand-50 text-brand-800'
-                : 'border-red-200 bg-red-50 text-red-700'
-            }`}
-          >
-            {notice.type === 'success' ? (
-              <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
-            ) : (
-              <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
-            )}
-            <span>{notice.message}</span>
-          </div>
+          <SiteNotice type={notice.type} message={notice.message} className="mb-5" />
         )}
 
         <SettingPanel
@@ -263,6 +311,8 @@ export default function SettingsPage() {
                           onClick={() => {
                             setIsEditingEmail(false);
                             setNewEmail(email);
+                            setEmailVerificationSent(false);
+                            setEmailNonce('');
                           }}
                           className="btn-ghost h-9 px-3 text-sm"
                           disabled={emailLoading}
@@ -275,9 +325,26 @@ export default function SettingsPage() {
                           className="btn-primary h-9 px-3 text-sm"
                           disabled={emailLoading}
                         >
-                          {emailLoading ? <SpinnerGap className="h-4 w-4 animate-spin" /> : 'Kaydet'}
+                          {emailLoading ? (
+                            <SpinnerGap className="h-4 w-4 animate-spin" />
+                          ) : emailVerificationSent ? (
+                            'Onayla'
+                          ) : (
+                            'Kod gönder'
+                          )}
                         </button>
                       </div>
+                      {emailVerificationSent && (
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={emailNonce}
+                          onChange={(event) => setEmailNonce(event.target.value)}
+                          className="input h-9 w-full bg-white sm:w-44"
+                          placeholder="Eski e-posta kodu"
+                          disabled={emailLoading}
+                        />
+                      )}
                     </div>
                   ) : (
                     <>
@@ -353,7 +420,7 @@ export default function SettingsPage() {
                 type="button"
                 onClick={handleSignOut}
                 disabled={signingOut}
-                className="group rounded-xl border border-red-100 bg-red-50 p-4 text-left transition-colors hover:bg-red-100/70 disabled:opacity-60"
+                className="group cursor-pointer rounded-xl border border-red-100 bg-red-50 p-4 text-left transition-colors hover:bg-red-100/70 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -384,10 +451,11 @@ export default function SettingsPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setShowDeleteConfirm(true)}
+                    onClick={handleRequestDeleteCode}
+                    disabled={requestingDeleteCode}
                     className="btn-primary h-11 px-4 !bg-red-600 hover:!bg-red-700 focus:ring-red-500"
                   >
-                    Hesabı Sil
+                    {requestingDeleteCode ? <SpinnerGap className="h-4 w-4 animate-spin" /> : 'Hesabı Sil'}
                   </button>
                 </div>
               ) : (
@@ -395,9 +463,18 @@ export default function SettingsPage() {
                   <div>
                     <p className="text-base font-bold text-red-900 mb-2">Emin misin?</p>
                     <p className="text-sm text-red-700">
-                      Bu işlem <b>geri alınamaz</b>. Onaylamak için aşağıdaki alana tam olarak <span className="font-mono bg-red-200 px-1.5 py-0.5 rounded text-red-900 font-bold select-none">SİL</span> yazmalısın.
+                      Bu işlem <b>geri alınamaz</b>. Kayıtlı e-posta adresine gelen kodu gir ve onaylamak için aşağıdaki alana tam olarak <span className="font-mono bg-red-200 px-1.5 py-0.5 rounded text-red-900 font-bold select-none">SİL</span> yaz.
                     </p>
                   </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="E-posta doğrulama kodu"
+                    value={deleteNonce}
+                    onChange={(e) => setDeleteNonce(e.target.value)}
+                    className="input border-red-300 bg-white focus:border-red-500 focus:ring-red-500"
+                    disabled={isDeleting}
+                  />
                   <input
                     type="text"
                     placeholder="SİL"
@@ -412,6 +489,7 @@ export default function SettingsPage() {
                       onClick={() => {
                         setShowDeleteConfirm(false);
                         setDeleteConfirmation('');
+                        setDeleteNonce('');
                       }}
                       className="btn-ghost h-10 px-4 text-sm"
                       disabled={isDeleting}
@@ -421,7 +499,7 @@ export default function SettingsPage() {
                     <button
                       type="button"
                       onClick={handleDeleteAccount}
-                      disabled={deleteConfirmation !== 'SİL' || isDeleting}
+                      disabled={deleteConfirmation !== 'SİL' || !deleteNonce.trim() || isDeleting}
                       className="btn-primary h-10 px-4 text-sm !bg-red-600 hover:!bg-red-700 disabled:opacity-50 disabled:hover:!bg-red-600 transition-colors"
                     >
                       {isDeleting ? <SpinnerGap className="h-4 w-4 animate-spin" /> : 'Kalıcı Olarak Sil'}
