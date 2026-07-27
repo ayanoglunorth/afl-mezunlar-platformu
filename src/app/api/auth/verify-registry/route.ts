@@ -55,7 +55,8 @@ export async function POST(req: Request) {
         field_of_study: entry.field_of_study,
       },
     });
-  } catch {
+  } catch (error) {
+    console.error('verify-registry error:', error);
     return NextResponse.json({ ok: false, error: 'Doğrulama şu anda tamamlanamadı.' }, { status: 500 });
   }
 }
