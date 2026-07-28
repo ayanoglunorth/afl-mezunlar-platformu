@@ -154,7 +154,7 @@ export default function ChatRoomPage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ messageId: sentMessage.id }),
           });
-        }, 45000);
+        }, 5 * 60 * 1000);
       }
     }
     else setNotice({ type: 'error', message: error.message });

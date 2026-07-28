@@ -13,6 +13,8 @@ import {
 } from '@phosphor-icons/react';
 import { getAdminActionLabel } from '@/lib/admin-audit';
 import type { AdminAuditLog, AdminPrivilege, Profile, UserRole } from '@/types/database';
+import { SiteNotice } from '@/components/ui/SiteNotice';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 type AdminUser = Pick<
   Profile,
@@ -39,6 +41,16 @@ type UsersResponse = {
   canManageAdmins: boolean;
 };
 
+type ConfirmAction = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  tone?: 'default' | 'danger';
+  user: AdminUser;
+  action: string;
+  demoteTo?: UserRole;
+} | null;
+
 const ROLE_LABELS: Record<UserRole, string> = {
   student: 'Öğrenci',
   alumni: 'Mezun',
@@ -61,6 +73,7 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
 
   const userById = useMemo(() => {
     return new Map((data?.users || []).map((user) => [user.id, user]));
@@ -122,29 +135,58 @@ export default function AdminUsersPage() {
   }
 
   function handleGrantAdmin(user: AdminUser) {
-    if (!window.confirm(`${user.full_name} kullanıcısına adminlik verilsin mi?`)) return;
-    void runAction(user, 'grant_admin');
+    setConfirmAction({
+      title: 'Adminlik verilsin mi?',
+      message: `${user.full_name} kullanıcısına adminlik verilecek.`,
+      confirmLabel: 'Admin yap',
+      user,
+      action: 'grant_admin',
+    });
   }
 
   function handleRevokeAdmin(user: AdminUser) {
     const demoteTo = user.role === 'admin' ? 'alumni' : undefined;
     const extra = user.role === 'admin' ? ' Eski admin rolü mezun rolüne çekilecek.' : '';
-    if (!window.confirm(`${user.full_name} kullanıcısının adminliği alınsın mı?${extra}`)) return;
-    void runAction(user, 'revoke_admin', demoteTo);
+    setConfirmAction({
+      title: 'Adminlik alınsın mı?',
+      message: `${user.full_name} kullanıcısının adminliği alınacak.${extra}`,
+      confirmLabel: 'Adminliği al',
+      user,
+      action: 'revoke_admin',
+      demoteTo,
+    });
   }
 
   function handleManagerToggle(user: AdminUser) {
     const action = user.can_manage_admins ? 'revoke_manager' : 'grant_manager';
-    const label = user.can_manage_admins ? 'admin yönetme yetkisi alınsın mı?' : 'admin yönetme yetkisi verilsin mi?';
-    if (!window.confirm(`${user.full_name} kullanıcısına ${label}`)) return;
-    void runAction(user, action);
+    const label = user.can_manage_admins ? 'admin yönetme yetkisi alınacak.' : 'admin yönetme yetkisi verilecek.';
+    setConfirmAction({
+      title: user.can_manage_admins ? 'Yetki alınsın mı?' : 'Yetki verilsin mi?',
+      message: `${user.full_name} kullanıcısına ${label}`,
+      confirmLabel: user.can_manage_admins ? 'Yetkiyi al' : 'Yetki ver',
+      user,
+      action,
+    });
   }
 
   function handleDeleteUser(user: AdminUser) {
     const label = user.full_name || user.email || user.id;
     const adminWarning = user.is_platform_admin ? ' Bu kullanıcı admin olduğu için yetkileri de kaldırılacak.' : '';
-    if (!window.confirm(`${label} kullanıcısı kalıcı olarak silinsin mi? Bu işlem geri alınamaz.${adminWarning}`)) return;
-    void runAction(user, 'delete_user');
+    setConfirmAction({
+      title: 'Kullanıcı silinsin mi?',
+      message: `${label} kullanıcısı kalıcı olarak silinecek. Bu işlem geri alınamaz.${adminWarning}`,
+      confirmLabel: 'Kalıcı sil',
+      tone: 'danger',
+      user,
+      action: 'delete_user',
+    });
+  }
+
+  async function handleConfirmAction() {
+    if (!confirmAction) return;
+    const currentAction = confirmAction;
+    setConfirmAction(null);
+    await runAction(currentAction.user, currentAction.action, currentAction.demoteTo);
   }
 
   return (
@@ -189,15 +231,14 @@ export default function AdminUsersPage() {
         </div>
 
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
+          <SiteNotice type="error" message={error} onDismiss={() => setError('')} />
         )}
 
         {!data?.canManageAdmins && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            Bu sayfayı görüntüleyebilirsin, fakat admin verme, yetki alma veya kullanıcı silme yetkin yok.
-          </div>
+          <SiteNotice
+            type="warning"
+            message="Bu sayfayı görüntüleyebilirsin, fakat admin verme, yetki alma veya kullanıcı silme yetkin yok."
+          />
         )}
 
         {loading ? (
@@ -342,6 +383,17 @@ export default function AdminUsersPage() {
           <p className="text-sm text-surface-500">Henüz admin işlemi kaydı yok.</p>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmAction)}
+        title={confirmAction?.title || ''}
+        message={confirmAction?.message || ''}
+        confirmLabel={confirmAction?.confirmLabel}
+        cancelLabel="Vazgeç"
+        tone={confirmAction?.tone}
+        onConfirm={() => void handleConfirmAction()}
+        onCancel={() => setConfirmAction(null)}
+      />
     </div>
   );
 }

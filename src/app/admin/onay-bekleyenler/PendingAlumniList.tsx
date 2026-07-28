@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import type { Profile } from '@/types/database';
 import { approveAlumni } from './actions';
 import Image from 'next/image';
+import { SiteNotice } from '@/components/ui/SiteNotice';
 
 export function PendingAlumniList({ initialAlumni }: { initialAlumni: Profile[] }) {
   const [alumniList, setAlumniList] = useState<Profile[]>(initialAlumni);
@@ -35,9 +36,7 @@ export function PendingAlumniList({ initialAlumni }: { initialAlumni: Profile[] 
   return (
     <div className="space-y-4">
       {error && (
-        <div className="p-3 text-sm text-red-500 bg-red-50 border border-red-100 rounded-lg">
-          {error}
-        </div>
+        <SiteNotice type="error" message={error} onDismiss={() => setError(null)} />
       )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

@@ -17,6 +17,7 @@ import type { Profile } from '@/types/database';
 import { ROLE_LABELS } from '@/lib/utils';
 import { sanitizeProfile } from '@/lib/turkish-text';
 import { SiteNotice } from '@/components/ui/SiteNotice';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 type Notice = {
   type: 'success' | 'error';
@@ -85,6 +86,7 @@ export default function SettingsPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [requestingDeleteCode, setRequestingDeleteCode] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteCodeDialogOpen, setDeleteCodeDialogOpen] = useState(false);
 
   useEffect(() => {
     async function loadSettings() {
@@ -164,11 +166,7 @@ export default function SettingsPage() {
   }
 
   async function handleRequestDeleteCode() {
-    const confirmed = window.confirm(
-      'Hesabını silme işlemine devam etmek istiyor musun? Devam edersen kayıtlı e-posta adresine doğrulama kodu gönderilecek.',
-    );
-    if (!confirmed) return;
-
+    setDeleteCodeDialogOpen(false);
     setNotice(null);
     setRequestingDeleteCode(true);
 
@@ -451,7 +449,7 @@ export default function SettingsPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={handleRequestDeleteCode}
+                    onClick={() => setDeleteCodeDialogOpen(true)}
                     disabled={requestingDeleteCode}
                     className="btn-primary h-11 px-4 !bg-red-600 hover:!bg-red-700 focus:ring-red-500"
                   >
@@ -510,6 +508,18 @@ export default function SettingsPage() {
             </div>
         </SettingPanel>
       </div>
+
+      <ConfirmDialog
+        open={deleteCodeDialogOpen}
+        title="Hesap silme işlemi"
+        message="Devam edersen kayıtlı e-posta adresine doğrulama kodu gönderilecek."
+        confirmLabel="Kodu gönder"
+        cancelLabel="Vazgeç"
+        tone="danger"
+        loading={requestingDeleteCode}
+        onConfirm={() => void handleRequestDeleteCode()}
+        onCancel={() => setDeleteCodeDialogOpen(false)}
+      />
     </div>
   );
 }

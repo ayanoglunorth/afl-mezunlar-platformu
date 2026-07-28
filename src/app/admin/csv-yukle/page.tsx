@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef } from 'react';
+import { SiteNotice } from '@/components/ui/SiteNotice';
 
 interface ParsedRow {
   sequenceNumber: number;
@@ -142,14 +143,11 @@ export default function CSVUploadPage() {
 
       {/* Errors */}
       {errors.length > 0 && (
-        <div className="rounded-2xl bg-red-500/10 border border-red-500/20 p-5 space-y-2">
-          <h3 className="text-sm font-semibold text-red-400">Hatalar</h3>
-          {errors.map((err, i) => (
-            <p key={i} className="text-xs text-red-400">
-              {err.row > 0 ? `Satır ${err.row}: ` : ''}{err.message}
-            </p>
-          ))}
-        </div>
+        <SiteNotice
+          type="error"
+          message={errors.map((err) => `${err.row > 0 ? `Satır ${err.row}: ` : ''}${err.message}`).join('\n')}
+          onDismiss={() => setErrors([])}
+        />
       )}
 
       {/* Preview */}
@@ -201,17 +199,14 @@ export default function CSVUploadPage() {
 
       {/* Upload Result */}
       {result && (
-        <div className="rounded-2xl bg-brand-500/10 border border-brand-500/20 p-5 space-y-2">
-          <h3 className="text-sm font-semibold text-brand-400">Yükleme Tamamlandı</h3>
-          <p className="text-sm text-brand-400">{result.inserted} kayıt eklendi, {result.skipped} atlandı.</p>
-          {result.errors.length > 0 && (
-            <div className="mt-2 space-y-1">
-              {result.errors.map((err, i) => (
-                <p key={i} className="text-xs text-amber-400">Satır {err.row}: {err.message}</p>
-              ))}
-            </div>
-          )}
-        </div>
+        <SiteNotice
+          type={result.errors.length > 0 ? 'warning' : 'success'}
+          message={[
+            `${result.inserted} kayıt eklendi, ${result.skipped} atlandı.`,
+            ...result.errors.map((err) => `Satır ${err.row}: ${err.message}`),
+          ].join('\n')}
+          onDismiss={() => setResult(null)}
+        />
       )}
     </div>
   );

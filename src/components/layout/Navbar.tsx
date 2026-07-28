@@ -9,10 +9,23 @@ import { createClient } from '@/lib/supabase/client';
 import { getInitials } from '@/lib/utils';
 import { SiteNotice } from '@/components/ui/SiteNotice';
 
-const NAV_ITEMS = [
-  { label: 'Forum', href: '/forum', disabled: true },
-  { label: 'Eşleşmeler', href: '/eslesmeler', disabled: true },
-  { label: 'Mesajlar', href: '/mesajlar', disabled: true },
+type NavItem = {
+  label: string;
+  href: string;
+  disabled: boolean;
+  disabledMessage?: string;
+};
+
+const NAV_ITEMS: NavItem[] = [
+  {
+    label: 'Forum',
+    href: '/forum',
+    disabled: true,
+    disabledMessage:
+      'Öğrencilerimizin ve mezunlarımızın özgürce paylaşım yapabileceği, tavsiyeler ve kariyer fırsatları paylaşabileceği forum yakında.',
+  },
+  { label: 'Eşleşmeler', href: '/eslesmeler', disabled: false },
+  { label: 'Mesajlar', href: '/mesajlar', disabled: false },
 ];
 
 const disabledFeatureMessage =
@@ -73,6 +86,29 @@ export function Navbar() {
   }, [supabase]);
 
   useEffect(() => {
+    if (!profile) return;
+
+    const channel = supabase.channel('dashboard-social-presence', {
+      config: { presence: { key: profile.id } },
+    });
+
+    channel.subscribe(async (status: string) => {
+      if (status === 'SUBSCRIBED') {
+        await channel.track({
+          user_id: profile.id,
+          name: profile.full_name,
+          seen_at: new Date().toISOString(),
+        });
+      }
+    });
+
+    return () => {
+      void channel.untrack();
+      void supabase.removeChannel(channel);
+    };
+  }, [profile, supabase]);
+
+  useEffect(() => {
     function handleOutsideClick(event: globalThis.MouseEvent) {
       if (!profileMenuRef.current?.contains(event.target as Node)) {
         setProfileMenuOpen(false);
@@ -109,9 +145,9 @@ export function Navbar() {
     window.location.assign('/');
   }
 
-  function handleDisabledItem(event: ReactMouseEvent<HTMLAnchorElement>) {
+  function handleDisabledItem(event: ReactMouseEvent<HTMLAnchorElement>, message = disabledFeatureMessage) {
     event.preventDefault();
-    setNotice(disabledFeatureMessage);
+    setNotice(message);
     window.setTimeout(() => setNotice(''), 3500);
   }
 
@@ -153,7 +189,7 @@ export function Navbar() {
                   <Link
                     key={item.href}
                     href={item.disabled ? '#' : item.href}
-                    onClick={item.disabled ? handleDisabledItem : undefined}
+                    onClick={item.disabled ? (event) => handleDisabledItem(event, item.disabledMessage) : undefined}
                     aria-disabled={item.disabled}
                     className={`group relative inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-[background-color,color,border-color] duration-200 focus-visible:ring-2 focus-visible:ring-brand-500/30 ${
                       item.disabled
@@ -178,7 +214,7 @@ export function Navbar() {
                     )}
                     {item.disabled && (
                       <span className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-[17rem] rounded-xl border border-surface-200 bg-white px-3 py-2 text-left text-xs leading-5 text-surface-600 shadow-[0_16px_32px_-24px_rgba(17,17,17,0.45)] group-hover:block group-focus-visible:block">
-                        {disabledFeatureMessage}
+                        {item.disabledMessage || disabledFeatureMessage}
                       </span>
                     )}
                   </Link>
@@ -322,7 +358,7 @@ export function Navbar() {
                       href={item.disabled ? '#' : item.href}
                       onClick={(event) => {
                         if (item.disabled) {
-                          handleDisabledItem(event);
+                          handleDisabledItem(event, item.disabledMessage);
                         } else {
                           setMobileMenuOpen(false);
                         }

@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { PendingAlumniList } from './PendingAlumniList';
+import { SiteNotice } from '@/components/ui/SiteNotice';
 
 export default async function OnayBekleyenlerPage() {
   const supabase = await createClient();
@@ -15,9 +16,7 @@ export default async function OnayBekleyenlerPage() {
 
   if (error) {
     return (
-      <div className="p-4 text-red-500 bg-red-50 rounded-xl">
-        Kullanıcılar yüklenirken bir hata oluştu: {error.message}
-      </div>
+      <SiteNotice type="error" message={`Kullanıcılar yüklenirken bir hata oluştu: ${error.message}`} />
     );
   }
 

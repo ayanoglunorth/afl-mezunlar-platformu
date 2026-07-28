@@ -12,6 +12,7 @@ import {
 import { Navbar } from '@/components/layout/Navbar';
 import { YksTimeline } from '@/components/home/YksTimeline';
 import { ProcessExplanation } from '@/components/home/ProcessExplanation';
+import { SocialPresencePanel } from '@/components/dashboard/SocialPresencePanel';
 import { createClient } from '@/lib/supabase/server';
 import type { Profile } from '@/types/database';
 
@@ -168,116 +169,70 @@ function LandingHero() {
 
 function AuthDashboard({ profile }: { profile: Profile }) {
   const cards = getDashboardCards(profile);
-  const quickStats = [
-    {
-      label: profile.role === 'student' ? 'Hedef üniversite' : profile.role === 'teacher' ? 'Rol' : 'Mentorluk konusu',
-      value:
-        profile.role === 'student'
-          ? String(profile.target_universities?.length || 0)
-          : profile.role === 'teacher'
-            ? 'Öğretmen'
-          : String(profile.mentorship_topics?.length || 0),
-    },
-    {
-      label: profile.role === 'student' ? 'Hedef bölüm' : profile.role === 'teacher' ? 'Durum' : 'Durum',
-      value:
-        profile.role === 'student'
-          ? String(profile.target_departments?.length || 0)
-          : profile.role === 'teacher'
-            ? 'Aktif'
-          : profile.mentorship_availability === 'unavailable'
-            ? 'Pasif'
-            : 'Aktif',
-    },
-    {
-      label: profile.role === 'student' ? 'Beklenti' : 'Profil',
-      value:
-        profile.role === 'student'
-          ? String(profile.mentorship_expectations?.length || 0)
-          : profile.is_profile_complete
-            ? 'Hazır'
-            : 'Eksik',
-    },
-  ];
 
   return (
     <main className="flex-1 pt-28 pb-16">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-6">
-        <section className="grid gap-6 lg:grid-cols-[1.3fr_0.9fr]">
-          <div className="rounded-[2rem] border border-surface-200 bg-white px-7 py-8 shadow-[0_20px_50px_-40px_rgba(17,17,17,0.35)]">
-            <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-700">
-                  {profile.role === 'student' ? <Student className="h-6 w-6" weight="duotone" /> : <GraduationCap className="h-6 w-6" weight="duotone" />}
+        <section className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,1fr)_25rem]">
+          <div className="space-y-6">
+            <div className="rounded-2xl border border-surface-200 bg-white px-7 py-8 shadow-[0_20px_50px_-40px_rgba(17,17,17,0.35)]">
+              <div className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 text-brand-700">
+                    {profile.role === 'student' ? <Student className="h-6 w-6" weight="duotone" /> : <GraduationCap className="h-6 w-6" weight="duotone" />}
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-surface-500">{getRoleLabel(profile.role)}</p>
+                    <h1 className="text-3xl font-bold tracking-tight text-surface-900">{profile.full_name}</h1>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-medium text-surface-500">{getRoleLabel(profile.role)}</p>
-                  <h1 className="text-3xl font-bold tracking-tight text-surface-900">{profile.full_name}</h1>
+
+                <p className="max-w-[56ch] text-base leading-7 text-surface-600">
+                  {profile.role === 'student'
+                    ? 'Bugün platformda en kısa yol: hedeflerini güncelle, doğru mentorla eşleş ve aktif görüşmelerini buradan sürdür.'
+                    : profile.role === 'teacher'
+                      ? 'Bugün platformda en kısa yol: profilini güncel tut ve platform akışını öğretmen hesabınla takip et.'
+                    : 'Gelen istekleri gözden geçir, mezunlar ve öğrencilerle sohbet akışını canlı tut.'}
+                </p>
+
+                <div className="flex flex-wrap gap-3 pt-2">
+                  <Link href={profile.role === 'student' ? '/eslesmeler' : '/profil'} className="btn-primary px-5 py-3 text-sm">
+                    {profile.role === 'student' ? 'Mentor önerilerini aç' : profile.role === 'teacher' ? 'Profilini aç' : 'Mentor profilini aç'}
+                  </Link>
+                  <Link href="/mesajlar" className="btn-secondary px-5 py-3 text-sm">
+                    Mesajlara git
+                  </Link>
                 </div>
               </div>
-
-              <p className="max-w-[56ch] text-base leading-7 text-surface-600">
-                {profile.role === 'student'
-                  ? 'Bugün platformda en kısa yol: hedeflerini güncelle, doğru mentorla eşleş ve aktif görüşmelerini buradan sürdür.'
-                  : profile.role === 'teacher'
-                    ? 'Bugün platformda en kısa yol: profilini güncel tut ve platform akışını öğretmen hesabınla takip et.'
-                  : 'Bugün platformda en kısa yol: gelen talepleri gözden geçir, mentor profilini netleştir ve öğrencilerle sohbet akışını canlı tut.'}
-              </p>
-
-              <div className="flex flex-wrap gap-3 pt-2">
-                <Link href={profile.role === 'student' ? '/eslesmeler' : '/profil'} className="btn-primary px-5 py-3 text-sm">
-                  {profile.role === 'student' ? 'Mentor önerilerini aç' : profile.role === 'teacher' ? 'Profilini aç' : 'Mentor profilini aç'}
-                </Link>
-                <Link href="/mesajlar" className="btn-secondary px-5 py-3 text-sm">
-                  Mesajlara git
-                </Link>
-              </div>
             </div>
-          </div>
 
-          <div className="rounded-[2rem] border border-surface-200 bg-white px-6 py-7 shadow-[0_20px_50px_-40px_rgba(17,17,17,0.35)]">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-surface-500">Hızlı Durum</h2>
-              <span className="rounded-full bg-surface-100 px-2.5 py-1 text-xs font-semibold text-surface-600">
-                {profile.is_profile_complete ? 'Profil tamam' : 'Profil eksik'}
-              </span>
-            </div>
-            <div className="mt-5 space-y-3">
-              {quickStats.map((item) => (
-                <div key={item.label} className="flex items-center justify-between rounded-2xl border border-surface-100 bg-surface-50 px-4 py-3">
-                  <span className="text-sm text-surface-500">{item.label}</span>
-                  <span className="text-base font-bold text-surface-900">{item.value}</span>
-                </div>
+            <section className="grid gap-4 lg:grid-cols-3">
+              {cards.map((card) => (
+                <Link
+                  key={card.title}
+                  href={card.href}
+                  className="group flex min-h-56 flex-col rounded-2xl border border-surface-200 bg-white p-6 shadow-[0_16px_40px_-36px_rgba(17,17,17,0.45)] transition duration-200 hover:-translate-y-0.5 hover:border-surface-300 hover:shadow-[0_24px_48px_-32px_rgba(17,17,17,0.28)]"
+                >
+                  <div className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border ${card.accent}`}>
+                    {card.icon}
+                  </div>
+                  <h3 className="mt-5 text-lg font-bold tracking-tight text-surface-900">{card.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-surface-600">{card.description}</p>
+                  <div className="mt-auto inline-flex items-center gap-2 pt-5 text-sm font-semibold text-brand-700">
+                    {card.cta}
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" weight="bold" />
+                  </div>
+                </Link>
               ))}
-            </div>
-            <Link
-              href="/ayarlar"
-              className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-brand-700 transition-colors hover:text-brand-800"
-            >
-              Ayarları aç
-              <ArrowRight className="h-4 w-4" weight="bold" />
-            </Link>
+            </section>
+
           </div>
+
+          <SocialPresencePanel profile={profile} />
         </section>
 
-        <section className="grid gap-4 lg:grid-cols-3">
-          {cards.map((card) => (
-            <Link
-              key={card.title}
-              href={card.href}
-              className="group rounded-[1.75rem] border border-surface-200 bg-white p-6 shadow-[0_16px_40px_-36px_rgba(17,17,17,0.45)] transition duration-200 hover:-translate-y-0.5 hover:border-surface-300 hover:shadow-[0_24px_48px_-32px_rgba(17,17,17,0.28)]"
-            >
-              <div className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl border ${card.accent}`}>
-                {card.icon}
-              </div>
-              <h3 className="mt-5 text-lg font-bold tracking-tight text-surface-900">{card.title}</h3>
-              <p className="mt-2 text-sm leading-6 text-surface-600">{card.description}</p>
-              <div className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-brand-700">
-                {card.cta}
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" weight="bold" />
-              </div>
-            </Link>
-          ))}
+        <section className="-mx-6">
+          <YksTimeline />
         </section>
       </div>
     </main>

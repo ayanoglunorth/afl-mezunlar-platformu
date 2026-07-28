@@ -11,6 +11,7 @@ import universitiesData from '@/data/universities.json';
 import { CompanyAutocomplete } from '@/components/forms/CompanyAutocomplete';
 import { SearchableSelect } from '@/components/forms/SearchableSelect';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
+import { SiteNotice } from '@/components/ui/SiteNotice';
 
 type Role = 'student' | 'alumni';
 
@@ -423,9 +424,7 @@ export function RegisterForm() {
             </div>
 
             {error && (
-              <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-400">
-                {error}
-              </div>
+              <SiteNotice type="error" message={error} onDismiss={() => setError('')} />
             )}
 
             <div className="flex items-center gap-2 mb-2">

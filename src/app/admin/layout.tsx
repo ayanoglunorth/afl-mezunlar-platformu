@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { requirePlatformAdmin } from '@/lib/admin-auth';
 import { AdminNavActions } from './AdminNavActions';
+import { SiteNotice } from '@/components/ui/SiteNotice';
 
 export default async function AdminLayout({
   children,
@@ -17,8 +18,8 @@ export default async function AdminLayout({
   return (
     <>
       {!hasKey && (
-        <div className="bg-red-500 p-4 text-center font-bold text-white">
-          CRITICAL: SUPABASE_SERVICE_ROLE_KEY is MISSING in process.env at runtime!
+        <div className="mx-auto max-w-6xl px-6 pt-4">
+          <SiteNotice type="error" message="CRITICAL: SUPABASE_SERVICE_ROLE_KEY is MISSING in process.env at runtime!" />
         </div>
       )}
       <AdminShell>{children}</AdminShell>

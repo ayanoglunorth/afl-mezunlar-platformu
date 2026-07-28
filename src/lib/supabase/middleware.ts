@@ -66,8 +66,8 @@ export async function updateSession(request: NextRequest) {
     }
   }
 
-  // Temporarily disable specific features
-  const disabledRoutes = ['/mesajlar', '/eslesmeler', '/sohbet'];
+  // Temporarily keep the forum unavailable while mentorship flows are active.
+  const disabledRoutes = ['/forum'];
   if (disabledRoutes.some(route => pathname === route || pathname.startsWith(`${route}/`))) {
     const url = request.nextUrl.clone();
     url.pathname = '/';

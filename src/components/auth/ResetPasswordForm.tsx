@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { SiteNotice } from '@/components/ui/SiteNotice';
 
 export function ResetPasswordForm() {
   const [password, setPassword] = useState('');
@@ -59,9 +60,7 @@ export function ResetPasswordForm() {
         {/* Form */}
         <form onSubmit={handleSubmit} className="card space-y-5">
           {error && (
-            <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-400">
-              {error}
-            </div>
+            <SiteNotice type="error" message={error} onDismiss={() => setError('')} />
           )}
 
           <div>

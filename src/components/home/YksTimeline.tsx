@@ -4,7 +4,9 @@ import { useState, useEffect } from 'react';
 import { CalendarBlank, Flag, FlagCheckered } from '@phosphor-icons/react';
 
 const START_DATE = new Date('2026-07-29T00:00:00+03:00');
-const END_DATE = new Date('2026-08-10T23:59:59+03:00');
+const END_DATE = new Date('2026-08-10T23:59:00+03:00');
+const DAY_IN_MS = 1000 * 60 * 60 * 24;
+const TOTAL_PREFERENCE_DAYS = Math.ceil((END_DATE.getTime() - START_DATE.getTime()) / DAY_IN_MS);
 
 interface TimeLeft {
   days: number;
@@ -62,13 +64,13 @@ export function YksTimeline() {
 
   if (!mounted) return null; // Avoid hydration mismatch
 
-  // Calculate progress percentage for the timeline bar
+  // Keep the timeline bar aligned to preference days instead of drifting second by second.
   const now = new Date();
-  const totalDuration = END_DATE.getTime() - START_DATE.getTime();
   let progress = 0;
 
   if (phase === 'active') {
-    progress = ((now.getTime() - START_DATE.getTime()) / totalDuration) * 100;
+    const elapsedPreferenceDays = Math.floor((now.getTime() - START_DATE.getTime()) / DAY_IN_MS);
+    progress = Math.min(100, (elapsedPreferenceDays / TOTAL_PREFERENCE_DAYS) * 100);
   } else if (phase === 'ended') {
     progress = 100;
   }

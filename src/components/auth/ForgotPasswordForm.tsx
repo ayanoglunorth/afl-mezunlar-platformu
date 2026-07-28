@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import Image from 'next/image';
+import { SiteNotice } from '@/components/ui/SiteNotice';
 
 export function ForgotPasswordForm() {
   const [email, setEmail] = useState('');
@@ -47,15 +48,11 @@ export function ForgotPasswordForm() {
         {/* Form */}
         <form onSubmit={handleSubmit} className="card space-y-5">
           {error && (
-            <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-400">
-              {error}
-            </div>
+            <SiteNotice type="error" message={error} onDismiss={() => setError('')} />
           )}
 
           {success && (
-            <div className="rounded-xl bg-green-500/10 border border-green-500/20 px-4 py-3 text-sm text-green-400">
-              Şifre sıfırlama bağlantısı e-posta adresinize gönderildi. Lütfen e-posta kutunuzu kontrol edin.
-            </div>
+            <SiteNotice type="success" message="Şifre sıfırlama bağlantısı e-posta adresinize gönderildi. Lütfen e-posta kutunuzu kontrol edin." />
           )}
 
           <div>
