@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChatCircleText } from '@phosphor-icons/react';
+import { ChatCircleText, Check, X } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
-import type { ChatRoom, MentorshipConversation, MentorshipMessage, MentorshipRequest, Message, Profile } from '@/types/database';
+import type { ChatRoom, Match, MentorshipConversation, MentorshipMessage, MentorshipRequest, Message, Profile } from '@/types/database';
 import { getInitials, timeAgo } from '@/lib/utils';
 
 type ConversationListItem = MentorshipConversation & {
@@ -20,13 +20,20 @@ type GeneralRoomListItem = ChatRoom & {
   unread_count: number;
 };
 
+type SocialRequestListItem = Match & {
+  other_profile: Profile;
+  request_note: string;
+};
+
 export default function MessagesPage() {
   const supabase = useMemo(() => createClient(), []);
   const refreshTimeoutRef = useRef<number | null>(null);
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
   const [generalRooms, setGeneralRooms] = useState<GeneralRoomListItem[]>([]);
+  const [socialRequests, setSocialRequests] = useState<SocialRequestListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
+  const [pendingRequestAction, setPendingRequestAction] = useState<string | null>(null);
 
   const loadConversations = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -37,7 +44,7 @@ export default function MessagesPage() {
     }
     setUserId(user.id);
 
-    const [{ data: roomsData }, { data: generalRoomsData }] = await Promise.all([
+    const [{ data: roomsData }, { data: generalRoomsData }, { data: socialRequestsData }] = await Promise.all([
       supabase
         .from('mentorship_conversations')
         .select('*')
@@ -48,6 +55,13 @@ export default function MessagesPage() {
         .select('*')
         .or(`user_a.eq.${user.id},user_b.eq.${user.id}`)
         .eq('is_expired', false)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('matches')
+        .select('id, user_a, user_b, status, match_score, match_reasons, requested_by, created_at, responded_at')
+        .or(`user_a.eq.${user.id},user_b.eq.${user.id}`)
+        .eq('status', 'pending')
+        .neq('requested_by', user.id)
         .order('created_at', { ascending: false }),
     ]);
 
@@ -61,6 +75,10 @@ export default function MessagesPage() {
     const generalConversations = (generalRoomsData || []) as ChatRoom[];
     const generalRoomIds = generalConversations.map((room) => room.id);
     const generalOtherIds = generalConversations.map((room) => room.user_a === user.id ? room.user_b : room.user_a);
+    const pendingSocialRequests = (socialRequestsData || []) as Match[];
+    const socialRequestOtherIds = pendingSocialRequests.map((request) => (
+      request.user_a === user.id ? request.user_b : request.user_a
+    ));
 
     const [
       { data: mentorshipProfilesData },
@@ -70,6 +88,7 @@ export default function MessagesPage() {
       { data: generalProfilesData },
       { data: generalMessagesData },
       { data: generalUnreadData },
+      { data: socialRequestProfilesData },
     ] = await Promise.all([
       mentorshipOtherIds.length > 0
         ? supabase.from('profiles').select('*').in('id', mentorshipOtherIds)
@@ -112,6 +131,9 @@ export default function MessagesPage() {
           .eq('is_read', false)
           .neq('sender_id', user.id)
         : Promise.resolve({ data: [] }),
+      socialRequestOtherIds.length > 0
+        ? supabase.from('profiles').select('*').in('id', socialRequestOtherIds)
+        : Promise.resolve({ data: [] }),
     ]);
 
     const mentorshipProfileById = new Map(((mentorshipProfilesData || []) as Profile[]).map((item) => [item.id, item]));
@@ -138,6 +160,7 @@ export default function MessagesPage() {
     ((generalUnreadData || []) as Pick<Message, 'room_id'>[]).forEach((message) => {
       generalUnreadByRoom.set(message.room_id, (generalUnreadByRoom.get(message.room_id) || 0) + 1);
     });
+    const socialRequestProfileById = new Map(((socialRequestProfilesData || []) as Profile[]).map((item) => [item.id, item]));
 
     setConversations(mentorshipConversations.map((conversation) => {
       const otherId = conversation.student_id === user.id ? conversation.mentor_id : conversation.student_id;
@@ -161,6 +184,26 @@ export default function MessagesPage() {
         unread_count: generalUnreadByRoom.get(room.id) || 0,
       };
     }).filter((item) => item.other_profile));
+
+    setSocialRequests(pendingSocialRequests.map((request) => {
+      const otherId = request.user_a === user.id ? request.user_b : request.user_a;
+      const requestNote = request.match_reasons.find((reason) => reason.startsWith('Mesaj:'))?.replace(/^Mesaj:\s*/, '').trim()
+        || 'Seninle iletişime geçmek istiyor.';
+
+      return {
+        ...request,
+        other_profile: socialRequestProfileById.get(otherId) as Profile,
+        request_note: requestNote,
+      };
+    }).filter((item) => item.other_profile));
+
+    if (pendingSocialRequests.length > 0) {
+      void fetch('/api/notifications/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sourceIds: pendingSocialRequests.map((request) => request.id) }),
+      });
+    }
 
     if (showLoading) setLoading(false);
   }, [supabase]);
@@ -200,6 +243,7 @@ export default function MessagesPage() {
   const totalUnread = [
     ...conversations.map((conversation) => conversation.unread_count),
     ...generalRooms.map((room) => room.unread_count),
+    socialRequests.length,
   ].reduce((total, count) => total + count, 0);
 
   if (loading) {
@@ -211,7 +255,20 @@ export default function MessagesPage() {
     );
   }
 
-  const hasAnyConversation = conversations.length > 0 || generalRooms.length > 0;
+  const hasAnyConversation = conversations.length > 0 || generalRooms.length > 0 || socialRequests.length > 0;
+
+  async function respondToSocialRequest(matchId: string, action: 'accepted' | 'rejected') {
+    setPendingRequestAction(`${action}:${matchId}`);
+    const { error } = await supabase
+      .from('matches')
+      .update({ status: action, responded_at: new Date().toISOString() })
+      .eq('id', matchId);
+
+    setPendingRequestAction(null);
+    if (!error) {
+      void loadConversations(false);
+    }
+  }
 
   return (
     <div className="space-y-6 fade-in">
@@ -240,6 +297,20 @@ export default function MessagesPage() {
         </div>
       ) : (
         <div className="space-y-7">
+          {socialRequests.length > 0 && (
+            <MessageSection title="Gelen Mesaj İstekleri">
+              {socialRequests.map((request) => (
+                <SocialRequestRow
+                  key={request.id}
+                  request={request}
+                  actionLoading={pendingRequestAction === `accepted:${request.id}` || pendingRequestAction === `rejected:${request.id}`}
+                  onAccept={() => { void respondToSocialRequest(request.id, 'accepted'); }}
+                  onReject={() => { void respondToSocialRequest(request.id, 'rejected'); }}
+                />
+              ))}
+            </MessageSection>
+          )}
+
           {generalRooms.length > 0 && (
             <MessageSection title="Sosyal Sohbetler">
               {generalRooms.map((room) => (
@@ -275,6 +346,54 @@ export default function MessagesPage() {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function SocialRequestRow({
+  request,
+  actionLoading,
+  onAccept,
+  onReject,
+}: {
+  request: SocialRequestListItem;
+  actionLoading: boolean;
+  onAccept: () => void;
+  onReject: () => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-brand-500/20 bg-brand-50/50 p-4 shadow-sm shadow-brand-500/5">
+      <div className="flex items-start gap-4">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-brand-500/20 bg-white text-brand-700">
+          <span className="text-sm font-bold">{getInitials(request.other_profile.full_name)}</span>
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-surface-900">{request.other_profile.full_name}</h3>
+              <p className="mt-0.5 text-xs text-surface-500">
+                {[request.other_profile.university, request.other_profile.department || request.other_profile.field_of_study].filter(Boolean).join(' · ') || 'AFL Mezunlar Platformu'}
+              </p>
+            </div>
+            <span className="badge badge-brand">Yeni istek</span>
+          </div>
+
+          <p className="mt-3 text-sm text-surface-700">{request.request_note}</p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button onClick={onAccept} disabled={actionLoading} className="btn-primary">
+              <Check className="h-4 w-4" weight="bold" />
+              Kabul Et
+            </button>
+            <button onClick={onReject} disabled={actionLoading} className="btn-secondary">
+              <X className="h-4 w-4" weight="bold" />
+              Reddet
+            </button>
+            <span className="text-[11px] font-medium text-surface-400">{timeAgo(request.created_at)}</span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

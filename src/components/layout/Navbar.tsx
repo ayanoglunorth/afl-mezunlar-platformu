@@ -80,7 +80,7 @@ export function Navbar() {
   }, [pathname]);
 
   const refreshUnreadMessages = useCallback(async (currentUserId: string) => {
-    const [{ data: generalRooms }, { data: mentorshipConversations }] = await Promise.all([
+    const [{ data: generalRooms }, { data: mentorshipConversations }, { count: socialRequestCount }] = await Promise.all([
       supabase
         .from('chat_rooms')
         .select('id')
@@ -90,6 +90,12 @@ export function Navbar() {
         .from('mentorship_conversations')
         .select('id')
         .or(`student_id.eq.${currentUserId},mentor_id.eq.${currentUserId}`),
+      supabase
+        .from('matches')
+        .select('id', { count: 'exact', head: true })
+        .or(`user_a.eq.${currentUserId},user_b.eq.${currentUserId}`)
+        .eq('status', 'pending')
+        .neq('requested_by', currentUserId),
     ]);
 
     const generalRoomIds = ((generalRooms || []) as { id: string }[]).map((room) => room.id);
@@ -117,7 +123,7 @@ export function Navbar() {
         : Promise.resolve({ count: 0 }),
     ]);
 
-    setUnreadMessages((generalUnread || 0) + (mentorshipUnread || 0));
+    setUnreadMessages((generalUnread || 0) + (mentorshipUnread || 0) + (socialRequestCount || 0));
   }, [supabase]);
 
   useEffect(() => {
@@ -175,6 +181,8 @@ export function Navbar() {
           const message = payload.new;
           if (message.sender_id === profile.id) return;
 
+          setUnreadMessages((current) => current + 1);
+          setUnreadMessages((current) => current + 1);
           setUnreadMessages((current) => current + 1);
           showMessageToast({
             title: 'Yeni mesaj',
@@ -236,6 +244,7 @@ export function Navbar() {
             message: 'Sana yeni bir mesaj isteği geldi.',
             href: '/mesajlar',
           });
+          window.setTimeout(refresh, 300);
         },
       )
       .on(
