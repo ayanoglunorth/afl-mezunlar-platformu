@@ -173,7 +173,7 @@ export function Navbar() {
         { event: 'INSERT', schema: 'public', table: 'messages' },
         (payload: { new: { id: string; room_id: string; sender_id: string; content?: string } }) => {
           const message = payload.new;
-          if (message.sender_id === profile.id || !generalRoomIdsRef.current.has(message.room_id)) return;
+          if (message.sender_id === profile.id) return;
 
           setUnreadMessages((current) => current + 1);
           showMessageToast({
@@ -194,7 +194,7 @@ export function Navbar() {
         { event: 'INSERT', schema: 'public', table: 'mentorship_messages' },
         (payload: { new: { id: string; conversation_id: string; sender_id: string; content?: string } }) => {
           const message = payload.new;
-          if (message.sender_id === profile.id || !mentorshipConversationIdsRef.current.has(message.conversation_id)) return;
+          if (message.sender_id === profile.id) return;
 
           setUnreadMessages((current) => current + 1);
           showMessageToast({
@@ -243,9 +243,32 @@ export function Navbar() {
         { event: 'UPDATE', schema: 'public', table: 'matches' },
         refresh,
       )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'mentorship_requests' },
+        (payload: { new: { id: string; student_id: string; mentor_id: string; status: string } }) => {
+          const mentorshipRequest = payload.new;
+          if (mentorshipRequest.status !== 'pending' || mentorshipRequest.mentor_id !== profile.id) return;
+
+          showMessageToast({
+            title: 'Yeni mentorluk isteği',
+            message: 'Sana yeni bir mentorluk isteği geldi.',
+            href: '/eslesmeler',
+          });
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'mentorship_requests' },
+        refresh,
+      )
       .subscribe();
 
+    const handleLocalReadChange = () => refresh();
+    window.addEventListener('message-read-state-changed', handleLocalReadChange);
+
     return () => {
+      window.removeEventListener('message-read-state-changed', handleLocalReadChange);
       void supabase.removeChannel(channel);
     };
   }, [profile, refreshUnreadMessages, showMessageToast, supabase]);

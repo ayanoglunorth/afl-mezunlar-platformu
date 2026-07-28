@@ -144,6 +144,16 @@ export default function MatchingPage() {
       ]);
 
       const requests = (requestData || []) as MentorshipRequest[];
+      const pendingRequestIds = requests
+        .filter((request) => request.status === 'pending')
+        .map((request) => request.id);
+      if (pendingRequestIds.length > 0) {
+        void fetch('/api/notifications/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sourceIds: pendingRequestIds }),
+        });
+      }
       const studentIds = Array.from(new Set(requests.map((request) => request.student_id)));
       const { data: studentsData } = studentIds.length > 0
         ? await supabase.from('profiles').select('*').in('id', studentIds)
@@ -200,26 +210,41 @@ export default function MatchingPage() {
     if (!profile || !selectedMentor || !requestMessage.trim()) return;
     setSubmittingRequest(true);
     const cleanedMessage = repairTurkishText(requestMessage).trim();
-    const { error } = await supabase.from('mentorship_requests').insert({
+    const { data: createdRequest, error } = await supabase.from('mentorship_requests').insert({
       student_id: profile.id,
       mentor_id: selectedMentor.mentor.id,
       request_message: cleanedMessage,
       status: 'pending',
       match_reasons: selectedMentor.reasons,
       match_score: selectedMentor.score,
-    });
+    }).select('id').single();
 
     if (error) {
       setNotice({ type: 'error', message: error.message.includes('duplicate') ? 'Bu mentora zaten açık bir isteğin var.' : error.message });
     } else {
       setSelectedMentor(null);
       setRequestMessage('');
+      if (createdRequest?.id) {
+        void fetch('/api/notifications/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'mentorship_request', sourceId: createdRequest.id }),
+        });
+      }
       await loadData();
     }
     setSubmittingRequest(false);
   }
 
   async function respondToRequest(requestId: string, action: 'accepted' | 'rejected' | 'cancelled') {
+
+    if (profile?.role === 'alumni') {
+      void fetch('/api/notifications/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sourceIds: [requestId] }),
+      });
+    }
 
     if (action === 'accepted') {
       const { error } = await supabase.rpc('accept_mentorship_request', { request_id: requestId });

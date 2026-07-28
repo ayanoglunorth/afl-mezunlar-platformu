@@ -36,12 +36,22 @@ export default function GeneralChatPage() {
   }, []);
 
   const markIncomingMessagesRead = useCallback(async (currentUserId: string) => {
-    await supabase
+    const { data, error } = await supabase
       .from('messages')
       .update({ is_read: true })
       .eq('room_id', roomId)
       .eq('is_read', false)
-      .neq('sender_id', currentUserId);
+      .neq('sender_id', currentUserId)
+      .select('id');
+
+    if (error || !data?.length) return;
+
+    window.dispatchEvent(new Event('message-read-state-changed'));
+    void fetch('/api/notifications/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceIds: data.map((message: { id: string }) => message.id) }),
+    });
   }, [roomId, supabase]);
 
   const loadChat = useCallback(async () => {
@@ -145,13 +155,11 @@ export default function GeneralChatPage() {
       setMessages((current) => current.some((item) => item.id === data.id) ? current : [...current, data as ChatMessage]);
       setContent('');
       window.setTimeout(() => scrollToBottom('smooth'), 60);
-      window.setTimeout(() => {
-        void fetch('/api/social/message-notification', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messageId: data.id }),
-        });
-      }, 5 * 60 * 1000);
+      void fetch('/api/notifications/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'social_message', sourceId: data.id }),
+      });
     }
 
     setSending(false);

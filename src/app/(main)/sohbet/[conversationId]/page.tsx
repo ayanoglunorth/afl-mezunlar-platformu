@@ -41,12 +41,22 @@ export default function ChatRoomPage() {
   const markIncomingMessagesRead = useCallback(async (currentUserId: string) => {
     if (!currentUserId) return;
 
-    await supabase
+    const { data, error } = await supabase
       .from('mentorship_messages')
       .update({ is_read: true })
       .eq('conversation_id', conversationId)
       .eq('is_read', false)
-      .neq('sender_id', currentUserId);
+      .neq('sender_id', currentUserId)
+      .select('id');
+
+    if (error || !data?.length) return;
+
+    window.dispatchEvent(new Event('message-read-state-changed'));
+    void fetch('/api/notifications/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceIds: data.map((message: { id: string }) => message.id) }),
+    });
   }, [conversationId, supabase]);
 
   const loadConversation = useCallback(async () => {
@@ -150,13 +160,11 @@ export default function ChatRoomPage() {
     if (!error) {
       setNewMessage('');
       if (sentMessage?.id) {
-        window.setTimeout(() => {
-          void fetch('/api/mentorship/message-notification', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: sentMessage.id }),
-          });
-        }, 5 * 60 * 1000);
+        void fetch('/api/notifications/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'mentorship_message', sourceId: sentMessage.id }),
+        });
       }
     }
     else setNotice({ type: 'error', message: error.message });

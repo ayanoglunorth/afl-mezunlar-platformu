@@ -97,9 +97,21 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
     ]);
 
     const matchMap = new Map<string, SocialMatch>();
-    ((matchesData || []) as SocialMatch[]).forEach((match) => {
+    const matches = (matchesData || []) as SocialMatch[];
+    matches.forEach((match) => {
       matchMap.set(getOtherId(match, profile.id), match);
     });
+
+    const receivedRequestIds = matches
+      .filter((match) => match.status === 'pending' && match.requested_by !== profile.id)
+      .map((match) => match.id);
+    if (receivedRequestIds.length > 0) {
+      void fetch('/api/notifications/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sourceIds: receivedRequestIds }),
+      });
+    }
 
     const roomMap = new Map<string, string>();
     ((roomsData || []) as ChatRoom[]).forEach((room) => {
@@ -175,14 +187,14 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
 
     const cleanedMessage = repairTurkishText(requestMessage).trim();
     const [userA, userB] = getSortedPair(profile.id, requestPerson.id);
-    const { error } = await supabase.from('matches').insert({
+    const { data: createdMatch, error } = await supabase.from('matches').insert({
       user_a: userA,
       user_b: userB,
       status: 'pending',
       requested_by: profile.id,
       match_score: 0,
       match_reasons: ['Dashboard sosyal panel', `Mesaj: ${cleanedMessage}`],
-    });
+    }).select('id').single();
 
     if (error) {
       setNotice({
@@ -193,6 +205,13 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
       setNotice({ type: 'success', message: 'Mesaj isteği gönderildi. Kabul edildiğinde sohbet açılacak.' });
       setRequestPerson(null);
       setRequestMessage('');
+      if (createdMatch?.id) {
+        void fetch('/api/notifications/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'social_request', sourceId: createdMatch.id }),
+        });
+      }
       await loadPeople();
     }
 
@@ -202,6 +221,12 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
   async function acceptRequest(person: SocialProfile, match: SocialMatch) {
     setPendingAction(`accept:${match.id}`);
     setNotice(null);
+
+    void fetch('/api/notifications/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceIds: [match.id] }),
+    });
 
     const { error } = await supabase
       .from('matches')
@@ -250,7 +275,7 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
     return 'Mesaj isteği gönderilebilir';
   }
 
-  const onlineCount = people.filter((person) => onlineIds.has(person.id)).length;
+  const onlineCount = onlineIds.size;
   const visiblePeople = [...people]
     .sort((first, second) => Number(onlineIds.has(second.id)) - Number(onlineIds.has(first.id)))
     .slice(0, 50);
