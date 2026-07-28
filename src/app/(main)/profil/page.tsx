@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { Profile } from '@/types/database';
 import { ROLE_LABELS } from '@/lib/utils';
-import { sanitizeProfile, sanitizeProfileUpdate } from '@/lib/turkish-text';
+import { normalizeNickname, sanitizeProfile, sanitizeProfileUpdate } from '@/lib/turkish-text';
 import universitiesData from '@/data/universities.json';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
 import { SearchableSelect } from '@/components/forms/SearchableSelect';
@@ -268,9 +268,22 @@ export default function ProfilePage() {
     setEditingSection(null);
   };
 
+  const saveNickname = () => {
+    const rawNickname = nickname.trim();
+    const cleanedNickname = normalizeNickname(rawNickname);
+
+    if (rawNickname && !cleanedNickname) {
+      setNotice({ type: 'error', message: 'Nickname 3-32 karakter olmalı; harf, rakam, nokta ve alt çizgi kullanabilirsin.' });
+      return;
+    }
+
+    void saveSection({ nickname: cleanedNickname });
+  };
+
   const saveSection = async (updates: Partial<Profile>) => {
     if (!profile) return;
     setIsSaving(true);
+    setNotice(null);
     const sanitizedUpdates = sanitizeProfileUpdate(updates, PROFILE_CATALOGS);
 
     const { error } = await supabase
@@ -281,6 +294,7 @@ export default function ProfilePage() {
     if (!error) {
       setProfile(prev => prev ? sanitizeProfile({ ...prev, ...sanitizedUpdates }, PROFILE_CATALOGS) : null);
       setEditingSection(null);
+      setNotice({ type: 'success', message: 'Profil bilgilerin güncellendi.' });
       router.refresh();
     } else {
       const isMissingNicknameColumn =
@@ -395,7 +409,7 @@ export default function ProfilePage() {
           onEdit={() => handleEdit('profile_identity')}
           onCancel={handleCancel}
           saving={isSaving}
-          onSave={() => saveSection({ nickname: nickname || null })}
+          onSave={saveNickname}
           displayContent={
             <div className="flex flex-col">
               <DisplayRow label="Ad Soyad" value={profile.full_name} />

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { requirePlatformAdmin } from '@/lib/admin-auth';
+import { AdminNavActions } from './AdminNavActions';
 
 export default async function AdminLayout({
   children,
@@ -35,16 +36,12 @@ function AdminShell({ children }: { children: React.ReactNode }) {
               <Image src="/afl-logo.svg" alt="AFL Logo" width={841} height={493} className="h-8 w-auto" />
             </Link>
             <div className="h-5 w-px bg-surface-200" />
-            <span className="text-sm font-semibold text-amber-500">Yönetim Paneli</span>
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-surface-400">Admin Alanı</span>
+              <span className="text-sm font-semibold text-surface-800">Yönetim Paneli</span>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Link href="/admin/kullanicilar" className="btn-ghost text-xs">
-              Kullanıcılar
-            </Link>
-            <Link href="/" className="btn-secondary text-xs">
-              Panele Dön
-            </Link>
-          </div>
+          <AdminNavActions />
         </div>
       </nav>
       <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>

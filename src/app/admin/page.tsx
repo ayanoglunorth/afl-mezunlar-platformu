@@ -1,55 +1,63 @@
 import Link from 'next/link';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getAdminActionLabel } from '@/lib/admin-audit';
-import { AdminDirectoryPanels, type AdminDirectoryUser } from './AdminDirectoryPanels';
+import { AdminDirectoryPanels, type AdminDirectoryUser, type AdminRegistryEntry } from './AdminDirectoryPanels';
 import type { AdminAuditLog, AlumniRegistryEntry, Profile } from '@/types/database';
 
 export default async function AdminDashboard() {
   const supabase = createAdminClient();
 
   const results = await Promise.all([
-    supabase.from('profiles').select('*', { count: 'exact', head: true }),
-    supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'student'),
-    supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'alumni'),
-    supabase.from('alumni_registry').select('*', { count: 'exact', head: true }),
-    supabase.from('alumni_registry').select('*', { count: 'exact', head: true }).eq('is_claimed', true),
-    supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'alumni').eq('is_verified', false),
-    supabase.from('mentorship_requests').select('*', { count: 'exact', head: true }).eq('status', 'accepted'),
-    supabase.from('forum_threads').select('*', { count: 'exact', head: true }),
-    supabase.from('mentorship_requests').select('*', { count: 'exact', head: true }).in('status', ['pending', 'accepted', 'completed']),
-    supabase.from('admin_privileges').select('*', { count: 'exact', head: true }),
-    supabase.from('admin_privileges').select('*', { count: 'exact', head: true }).eq('can_manage_admins', true),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student'),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'alumni'),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'teacher'),
+    supabase.from('alumni_registry').select('id', { count: 'exact', head: true }),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'alumni').eq('is_verified', false),
+    supabase.from('mentorship_requests').select('id', { count: 'exact', head: true }).eq('status', 'accepted'),
+    supabase.from('forum_threads').select('id', { count: 'exact', head: true }),
+    supabase.from('mentorship_requests').select('id', { count: 'exact', head: true }).in('status', ['pending', 'accepted', 'completed']),
+    supabase.from('admin_privileges').select('user_id', { count: 'exact', head: true }),
   ]);
 
   const totalUsers = results[0]?.count ?? 0;
   const students = results[1]?.count ?? 0;
   const alumni = results[2]?.count ?? 0;
-  const registryCount = results[3]?.count ?? 0;
-  const claimedCount = results[4]?.count ?? 0;
+  const teachers = results[3]?.count ?? 0;
+  const registryCount = results[4]?.count ?? 0;
   const pendingAlumni = results[5]?.count ?? 0;
   const activeMentorships = results[6]?.count ?? 0;
   const totalThreads = results[7]?.count ?? 0;
   const totalMentorshipRequests = results[8]?.count ?? 0;
   const privilegeAdmins = results[9]?.count ?? 0;
-  const adminManagers = results[10]?.count ?? 0;
-  const [{ data: directoryProfiles }, authUsersResult, { data: registryData }] = await Promise.all([
+  const [{ data: directoryProfiles }, { data: registryData }, { data: alumniProfiles }] = await Promise.all([
     supabase
       .from('profiles')
       .select('id, full_name, role, student_number, university, department, graduation_year')
       .order('full_name', { ascending: true })
       .limit(1000),
-    supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }),
     supabase
       .from('alumni_registry')
       .select('*')
       .order('full_name', { ascending: true })
       .limit(1000),
+    supabase
+      .from('profiles')
+      .select('id, student_number')
+      .eq('role', 'alumni')
+      .not('student_number', 'is', null)
+      .limit(1000),
   ]);
-  const emailByUserId = new Map((authUsersResult.data?.users || []).map((user) => [user.id, user.email || null]));
-  const directoryUsers = ((directoryProfiles || []) as AdminDirectoryUser[]).map((profile) => ({
-    ...profile,
-    email: emailByUserId.get(profile.id) || null,
+  const alumniStudentNumbers = new Set(
+    ((alumniProfiles || []) as Pick<Profile, 'student_number'>[])
+      .map((profile) => profile.student_number)
+      .filter(Boolean),
+  );
+  const registryEntries = ((registryData || []) as AlumniRegistryEntry[]).map((entry) => ({
+    ...entry,
+    has_account: entry.is_claimed || Boolean(entry.claimed_by) || alumniStudentNumbers.has(entry.student_number),
   }));
+  const claimedCount = Math.max(alumni, registryEntries.filter((entry) => entry.has_account).length);
 
   return (
     <div className="space-y-8 fade-in">
@@ -62,30 +70,34 @@ export default async function AdminDashboard() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-        <StatCard label="Toplam Kullanıcı" value={totalUsers} detail={`${students} öğrenci · ${alumni} mezun`} />
-        <Link href="/admin/onay-bekleyenler" className="block card hover:border-brand-500 transition-colors">
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">Onay Bekleyen</p>
-          <p className="mt-2 text-3xl font-bold text-surface-900">{pendingAlumni}</p>
-          <p className="mt-3 text-xs font-medium text-brand-600">İncele ve onayla</p>
+        <StatCard label="Toplam Kullanıcı" value={totalUsers} detail={`${students} öğrenci · ${alumni} mezun · ${teachers} öğretmen`} />
+        <Link
+          href="/admin/onay-bekleyenler"
+          className={
+            pendingAlumni > 0
+              ? 'block rounded-xl border border-orange-300 bg-orange-500 p-6 text-white shadow-[0_18px_42px_-26px_rgba(249,115,22,0.8)] transition-colors hover:bg-orange-600'
+              : 'block card hover:border-brand-500 transition-colors'
+          }
+        >
+          <p className={pendingAlumni > 0 ? 'text-xs font-semibold uppercase tracking-[0.08em] text-orange-50' : 'text-xs font-semibold uppercase tracking-[0.08em] text-surface-500'}>Onay Bekleyen</p>
+          <p className={pendingAlumni > 0 ? 'mt-2 text-3xl font-bold text-white' : 'mt-2 text-3xl font-bold text-surface-900'}>{pendingAlumni}</p>
+          <p className={pendingAlumni > 0 ? 'mt-3 text-xs font-semibold text-orange-50' : 'mt-3 text-xs font-medium text-brand-600'}>İncele ve onayla</p>
         </Link>
         <StatCard label="Mezun Kaydı" value={registryCount} detail={`${claimedCount} hesap açmış`} />
         <StatCard label="Aktif Mentorluk" value={activeMentorships} detail={`${totalMentorshipRequests} açık/tamamlanmış istek`} />
         <StatCard label="Forum Konuları" value={totalThreads} detail="Toplam konu" />
-        <StatCard label="Admin" value={privilegeAdmins} detail={`${adminManagers} admin yöneticisi`} />
+        <StatCard label="Admin" value={privilegeAdmins} detail="Yetkili kullanıcı" />
       </div>
 
       <AdminDirectoryPanels
-        users={directoryUsers}
-        registryEntries={(registryData || []) as AlumniRegistryEntry[]}
+        users={(directoryProfiles || []) as AdminDirectoryUser[]}
+        registryEntries={registryEntries as AdminRegistryEntry[]}
       />
 
       <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
         <div className="card space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-surface-900">Son Admin İşlemleri</h2>
-            <Link href="/admin/kullanicilar" className="text-sm font-semibold text-brand-700 hover:text-brand-800">
-              Kullanıcı yönetimi
-            </Link>
           </div>
           <RecentAdminActions />
         </div>

@@ -7,8 +7,10 @@ import { ROLE_LABELS } from '@/lib/utils';
 export type AdminDirectoryUser = Pick<
   Profile,
   'id' | 'full_name' | 'role' | 'student_number' | 'university' | 'department' | 'graduation_year'
-> & {
-  email: string | null;
+>;
+
+export type AdminRegistryEntry = AlumniRegistryEntry & {
+  has_account: boolean;
 };
 
 function normalizeSearch(value: string) {
@@ -25,7 +27,7 @@ export function AdminDirectoryPanels({
   registryEntries,
 }: {
   users: AdminDirectoryUser[];
-  registryEntries: AlumniRegistryEntry[];
+  registryEntries: AdminRegistryEntry[];
 }) {
   const [userQuery, setUserQuery] = useState('');
   const [registryQuery, setRegistryQuery] = useState('');
@@ -36,7 +38,6 @@ export function AdminDirectoryPanels({
     return users.filter((user) =>
       [
         user.full_name,
-        user.email,
         user.student_number,
         user.university,
         user.department,
@@ -81,7 +82,7 @@ export function AdminDirectoryPanels({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-surface-900">{user.full_name || 'İsimsiz kullanıcı'}</p>
                     <p className="mt-0.5 truncate text-xs text-surface-500">
-                      {[user.email, user.student_number, user.department].filter(Boolean).join(' · ') || user.id}
+                      {[user.student_number, user.department].filter(Boolean).join(' · ') || user.id}
                     </p>
                   </div>
                   <span className="badge badge-neutral shrink-0 text-xs">{ROLE_LABELS[user.role] || user.role}</span>
@@ -129,8 +130,8 @@ export function AdminDirectoryPanels({
                     <td className="max-w-[200px] truncate px-4 py-3 text-xs text-surface-500">{entry.field_of_study}</td>
                     <td className="px-4 py-3 text-surface-700">{entry.graduation_year}</td>
                     <td className="px-4 py-3">
-                      {entry.is_claimed ? (
-                        <span className="badge badge-brand text-xs">Kayıtlı</span>
+                      {entry.has_account ? (
+                        <span className="badge badge-brand text-xs">Hesap Oluşturdu</span>
                       ) : (
                         <span className="badge badge-neutral text-xs">Bekliyor</span>
                       )}
