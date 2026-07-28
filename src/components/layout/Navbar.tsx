@@ -3,11 +3,13 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { useState, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, type MouseEvent as ReactMouseEvent } from 'react';
 import { Gear } from '@phosphor-icons/react/dist/ssr';
+import { BellRinging, ChatCircleText } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
 import { getInitials } from '@/lib/utils';
 import { SiteNotice } from '@/components/ui/SiteNotice';
+import { startSocialPresence } from '@/lib/social-presence';
 
 type NavItem = {
   label: string;
@@ -38,10 +40,20 @@ type NavbarProfile = {
   role: 'student' | 'alumni' | 'teacher' | 'admin';
 };
 
+type MessageToast = {
+  id: string;
+  title: string;
+  message: string;
+  href: string;
+};
+
 export function Navbar() {
   const pathname = usePathname();
   const supabase = useMemo(() => createClient(), []);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const toastTimeoutRef = useRef<number | null>(null);
+  const generalRoomIdsRef = useRef<Set<string>>(new Set());
+  const mentorshipConversationIdsRef = useRef<Set<string>>(new Set());
 
   const [profile, setProfile] = useState<NavbarProfile | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -51,6 +63,62 @@ export function Navbar() {
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [notice, setNotice] = useState('');
+  const [messageToast, setMessageToast] = useState<MessageToast | null>(null);
+
+  const showMessageToast = useCallback((toast: Omit<MessageToast, 'id'>) => {
+    if (pathname.startsWith('/mesajlar')) return;
+
+    if (toastTimeoutRef.current) {
+      window.clearTimeout(toastTimeoutRef.current);
+    }
+
+    setMessageToast({ ...toast, id: crypto.randomUUID() });
+    toastTimeoutRef.current = window.setTimeout(() => {
+      setMessageToast(null);
+      toastTimeoutRef.current = null;
+    }, 4500);
+  }, [pathname]);
+
+  const refreshUnreadMessages = useCallback(async (currentUserId: string) => {
+    const [{ data: generalRooms }, { data: mentorshipConversations }] = await Promise.all([
+      supabase
+        .from('chat_rooms')
+        .select('id')
+        .or(`user_a.eq.${currentUserId},user_b.eq.${currentUserId}`)
+        .eq('is_expired', false),
+      supabase
+        .from('mentorship_conversations')
+        .select('id')
+        .or(`student_id.eq.${currentUserId},mentor_id.eq.${currentUserId}`),
+    ]);
+
+    const generalRoomIds = ((generalRooms || []) as { id: string }[]).map((room) => room.id);
+    const mentorshipConversationIds = ((mentorshipConversations || []) as { id: string }[]).map((conversation) => conversation.id);
+
+    generalRoomIdsRef.current = new Set(generalRoomIds);
+    mentorshipConversationIdsRef.current = new Set(mentorshipConversationIds);
+
+    const [{ count: generalUnread }, { count: mentorshipUnread }] = await Promise.all([
+      generalRoomIds.length > 0
+        ? supabase
+          .from('messages')
+          .select('id', { count: 'exact', head: true })
+          .in('room_id', generalRoomIds)
+          .eq('is_read', false)
+          .neq('sender_id', currentUserId)
+        : Promise.resolve({ count: 0 }),
+      mentorshipConversationIds.length > 0
+        ? supabase
+          .from('mentorship_messages')
+          .select('id', { count: 'exact', head: true })
+          .in('conversation_id', mentorshipConversationIds)
+          .eq('is_read', false)
+          .neq('sender_id', currentUserId)
+        : Promise.resolve({ count: 0 }),
+    ]);
+
+    setUnreadMessages((generalUnread || 0) + (mentorshipUnread || 0));
+  }, [supabase]);
 
   useEffect(() => {
     async function loadUser() {
@@ -76,37 +144,111 @@ export function Navbar() {
           setIsPlatformAdmin(Boolean(adminPrivilege));
         }
 
-        setUnreadMessages(0);
+        await refreshUnreadMessages(user.id);
       }
 
       setLoading(false);
     }
 
     void loadUser();
-  }, [supabase]);
+  }, [refreshUnreadMessages, supabase]);
 
   useEffect(() => {
     if (!profile) return;
 
-    const channel = supabase.channel('dashboard-social-presence', {
-      config: { presence: { key: profile.id } },
-    });
+    startSocialPresence(supabase, profile);
+  }, [profile, supabase]);
 
-    channel.subscribe(async (status: string) => {
-      if (status === 'SUBSCRIBED') {
-        await channel.track({
-          user_id: profile.id,
-          name: profile.full_name,
-          seen_at: new Date().toISOString(),
-        });
-      }
-    });
+  useEffect(() => {
+    if (!profile) return;
+
+    const refresh = () => {
+      void refreshUnreadMessages(profile.id);
+    };
+
+    const channel = supabase
+      .channel(`nav-message-events:${profile.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages' },
+        (payload: { new: { id: string; room_id: string; sender_id: string; content?: string } }) => {
+          const message = payload.new;
+          if (message.sender_id === profile.id || !generalRoomIdsRef.current.has(message.room_id)) return;
+
+          setUnreadMessages((current) => current + 1);
+          showMessageToast({
+            title: 'Yeni mesaj',
+            message: message.content || 'Sana yeni bir mesaj geldi.',
+            href: `/sohbet/genel/${message.room_id}`,
+          });
+          window.setTimeout(refresh, 300);
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'messages' },
+        refresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'mentorship_messages' },
+        (payload: { new: { id: string; conversation_id: string; sender_id: string; content?: string } }) => {
+          const message = payload.new;
+          if (message.sender_id === profile.id || !mentorshipConversationIdsRef.current.has(message.conversation_id)) return;
+
+          setUnreadMessages((current) => current + 1);
+          showMessageToast({
+            title: 'Yeni mentorluk mesajı',
+            message: message.content || 'Sana yeni bir mentorluk mesajı geldi.',
+            href: `/sohbet/${message.conversation_id}`,
+          });
+          window.setTimeout(refresh, 300);
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'mentorship_messages' },
+        refresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'chat_rooms' },
+        refresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'mentorship_conversations' },
+        refresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'matches' },
+        (payload: { new: { id: string; user_a: string; user_b: string; requested_by: string | null; status: string } }) => {
+          const match = payload.new;
+          const isRecipient = match.status === 'pending'
+            && match.requested_by !== profile.id
+            && (match.user_a === profile.id || match.user_b === profile.id);
+
+          if (!isRecipient) return;
+
+          showMessageToast({
+            title: 'Yeni mesaj isteği',
+            message: 'Sana yeni bir mesaj isteği geldi.',
+            href: '/mesajlar',
+          });
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'matches' },
+        refresh,
+      )
+      .subscribe();
 
     return () => {
-      void channel.untrack();
       void supabase.removeChannel(channel);
     };
-  }, [profile, supabase]);
+  }, [profile, refreshUnreadMessages, showMessageToast, supabase]);
 
   useEffect(() => {
     function handleOutsideClick(event: globalThis.MouseEvent) {
@@ -157,6 +299,22 @@ export function Navbar() {
         <div className="fixed right-4 top-20 z-[60] w-[min(24rem,calc(100vw-2rem))]">
           <SiteNotice type="info" message={notice} onDismiss={() => setNotice('')} />
         </div>
+      )}
+      {messageToast && (
+        <Link
+          key={messageToast.id}
+          href={messageToast.href}
+          onClick={() => setMessageToast(null)}
+          className="message-toast fixed right-4 top-20 z-[65] flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-xl border border-brand-500/15 bg-white px-4 py-3 text-left shadow-[0_22px_55px_-28px_rgba(17,17,17,0.5)] outline-none transition hover:border-brand-500/30 focus-visible:ring-2 focus-visible:ring-brand-500/30"
+        >
+          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+            {messageToast.title.includes('isteği') ? <BellRinging className="h-5 w-5" weight="bold" /> : <ChatCircleText className="h-5 w-5" weight="bold" />}
+          </span>
+          <span className="min-w-0">
+            <span className="block text-sm font-bold text-surface-900">{messageToast.title}</span>
+            <span className="mt-0.5 block truncate text-xs leading-5 text-surface-500">{messageToast.message}</span>
+          </span>
+        </Link>
       )}
       <div className="mx-auto flex h-[72px] w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link

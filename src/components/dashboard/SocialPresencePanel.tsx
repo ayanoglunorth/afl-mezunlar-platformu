@@ -8,6 +8,7 @@ import { repairTurkishText } from '@/lib/turkish-text';
 import { getInitials, timeAgo } from '@/lib/utils';
 import type { ChatRoom, Match, Profile } from '@/types/database';
 import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
+import { startSocialPresence, subscribeSocialPresence } from '@/lib/social-presence';
 
 type SocialProfile = Pick<
   Profile,
@@ -120,29 +121,25 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
   }, [loadPeople]);
 
   useEffect(() => {
-    const channel = supabase.channel('dashboard-social-presence', {
-      config: { presence: { key: profile.id } },
-    });
+    startSocialPresence(supabase, profile);
+    return subscribeSocialPresence(setOnlineIds);
+  }, [profile, supabase]);
 
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        setOnlineIds(new Set(Object.keys(channel.presenceState())));
-      })
-      .subscribe(async (status: string) => {
-        if (status === 'SUBSCRIBED') {
-          await channel.track({
-            user_id: profile.id,
-            name: profile.full_name,
-            seen_at: new Date().toISOString(),
-          });
-        }
-      });
+  useEffect(() => {
+    const refresh = () => {
+      void loadPeople();
+    };
+
+    const channel = supabase
+      .channel(`dashboard-social-data:${profile.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, refresh)
+      .subscribe();
 
     return () => {
-      void channel.untrack();
       void supabase.removeChannel(channel);
     };
-  }, [profile.full_name, profile.id, supabase]);
+  }, [loadPeople, profile.id, supabase]);
 
   useEffect(() => {
     function handleOutsideClick(event: globalThis.MouseEvent) {

@@ -10,6 +10,8 @@ import { getInitials, timeAgo } from '@/lib/utils';
 import type { ChatRoom, Message, Profile } from '@/types/database';
 import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
 
+const INITIAL_MESSAGE_LIMIT = 100;
+
 type ChatMessage = Message & {
   sender?: Pick<Profile, 'id' | 'full_name'>;
 };
@@ -29,8 +31,8 @@ export default function GeneralChatPage() {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ type: SiteNoticeType; message: string } | null>(null);
 
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
   }, []);
 
   const markIncomingMessagesRead = useCallback(async (currentUserId: string) => {
@@ -38,6 +40,7 @@ export default function GeneralChatPage() {
       .from('messages')
       .update({ is_read: true })
       .eq('room_id', roomId)
+      .eq('is_read', false)
       .neq('sender_id', currentUserId);
   }, [roomId, supabase]);
 
@@ -75,15 +78,16 @@ export default function GeneralChatPage() {
         .from('messages')
         .select('*')
         .eq('room_id', roomId)
-        .order('created_at', { ascending: true }),
+        .order('created_at', { ascending: false })
+        .limit(INITIAL_MESSAGE_LIMIT),
     ]);
 
     setRoom(currentRoom);
     setOtherProfile(profileData as Profile | null);
-    setMessages((messagesData || []) as ChatMessage[]);
+    setMessages(((messagesData || []) as ChatMessage[]).reverse());
     setLoading(false);
     await markIncomingMessagesRead(user.id);
-    window.setTimeout(scrollToBottom, 60);
+    window.setTimeout(() => scrollToBottom('auto'), 60);
   }, [markIncomingMessagesRead, roomId, router, scrollToBottom, supabase]);
 
   useEffect(() => {
@@ -106,7 +110,7 @@ export default function GeneralChatPage() {
           const message = payload.new as unknown as ChatMessage;
           setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
           if (message.sender_id !== userId) void markIncomingMessagesRead(userId);
-          window.setTimeout(scrollToBottom, 60);
+          window.setTimeout(() => scrollToBottom('smooth'), 60);
         },
       )
       .subscribe();
@@ -140,7 +144,7 @@ export default function GeneralChatPage() {
     } else if (data) {
       setMessages((current) => current.some((item) => item.id === data.id) ? current : [...current, data as ChatMessage]);
       setContent('');
-      window.setTimeout(scrollToBottom, 60);
+      window.setTimeout(() => scrollToBottom('smooth'), 60);
       window.setTimeout(() => {
         void fetch('/api/social/message-notification', {
           method: 'POST',

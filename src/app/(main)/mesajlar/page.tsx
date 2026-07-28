@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatCircleText } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
@@ -22,17 +22,20 @@ type GeneralRoomListItem = ChatRoom & {
 
 export default function MessagesPage() {
   const supabase = useMemo(() => createClient(), []);
+  const refreshTimeoutRef = useRef<number | null>(null);
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
   const [generalRooms, setGeneralRooms] = useState<GeneralRoomListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [userId, setUserId] = useState<string | null>(null);
 
-  const loadConversations = useCallback(async () => {
-    setLoading(true);
+  const loadConversations = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       setLoading(false);
       return;
     }
+    setUserId(user.id);
 
     const [{ data: roomsData }, { data: generalRoomsData }] = await Promise.all([
       supabase
@@ -159,15 +162,40 @@ export default function MessagesPage() {
       };
     }).filter((item) => item.other_profile));
 
-    setLoading(false);
+    if (showLoading) setLoading(false);
   }, [supabase]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
-      void loadConversations();
+      void loadConversations(true);
     }, 0);
     return () => window.clearTimeout(timeout);
   }, [loadConversations]);
+
+  useEffect(() => {
+    if (!userId) return;
+
+    const scheduleRefresh = () => {
+      if (refreshTimeoutRef.current) window.clearTimeout(refreshTimeoutRef.current);
+      refreshTimeoutRef.current = window.setTimeout(() => {
+        void loadConversations(false);
+      }, 150);
+    };
+
+    const channel = supabase
+      .channel(`messages-page:${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_messages' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_conversations' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, scheduleRefresh)
+      .subscribe();
+
+    return () => {
+      if (refreshTimeoutRef.current) window.clearTimeout(refreshTimeoutRef.current);
+      void supabase.removeChannel(channel);
+    };
+  }, [loadConversations, supabase, userId]);
 
   const totalUnread = [
     ...conversations.map((conversation) => conversation.unread_count),

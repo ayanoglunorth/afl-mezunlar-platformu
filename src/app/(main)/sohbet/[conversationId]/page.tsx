@@ -10,6 +10,7 @@ import { getInitials, timeAgo } from '@/lib/utils';
 import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
 
 const CONTACT_PATTERN = /(\b[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}\b)|(\+?\d[\d\s().-]{7,}\d)|(https?:\/\/|www\.)/i;
+const INITIAL_MESSAGE_LIMIT = 100;
 
 export default function ChatRoomPage() {
   const params = useParams();
@@ -33,8 +34,8 @@ export default function ChatRoomPage() {
   const [showEndDialog, setShowEndDialog] = useState(false);
   const [notice, setNotice] = useState<{ type: SiteNoticeType; message: string } | null>(null);
 
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
   }, []);
 
   const markIncomingMessagesRead = useCallback(async (currentUserId: string) => {
@@ -78,13 +79,14 @@ export default function ChatRoomPage() {
         .from('mentorship_messages')
         .select('*')
         .eq('conversation_id', conversationId)
-        .order('created_at', { ascending: true }),
+        .order('created_at', { ascending: false })
+        .limit(INITIAL_MESSAGE_LIMIT),
     ]);
 
     setOtherProfile(profile as Profile);
     const currentRequest = requestData as MentorshipRequest;
     setRequest(currentRequest);
-    setMessages((messagesData || []) as MentorshipMessage[]);
+    setMessages(((messagesData || []) as MentorshipMessage[]).reverse());
     void markIncomingMessagesRead(user.id);
 
     if (currentConversation.student_id === user.id) {
@@ -97,7 +99,7 @@ export default function ChatRoomPage() {
     }
 
     setLoading(false);
-    setTimeout(scrollToBottom, 100);
+    setTimeout(() => scrollToBottom('auto'), 100);
   }, [conversationId, markIncomingMessagesRead, scrollToBottom, supabase]);
 
   useEffect(() => {
@@ -123,7 +125,7 @@ export default function ChatRoomPage() {
           const message = payload.new as MentorshipMessage;
           setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
           if (userId && message.sender_id !== userId) void markIncomingMessagesRead(userId);
-          setTimeout(scrollToBottom, 100);
+          setTimeout(() => scrollToBottom('smooth'), 100);
         }
       )
       .subscribe();
