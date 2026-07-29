@@ -74,7 +74,7 @@ export default function KvkkPage() {
                     <ul className="text-sm space-y-2 list-disc pl-5 text-surface-600">
                       <li>Ad ve Soyad</li>
                       <li>E-posta adresi</li>
-                      <li>SMS ile doğrulanmış telefon numarası (yalnızca yetkili yöneticiler tarafından erişilebilir)</li>
+
                     </ul>
                   </div>
                   <div className="bg-surface-50 p-5 rounded-2xl border border-surface-100">
@@ -140,7 +140,7 @@ export default function KvkkPage() {
                   <li>Yasal zorunluluklar çerçevesinde yetkili kamu kurumlarıyla,</li>
                   <li>Olası hukuki uyuşmazlıklarda hukuki danışmanlarımız ve mahkemelerle,</li>
                   <li>Platformun kesintisiz ve güvenli çalışabilmesi için teknik altyapı hizmeti aldığımız güvenilir teknoloji iş ortaklarıyla (sunucu, veri tabanı, bulut hizmet sağlayıcıları) gizlilik sözleşmeleri çerçevesinde</li>
-                  <li>Telefon doğrulama SMS'inin gönderilebilmesi için, yalnızca bu işlemle sınırlı olarak SMS doğrulama hizmet sağlayıcısıyla</li>
+
                 </ul>
                 <p>paylaşılabilir. Verileriniz yurtiçi sunucularda muhafaza edilmektedir.</p>
               </div>
