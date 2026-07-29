@@ -119,11 +119,7 @@ export function RegisterForm() {
   const [studentSchoolNumber, setStudentSchoolNumber] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [acceptedKvkk, setAcceptedKvkk] = useState(false);
-  const [phone, setPhone] = useState('');
-  const [phoneCode, setPhoneCode] = useState('');
-  const [phoneCodeSent, setPhoneCodeSent] = useState(false);
-  const [phoneVerificationToken, setPhoneVerificationToken] = useState('');
-  const [phoneActionLoading, setPhoneActionLoading] = useState(false);
+
   const [verifiedRegistryEntry, setVerifiedRegistryEntry] = useState<RegistryEntry | null>(null);
   const [verifiedStudentNumber, setVerifiedStudentNumber] = useState('');
 
@@ -216,51 +212,14 @@ export function RegisterForm() {
     return Boolean(await verifyRegistry(parsed.studentNumber, cleanedFullName));
   }
 
-  async function sendPhoneCode() {
-    setError('');
-    setPhoneActionLoading(true);
-    const response = await fetch('/api/auth/phone/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, email }),
-    });
-    const result = await response.json() as { error?: string };
-    setPhoneActionLoading(false);
-    if (!response.ok) {
-      setError(result.error || 'SMS kodu gönderilemedi.');
-      return;
-    }
-    setPhoneCodeSent(true);
-  }
 
-  async function verifyPhoneCode() {
-    setError('');
-    setPhoneActionLoading(true);
-    const response = await fetch('/api/auth/phone/check', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, email, code: phoneCode }),
-    });
-    const result = await response.json() as { error?: string; token?: string; phone?: string };
-    setPhoneActionLoading(false);
-    if (!response.ok || !result.token) {
-      setError(result.error || 'Telefon doğrulanamadı.');
-      return;
-    }
-    setPhoneVerificationToken(result.token);
-    if (result.phone) setPhone(result.phone);
-  }
 
   async function handleRegister() {
     setError('');
     setLoading(true);
 
     try {
-      if (!phoneVerificationToken) {
-        setError('Kayıt olmadan önce telefon numaranızı SMS ile doğrulayın.');
-        setLoading(false);
-        return;
-      }
+
 
       const cleanedFullName = repairTurkishText(fullName).toLocaleUpperCase('tr-TR');
       const cleanedNickname = normalizeNickname(nickname);
@@ -419,23 +378,6 @@ export function RegisterForm() {
         createdUserId = authData.user?.id || null;
       }
 
-      if (!createdUserId) {
-        setError('Hesap oluşturuldu ancak telefon kaydı tamamlanamadı. Lütfen destek ekibiyle iletişime geçin.');
-        setLoading(false);
-        return;
-      }
-
-      const phoneClaimResponse = await fetch('/api/auth/phone/claim', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: createdUserId, token: phoneVerificationToken }),
-      });
-      if (!phoneClaimResponse.ok) {
-        const phoneClaimResult = await phoneClaimResponse.json() as { error?: string };
-        setError(phoneClaimResult.error || 'Telefon numarası hesaba kaydedilemedi.');
-        setLoading(false);
-        return;
-      }
 
       router.push(role === 'alumni' && forgotSchoolNumber ? '/onay-bekliyor' : '/email-dogrulama');
     } catch {
@@ -573,7 +515,6 @@ export function RegisterForm() {
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
-                      setPhoneVerificationToken('');
                     }}
                     placeholder="ornek@email.com"
                     required
@@ -1016,66 +957,7 @@ export function RegisterForm() {
 
             {step === 4 && (
               <div className="space-y-3 mt-4 animate-in fade-in duration-300">
-                <div className="rounded-2xl border border-surface-200 bg-surface-50 p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <label htmlFor="phone" className="label">Telefon numarası</label>
-                      <p className="mt-1 text-xs leading-5 text-surface-500">
-                        Numara yalnızca hesap güvenliği için tutulur ve sadece yöneticiler tarafından görülebilir.
-                      </p>
-                    </div>
-                    {phoneVerificationToken && <span className="badge bg-emerald-500/10 text-emerald-700">Doğrulandı</span>}
-                  </div>
-                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                    <input
-                      id="phone"
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      value={phone}
-                      onChange={(event) => {
-                        setPhone(event.target.value);
-                        setPhoneVerificationToken('');
-                        setPhoneCodeSent(false);
-                      }}
-                      placeholder="05xx xxx xx xx"
-                      className="input flex-1 bg-white"
-                      disabled={Boolean(phoneVerificationToken)}
-                      required
-                    />
-                    {!phoneVerificationToken && (
-                      <button
-                        type="button"
-                        onClick={sendPhoneCode}
-                        disabled={phoneActionLoading || !phone || !email}
-                        className="btn-secondary justify-center whitespace-nowrap"
-                      >
-                        {phoneActionLoading && !phoneCodeSent ? 'Gönderiliyor...' : phoneCodeSent ? 'Kodu yeniden gönder' : 'SMS kodu gönder'}
-                      </button>
-                    )}
-                  </div>
-                  {phoneCodeSent && !phoneVerificationToken && (
-                    <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        value={phoneCode}
-                        onChange={(event) => setPhoneCode(event.target.value.replace(/\D/g, '').slice(0, 10))}
-                        placeholder="SMS doğrulama kodu"
-                        className="input flex-1 bg-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={verifyPhoneCode}
-                        disabled={phoneActionLoading || phoneCode.length < 4}
-                        className="btn-primary justify-center whitespace-nowrap"
-                      >
-                        {phoneActionLoading ? 'Doğrulanıyor...' : 'Kodu doğrula'}
-                      </button>
-                    </div>
-                  )}
-                </div>
+
                 <div className="flex items-start gap-3">
                   <div className="relative flex items-center justify-center w-5 h-5 mt-0.5 border rounded border-surface-300 hover:border-brand-500 bg-white transition-colors">
                     <input

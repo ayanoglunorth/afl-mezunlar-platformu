@@ -32,7 +32,6 @@ type AdminUser = Pick<
   is_platform_admin: boolean;
   can_manage_admins: boolean;
   email: string | null;
-  phone: string | null;
 };
 
 type UsersResponse = {
@@ -265,7 +264,7 @@ export default function AdminUsersPage() {
                       <td className="py-4 pr-4">
                         <div className="font-semibold text-surface-900">{user.full_name || 'İsimsiz kullanıcı'}</div>
                         <div className="mt-1 text-xs text-surface-500">{user.email || user.student_number || user.id}</div>
-                        {user.phone && <div className="mt-1 text-xs font-medium text-surface-500">{user.phone}</div>}
+
                         <div className="mt-1 max-w-[280px] truncate text-xs text-surface-400">
                           {[user.university, user.department].filter(Boolean).join(' · ') || 'Ek bilgi yok'}
                         </div>

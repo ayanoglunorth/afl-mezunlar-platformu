@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
   const query = searchParams.get('q')?.trim().toLocaleLowerCase('tr-TR') || '';
 
   const adminClient = createAdminClient();
-  const [{ data: profilesData }, { data: privilegesData }, authUsersResult, { data: logsData }, { data: contactsData }] = await Promise.all([
+  const [{ data: profilesData }, { data: privilegesData }, authUsersResult, { data: logsData }] = await Promise.all([
     adminClient
       .from('profiles')
       .select('id, full_name, role, student_number, university, department, graduation_year, is_profile_complete, created_at')
@@ -95,7 +95,6 @@ export async function GET(request: NextRequest) {
       .select('*')
       .order('created_at', { ascending: false })
       .limit(20),
-    adminClient.from('private_user_contacts').select('user_id, phone_e164'),
   ]);
 
   const privilegeByUserId = new Map(
@@ -104,10 +103,7 @@ export async function GET(request: NextRequest) {
   const emailByUserId = new Map(
     (authUsersResult.data?.users || []).map((user) => [user.id, user.email || null]),
   );
-  const phoneByUserId = new Map(
-    ((contactsData || []) as { user_id: string; phone_e164: string }[])
-      .map((contact) => [contact.user_id, contact.phone_e164]),
-  );
+
 
   const users = ((profilesData || []) as AdminUserRow[])
     .map((profile) => {
@@ -118,7 +114,7 @@ export async function GET(request: NextRequest) {
         is_platform_admin: profile.role === 'admin' || Boolean(adminPrivilege),
         can_manage_admins: Boolean(adminPrivilege?.can_manage_admins),
         email: emailByUserId.get(profile.id) || null,
-        phone: phoneByUserId.get(profile.id) || null,
+
       };
     })
     .filter((user) => {
@@ -126,7 +122,7 @@ export async function GET(request: NextRequest) {
       return [
         user.full_name,
         user.email,
-        user.phone,
+
         user.student_number,
         user.university,
         user.department,
