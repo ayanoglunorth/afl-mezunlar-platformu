@@ -8,6 +8,7 @@ type Job = {
   recipient_id: string;
   conversation_kind: 'social' | 'mentorship';
   conversation_id: string;
+  attempt_count: number;
 };
 
 function siteUrl() {
@@ -26,13 +27,7 @@ export async function POST(request: Request) {
   if (!resendApiKey || !emailFrom) return Response.json({ error: 'email is not configured' }, { status: 503 });
 
   const supabase = createAdminClient();
-  const { data: jobs, error } = await supabase
-    .from('notification_jobs')
-    .select('id, recipient_id, conversation_kind, conversation_id')
-    .in('status', ['pending', 'failed'])
-    .lte('scheduled_for', new Date().toISOString())
-    .order('scheduled_for')
-    .limit(25);
+  const { data: jobs, error } = await supabase.rpc('claim_due_notification_jobs', { p_limit: 25 });
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
   let sent = 0;
@@ -48,7 +43,14 @@ export async function POST(request: Request) {
       continue;
     }
     const email = recipient.user?.email;
-    if (!email) continue;
+    if (!email) {
+      await supabase.from('notification_jobs').update({
+        status: 'cancelled',
+        cancelled_at: new Date().toISOString(),
+        last_error: 'Recipient email is missing.',
+      }).eq('id', job.id).eq('status', 'processing');
+      continue;
+    }
     const href = job.conversation_kind === 'social' ? `/sohbet/genel/${job.conversation_id}` : `/sohbet/${job.conversation_id}`;
     const text = unread[0].content.length > 160 ? `${unread[0].content.slice(0, 160)}...` : unread[0].content;
     const response = await fetch('https://api.resend.com/emails', {
@@ -56,10 +58,21 @@ export async function POST(request: Request) {
       body: JSON.stringify({ from: emailFrom, to: email, subject: 'AFL Mezun Platformu: yeni mesajların var', html: `<p>${unread.length > 1 ? `${unread.length}+` : 'Yeni'} okunmamış mesajın var.</p><p>${text.replace(/[<>&]/g, '')}</p><p><a href="${siteUrl()}${href}">Sohbeti aç</a></p>` }),
     });
     if (response.ok) {
-      await supabase.from('notification_jobs').update({ status: 'sent', sent_at: new Date().toISOString(), attempt_count: 1, last_error: null }).eq('id', job.id);
+      await supabase.from('notification_jobs').update({
+        status: 'sent',
+        sent_at: new Date().toISOString(),
+        locked_at: null,
+        last_error: null,
+      }).eq('id', job.id).eq('status', 'processing');
       sent += 1;
     } else {
-      await supabase.from('notification_jobs').update({ status: 'failed', attempt_count: 1, last_error: await response.text() }).eq('id', job.id);
+      const retryMinutes = Math.min(60, Math.max(5, 2 ** Math.min(job.attempt_count, 5)));
+      await supabase.from('notification_jobs').update({
+        status: 'failed',
+        locked_at: null,
+        scheduled_for: new Date(Date.now() + retryMinutes * 60_000).toISOString(),
+        last_error: (await response.text()).slice(0, 2000),
+      }).eq('id', job.id).eq('status', 'processing');
     }
   }
   return Response.json({ processed: jobs?.length || 0, sent });

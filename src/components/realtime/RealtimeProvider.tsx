@@ -67,7 +67,12 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     async function load() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
-        if (active) { setProfile(null); setLoading(false); }
+        if (active) {
+          setProfile(null);
+          setOnlineIds(new Set());
+          setUnreadMessages(0);
+          setLoading(false);
+        }
         return;
       }
       const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
@@ -78,10 +83,13 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, [supabase]);
 
-  useEffect(() => { void refreshInbox(); }, [refreshInbox]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void refreshInbox(), 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshInbox]);
 
   useEffect(() => {
-    if (!profile) { setOnlineIds(new Set()); return; }
+    if (!profile) return;
     const channel = supabase.channel('platform-presence', { config: { presence: { key: profile.id } } });
     const sync = () => setOnlineIds(new Set(Object.keys(channel.presenceState())));
     channel.on('presence', { event: 'sync' }, sync).on('presence', { event: 'join' }, sync).on('presence', { event: 'leave' }, sync)

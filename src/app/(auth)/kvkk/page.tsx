@@ -74,6 +74,7 @@ export default function KvkkPage() {
                     <ul className="text-sm space-y-2 list-disc pl-5 text-surface-600">
                       <li>Ad ve Soyad</li>
                       <li>E-posta adresi</li>
+                      <li>SMS ile doğrulanmış telefon numarası (yalnızca yetkili yöneticiler tarafından erişilebilir)</li>
                     </ul>
                   </div>
                   <div className="bg-surface-50 p-5 rounded-2xl border border-surface-100">
@@ -114,6 +115,7 @@ export default function KvkkPage() {
               <div className="prose prose-surface max-w-none text-surface-600 space-y-4 leading-relaxed">
                 <ul className="list-disc pl-5 space-y-2">
                   <li><strong>Kayıt ve Doğrulama:</strong> Platforma sadece gerçek Macide-Ramiz Taşkınlar Fen Lisesi mensuplarının katılmasını sağlamak amacıyla kimlik ve eğitim bilgilerinin doğrulanması.</li>
+                  <li><strong>Hesap Güvenliği ve Suistimal İncelemesi:</strong> SMS doğrulamasıyla sahte veya başkası adına açılan hesapların önlenmesi; gerekli hâllerde yalnızca yetkili yöneticilerce olay incelemesi yapılması.</li>
                   <li><strong>Hizmetlerin Yürütülmesi:</strong> Mezun ağı iletişimi, mentorluk eşleştirmeleri ve kariyer fırsatlarının paylaşılabilmesi için gerekli altyapının sağlanması.</li>
                   <li><strong>İletişim:</strong> Platform ile ilgili güncellemeler, duyurular ve bilgilendirmelerin yapılabilmesi.</li>
                   <li><strong>Güvenlik ve Yasal Yükümlülükler:</strong> Bilişim sistemleri güvenliğinin sağlanması, yetkili kamu kurum ve kuruluşlarına mevzuattan kaynaklı bilgi verilmesi ve muhtemel hukuki uyuşmazlıklarda delil olarak kullanılması.</li>
@@ -138,6 +140,7 @@ export default function KvkkPage() {
                   <li>Yasal zorunluluklar çerçevesinde yetkili kamu kurumlarıyla,</li>
                   <li>Olası hukuki uyuşmazlıklarda hukuki danışmanlarımız ve mahkemelerle,</li>
                   <li>Platformun kesintisiz ve güvenli çalışabilmesi için teknik altyapı hizmeti aldığımız güvenilir teknoloji iş ortaklarıyla (sunucu, veri tabanı, bulut hizmet sağlayıcıları) gizlilik sözleşmeleri çerçevesinde</li>
+                  <li>Telefon doğrulama SMS'inin gönderilebilmesi için, yalnızca bu işlemle sınırlı olarak SMS doğrulama hizmet sağlayıcısıyla</li>
                 </ul>
                 <p>paylaşılabilir. Verileriniz yurtiçi sunucularda muhafaza edilmektedir.</p>
               </div>

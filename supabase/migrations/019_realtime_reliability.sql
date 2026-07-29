@@ -93,7 +93,8 @@ BEGIN
   UPDATE mentorship_requests SET status = 'accepted', responded_at = NOW() WHERE id = request_id;
   INSERT INTO mentorship_conversations (request_id, student_id, mentor_id)
   VALUES (target_request.id, target_request.student_id, target_request.mentor_id)
-  ON CONFLICT (request_id) DO UPDATE SET last_message_at = mentorship_conversations.last_message_at
+  ON CONFLICT ON CONSTRAINT mentorship_conversations_request_id_key
+  DO UPDATE SET last_message_at = mentorship_conversations.last_message_at
   RETURNING id INTO conversation_id;
   RETURN conversation_id;
 END;

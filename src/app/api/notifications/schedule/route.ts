@@ -46,6 +46,12 @@ export async function POST(request: Request) {
   const { data: { user } } = await userSupabase.auth.getUser();
   if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
+  // Message email jobs are created in the same database transaction as the
+  // message INSERT. The browser request is retained for backward compatibility.
+  if (body.kind === 'social_message' || body.kind === 'mentorship_message') {
+    return Response.json({ queued: true });
+  }
+
   const supabase = createAdminClient();
   const { data: existing } = await supabase
     .from('message_email_notifications')
@@ -58,7 +64,7 @@ export async function POST(request: Request) {
 
   let source: NotificationSource | null = null;
 
-  if (body.kind === 'social_message') {
+  if ((body.kind as NotificationKind) === 'social_message') {
     const { data: message } = await supabase.from('messages').select('*').eq('id', body.sourceId).maybeSingle();
     if (!message || message.sender_id !== user.id || message.is_read) return Response.json({ skipped: true });
 
@@ -76,7 +82,7 @@ export async function POST(request: Request) {
       preview: message.content,
       href: `/sohbet/genel/${room.id}`,
     };
-  } else if (body.kind === 'mentorship_message') {
+  } else if ((body.kind as NotificationKind) === 'mentorship_message') {
     const { data: message } = await supabase.from('mentorship_messages').select('*').eq('id', body.sourceId).maybeSingle();
     if (!message || message.sender_id !== user.id || message.is_read) return Response.json({ skipped: true });
 

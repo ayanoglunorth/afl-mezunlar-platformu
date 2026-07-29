@@ -74,6 +74,13 @@ export function calculateMentorshipRecommendation(
   activeStudentCount: number,
 ): MentorshipRecommendation | null {
   if (student.role !== 'student' || mentor.role !== 'alumni') return null;
+  const mentorCapacity = mentor.mentorship_capacity || 5;
+  if (
+    !mentor.is_profile_complete
+    || !mentor.is_verified
+    || mentor.mentorship_availability !== 'active'
+    || activeStudentCount >= mentorCapacity
+  ) return null;
 
   const reasons: string[] = [];
   let score = 0;
@@ -103,17 +110,12 @@ export function calculateMentorshipRecommendation(
     reasons.push('Çalışma ve sektör deneyimi sinyali var');
   }
 
-  if (mentor.mentorship_availability === 'unavailable') {
-    score -= 30;
-    reasons.push('Şu an uygun olmadığını belirtmiş');
-  }
-
-  if (activeStudentCount >= 5) {
+  if (activeStudentCount >= mentorCapacity) {
     score -= 50;
     reasons.push('Tercih mentorluğu kapasitesi dolu');
   } else {
     score += Math.max(0, 10 - activeStudentCount * 2);
-    reasons.push(`${5 - activeStudentCount} öğrenci kapasitesi uygun`);
+    reasons.push(`${mentorCapacity - activeStudentCount} öğrenci kapasitesi uygun`);
   }
 
   if (score <= 0 && reasons.length === 0) return null;
@@ -123,7 +125,7 @@ export function calculateMentorshipRecommendation(
     score,
     reasons: reasons.slice(0, 4),
     activeStudentCount,
-    isAtCapacity: activeStudentCount >= 5,
+    isAtCapacity: activeStudentCount >= mentorCapacity,
   };
 }
 

@@ -1,6 +1,9 @@
 import { updateSession } from '@/lib/supabase/middleware';
 import { type NextRequest } from 'next/server';
 
+// Cloudflare/OpenNext currently requires Edge Middleware. Next.js 16 recommends
+// Proxy for Node deployments, but its Node.js runtime is not supported by the
+// deployed adapter yet.
 export async function middleware(request: NextRequest) {
   return await updateSession(request);
 }

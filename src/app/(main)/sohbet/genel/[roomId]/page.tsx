@@ -9,6 +9,7 @@ import { repairTurkishText } from '@/lib/turkish-text';
 import { getInitials, timeAgo } from '@/lib/utils';
 import type { ChatRoom, Message, Profile } from '@/types/database';
 import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
+import { ChatModerationActions } from '@/components/chat/ChatModerationActions';
 
 const INITIAL_MESSAGE_LIMIT = 100;
 
@@ -131,6 +132,21 @@ export default function GeneralChatPage() {
     };
   }, [markIncomingMessagesRead, roomId, scrollToBottom, supabase, userId]);
 
+  useEffect(() => {
+    if (!userId) return;
+    const markWhenVisible = () => {
+      if (document.visibilityState === 'visible' && document.hasFocus()) {
+        void markIncomingMessagesRead(userId);
+      }
+    };
+    document.addEventListener('visibilitychange', markWhenVisible);
+    window.addEventListener('focus', markWhenVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', markWhenVisible);
+      window.removeEventListener('focus', markWhenVisible);
+    };
+  }, [markIncomingMessagesRead, userId]);
+
   async function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!content.trim() || !userId || !room) return;
@@ -208,6 +224,14 @@ export default function GeneralChatPage() {
             {[otherProfile.university, otherProfile.department || otherProfile.field_of_study].filter(Boolean).join(' · ') || 'AFL Mezunlar Platformu'}
           </p>
         </div>
+        <ChatModerationActions
+          kind="social"
+          conversationId={room.id}
+          otherUserId={otherProfile.id}
+          otherUserName={otherProfile.full_name}
+          messages={messages}
+          onNotice={(type, message) => setNotice({ type, message })}
+        />
       </div>
 
       {notice && (

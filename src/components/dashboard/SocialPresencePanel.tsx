@@ -149,6 +149,31 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
   }, [loadPeople, profile.id, supabase]);
 
   useEffect(() => {
+    const onlineProfileIds = [...platformOnlineIds].filter((id) => id !== profile.id);
+    if (onlineProfileIds.length === 0) return;
+
+    let active = true;
+    void supabase
+      .from('profiles')
+      .select('id, full_name, nickname, role, university, department, field_of_study, current_grade, target_field, bio, graduation_year, company_name, work_title, linkedin_url, avatar_url, updated_at')
+      .in('id', onlineProfileIds)
+      .eq('is_profile_complete', true)
+      .then(({ data }: { data: SocialProfile[] | null }) => {
+        if (!active || !data) return;
+        const onlineProfiles = data as SocialProfile[];
+        const onlineProfileSet = new Set(onlineProfiles.map((item) => item.id));
+        setPeople((current) => [
+          ...onlineProfiles,
+          ...current.filter((item) => !onlineProfileSet.has(item.id)),
+        ].slice(0, 50));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [platformOnlineIds, profile.id, supabase]);
+
+  useEffect(() => {
     function handleOutsideClick(event: globalThis.MouseEvent) {
       if (!menuRef.current?.contains(event.target as Node)) {
         setMenuPerson(null);

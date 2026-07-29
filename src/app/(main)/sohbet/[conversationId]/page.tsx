@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { MentorshipConversation, MentorshipMessage, MentorshipRequest, MentorshipReview, Profile } from '@/types/database';
 import { getInitials, timeAgo } from '@/lib/utils';
 import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
+import { ChatModerationActions } from '@/components/chat/ChatModerationActions';
 
 const CONTACT_PATTERN = /(\b[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}\b)|(\+?\d[\d\s().-]{7,}\d)|(https?:\/\/|www\.)/i;
 const INITIAL_MESSAGE_LIMIT = 100;
@@ -145,6 +146,21 @@ export default function ChatRoomPage() {
       supabase.removeChannel(channel);
     };
   }, [conversationId, markIncomingMessagesRead, scrollToBottom, supabase, userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const markWhenVisible = () => {
+      if (document.visibilityState === 'visible' && document.hasFocus()) {
+        void markIncomingMessagesRead(userId);
+      }
+    };
+    document.addEventListener('visibilitychange', markWhenVisible);
+    window.addEventListener('focus', markWhenVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', markWhenVisible);
+      window.removeEventListener('focus', markWhenVisible);
+    };
+  }, [markIncomingMessagesRead, userId]);
 
   async function handleSend(event: React.FormEvent) {
     event.preventDefault();
@@ -284,6 +300,14 @@ export default function ChatRoomPage() {
             {otherProfile.university || otherProfile.field_of_study || 'AFL tercih mentoru'}
           </p>
         </div>
+        <ChatModerationActions
+          kind="mentorship"
+          conversationId={conversation.id}
+          otherUserId={otherProfile.id}
+          otherUserName={otherProfile.full_name}
+          messages={messages}
+          onNotice={(type, message) => setNotice({ type, message })}
+        />
         {isCompleted ? (
           <span className="badge bg-emerald-500/10 text-emerald-600">Tamamlandı</span>
         ) : (

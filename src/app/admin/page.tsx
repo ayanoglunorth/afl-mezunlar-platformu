@@ -109,6 +109,107 @@ export default async function AdminDashboard() {
           <MentorshipReviews />
         </div>
       </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="card space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-surface-900">Sohbet Değerlendirmeleri</h2>
+            <p className="mt-1 text-sm text-surface-500">Her iki tarafın sohbet ekranından bıraktığı özel puan ve notlar.</p>
+          </div>
+          <ConversationReviews />
+        </div>
+        <div className="card space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-surface-900">Mesaj Şikâyetleri</h2>
+            <p className="mt-1 text-sm text-surface-500">Seçilen mesajların olay anındaki kopyalarıyla birlikte.</p>
+          </div>
+          <MessageReports />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function ConversationReviews() {
+  const supabase = createAdminClient();
+  const { data: reviews } = await supabase
+    .from('conversation_reviews')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(20);
+  if (!reviews?.length) return <p className="text-sm text-surface-500">Henüz sohbet değerlendirmesi yok.</p>;
+
+  const profileIds = Array.from(new Set(
+    reviews.flatMap((review) => [review.reviewer_id as string, review.reviewed_user_id as string]),
+  ));
+  const { data: profiles } = await supabase.from('profiles').select('id, full_name').in('id', profileIds);
+  const names = new Map(((profiles || []) as Pick<Profile, 'id' | 'full_name'>[]).map((profile) => [profile.id, profile.full_name]));
+
+  return (
+    <div className="max-h-[34rem] space-y-3 overflow-y-auto pr-1">
+      {reviews.map((review) => (
+        <article key={review.id} className="rounded-xl border border-surface-200 bg-surface-50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-surface-900">
+              {names.get(review.reviewer_id) || 'Kullanıcı'} → {names.get(review.reviewed_user_id) || 'Kullanıcı'}
+            </p>
+            <span className="badge badge-brand">{review.rating}/5</span>
+          </div>
+          {review.note && <p className="mt-2 whitespace-pre-wrap text-sm text-surface-600">{review.note}</p>}
+          <p className="mt-2 text-[11px] uppercase tracking-wide text-surface-400">
+            {review.conversation_kind === 'social' ? 'Sosyal sohbet' : 'Mentorluk sohbeti'}
+          </p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+async function MessageReports() {
+  const supabase = createAdminClient();
+  const { data: reports } = await supabase
+    .from('message_reports')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(20);
+  if (!reports?.length) return <p className="text-sm text-surface-500">Henüz mesaj şikâyeti yok.</p>;
+
+  const reportIds = reports.map((report) => report.id as string);
+  const profileIds = Array.from(new Set(
+    reports.flatMap((report) => [report.reporter_id as string, report.reported_user_id as string]),
+  ));
+  const [{ data: snapshots }, { data: profiles }] = await Promise.all([
+    supabase.from('reported_messages').select('*').in('report_id', reportIds).order('message_created_at'),
+    supabase.from('profiles').select('id, full_name').in('id', profileIds),
+  ]);
+  const names = new Map(((profiles || []) as Pick<Profile, 'id' | 'full_name'>[]).map((profile) => [profile.id, profile.full_name]));
+  const messagesByReport = new Map<string, { message_id: string; content_snapshot: string }[]>();
+  for (const snapshot of snapshots || []) {
+    const current = messagesByReport.get(snapshot.report_id) || [];
+    current.push(snapshot);
+    messagesByReport.set(snapshot.report_id, current);
+  }
+
+  return (
+    <div className="max-h-[34rem] space-y-3 overflow-y-auto pr-1">
+      {reports.map((report) => (
+        <article key={report.id} className="rounded-xl border border-red-100 bg-red-50/50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-surface-900">
+              {names.get(report.reporter_id) || 'Kullanıcı'} → {names.get(report.reported_user_id) || 'Kullanıcı'}
+            </p>
+            <span className="rounded-lg bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">{report.status}</span>
+          </div>
+          {report.note && <p className="mt-2 text-sm text-surface-600">{report.note}</p>}
+          <div className="mt-3 space-y-2">
+            {(messagesByReport.get(report.id) || []).map((message) => (
+              <blockquote key={message.message_id} className="rounded-lg border border-red-100 bg-white px-3 py-2 text-sm text-surface-700">
+                {message.content_snapshot}
+              </blockquote>
+            ))}
+          </div>
+        </article>
+      ))}
     </div>
   );
 }

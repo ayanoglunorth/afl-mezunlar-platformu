@@ -321,16 +321,14 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <div className="space-y-8 max-w-3xl mx-auto py-8">
-        <div className="flex items-center gap-6">
-          <div className="skeleton w-20 h-20 rounded-3xl" />
-          <div className="space-y-3">
-            <div className="skeleton h-8 w-48 rounded-lg" />
-            <div className="skeleton h-5 w-24 rounded-md" />
-          </div>
+      <div className="mx-auto flex min-h-[55dvh] max-w-3xl items-center justify-center" aria-live="polite">
+        <div className="flex items-center gap-3 rounded-2xl border border-surface-200 bg-white px-5 py-4 text-sm font-medium text-surface-600 shadow-sm">
+          <svg className="h-5 w-5 animate-spin text-brand-600" viewBox="0 0 24 24" aria-hidden="true">
+            <circle className="opacity-20" cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="3" />
+            <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="3" />
+          </svg>
+          Profil bilgileri hazırlanıyor
         </div>
-        <div className="skeleton h-[200px] w-full rounded-3xl" />
-        <div className="skeleton h-[200px] w-full rounded-3xl" />
       </div>
     );
   }

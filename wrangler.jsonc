@@ -1,6 +1,6 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"main": ".open-next/worker.js",
+	"main": "cloudflare-worker.js",
 	"name": "afl-mezunlar-platformu",
 	"compatibility_date": "2026-07-27",
 	"compatibility_flags": [
@@ -34,5 +34,10 @@
 		// Enable image optimization
 		// see https://opennext.js.org/cloudflare/howtos/image
 		"binding": "IMAGES"
+	},
+	"triggers": {
+		"crons": [
+			"* * * * *"
+		]
 	}
 }

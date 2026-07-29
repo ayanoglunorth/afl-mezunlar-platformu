@@ -83,8 +83,8 @@ export default function MatchingPage() {
     return new Map(requests.map((request) => [request.mentor_id, request]));
   }, [requests]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       setLoading(false);
@@ -184,6 +184,33 @@ export default function MatchingPage() {
     }, 0);
     return () => window.clearTimeout(timeout);
   }, [loadData]);
+
+  useEffect(() => {
+    let refreshTimer: number | null = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => void loadData(false), 180);
+    };
+    const channel = supabase
+      .channel('matching-live-updates')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_requests' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_conversations' }, scheduleRefresh)
+      .subscribe((status: string) => {
+        if (status === 'SUBSCRIBED') scheduleRefresh();
+      });
+
+    const catchUp = () => {
+      if (document.visibilityState === 'visible') scheduleRefresh();
+    };
+    document.addEventListener('visibilitychange', catchUp);
+    window.addEventListener('focus', catchUp);
+    return () => {
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      document.removeEventListener('visibilitychange', catchUp);
+      window.removeEventListener('focus', catchUp);
+      void supabase.removeChannel(channel);
+    };
+  }, [loadData, supabase]);
 
   async function saveTargets() {
     if (!profile) return;
