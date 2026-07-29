@@ -36,6 +36,7 @@ export default function GeneralChatPage() {
   }, []);
 
   const markIncomingMessagesRead = useCallback(async (currentUserId: string) => {
+    if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
     const { data, error } = await supabase
       .from('messages')
       .update({ is_read: true })

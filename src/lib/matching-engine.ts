@@ -133,6 +133,7 @@ export function generateMentorshipRecommendations(
   activeCountsByMentorId: Map<string, number>,
 ) {
   return mentors
+    .filter((mentor) => mentor.is_profile_complete && mentor.is_verified && mentor.mentorship_availability === 'active' && (activeCountsByMentorId.get(mentor.id) || 0) < (mentor.mentorship_capacity || 5))
     .map((mentor) => calculateMentorshipRecommendation(student, mentor, activeCountsByMentorId.get(mentor.id) || 0))
     .filter((item): item is MentorshipRecommendation => Boolean(item))
     .sort((a, b) => b.score - a.score);

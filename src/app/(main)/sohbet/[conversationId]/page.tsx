@@ -40,6 +40,7 @@ export default function ChatRoomPage() {
 
   const markIncomingMessagesRead = useCallback(async (currentUserId: string) => {
     if (!currentUserId) return;
+    if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
 
     const { data, error } = await supabase
       .from('mentorship_messages')

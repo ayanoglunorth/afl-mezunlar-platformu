@@ -8,7 +8,7 @@ import { repairTurkishText } from '@/lib/turkish-text';
 import { getInitials, timeAgo } from '@/lib/utils';
 import type { ChatRoom, Match, Profile } from '@/types/database';
 import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
-import { startSocialPresence, subscribeSocialPresence } from '@/lib/social-presence';
+import { useRealtime } from '@/components/realtime/RealtimeProvider';
 
 type SocialProfile = Pick<
   Profile,
@@ -60,8 +60,8 @@ function getRequestNote(match?: SocialMatch) {
 
 export function SocialPresencePanel({ profile }: { profile: Profile }) {
   const supabase = useMemo(() => createClient(), []);
+  const { onlineIds: platformOnlineIds } = useRealtime();
   const [people, setPeople] = useState<SocialProfile[]>([]);
-  const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [matchByUser, setMatchByUser] = useState<Map<string, SocialMatch>>(new Map());
   const [roomByUser, setRoomByUser] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -131,11 +131,6 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
 
     return () => window.clearTimeout(timeout);
   }, [loadPeople]);
-
-  useEffect(() => {
-    startSocialPresence(supabase, profile);
-    return subscribeSocialPresence(setOnlineIds);
-  }, [profile, supabase]);
 
   useEffect(() => {
     const refresh = () => {
@@ -275,6 +270,7 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
     return 'Mesaj isteği gönderilebilir';
   }
 
+  const onlineIds = useMemo(() => new Set([...platformOnlineIds].filter((id) => id !== profile.id)), [platformOnlineIds, profile.id]);
   const onlineCount = onlineIds.size;
   const visiblePeople = [...people]
     .sort((first, second) => Number(onlineIds.has(second.id)) - Number(onlineIds.has(first.id)))

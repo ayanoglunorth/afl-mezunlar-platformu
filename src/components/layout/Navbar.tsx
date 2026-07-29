@@ -9,7 +9,7 @@ import { BellRinging, ChatCircleText } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
 import { getInitials } from '@/lib/utils';
 import { SiteNotice } from '@/components/ui/SiteNotice';
-import { startSocialPresence } from '@/lib/social-presence';
+import { useRealtime } from '@/components/realtime/RealtimeProvider';
 
 type NavItem = {
   label: string;
@@ -50,6 +50,7 @@ type MessageToast = {
 export function Navbar() {
   const pathname = usePathname();
   const supabase = useMemo(() => createClient(), []);
+  const { unreadMessages: sharedUnreadMessages } = useRealtime();
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const toastTimeoutRef = useRef<number | null>(null);
   const generalRoomIdsRef = useRef<Set<string>>(new Set());
@@ -64,6 +65,10 @@ export function Navbar() {
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [notice, setNotice] = useState('');
   const [messageToast, setMessageToast] = useState<MessageToast | null>(null);
+
+  useEffect(() => {
+    setUnreadMessages(sharedUnreadMessages);
+  }, [sharedUnreadMessages]);
 
   const showMessageToast = useCallback((toast: Omit<MessageToast, 'id'>) => {
     if (pathname.startsWith('/mesajlar')) return;
@@ -160,13 +165,10 @@ export function Navbar() {
   }, [refreshUnreadMessages, supabase]);
 
   useEffect(() => {
-    if (!profile) return;
-
-    startSocialPresence(supabase, profile);
-  }, [profile, supabase]);
-
-  useEffect(() => {
-    if (!profile) return;
+    // Inbox events now live in RealtimeProvider so every page shares one
+    // subscription and one canonical unread refresh.
+    const legacyNavbarSubscriptionDisabled = true;
+    if (!profile || legacyNavbarSubscriptionDisabled) return;
 
     const refresh = () => {
       void refreshUnreadMessages(profile.id);
@@ -181,8 +183,6 @@ export function Navbar() {
           const message = payload.new;
           if (message.sender_id === profile.id) return;
 
-          setUnreadMessages((current) => current + 1);
-          setUnreadMessages((current) => current + 1);
           setUnreadMessages((current) => current + 1);
           showMessageToast({
             title: 'Yeni mesaj',
