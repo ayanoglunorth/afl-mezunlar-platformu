@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   if (!hasServiceRoleKey()) return Response.json({ error: 'notification worker is not configured' }, { status: 503 });
 
   const supabase = await createAdminClientAsync();
-  const { data: jobs, error } = await supabase.rpc('claim_due_notification_jobs', { p_limit: 25 });
+  const { data: jobs, error } = await supabase.rpc('claim_due_notification_jobs', { p_limit: 5 });
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
   let sent = 0;

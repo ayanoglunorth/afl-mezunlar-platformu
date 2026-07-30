@@ -365,6 +365,14 @@ export type Database = {
         Args: { p_user_id?: string };
         Returns: boolean;
       };
+      admin_count_alumni_registry: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
+      admin_list_alumni_registry: {
+        Args: { p_limit?: number };
+        Returns: (AlumniRegistryEntry & { has_account: boolean })[];
+      };
     };
     Enums: {
       [_ in never]: never;

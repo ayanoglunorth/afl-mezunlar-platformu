@@ -29,7 +29,8 @@ const EXPECTATIONS = [
 
 const TARGET_FIELDS = ['Sayısal', 'Eşit Ağırlık', 'Sözel', 'Dil'];
 const STUDENT_GRADES = ['9. Sınıf', '10. Sınıf', '11. Sınıf', '12. Sınıf', 'Mezun'];
-const EDUCATION_STATUS_OPTIONS = ['Hazırlık', '1. Sınıf', '2. Sınıf', '3. Sınıf', '4. Sınıf', '5. Sınıf', '6. Sınıf', 'Yüksek Lisans / Doktora', 'Mezun'];
+const YKS_RETAKE_EDUCATION_STATUS = 'Sınava tekrar hazırlanıyorum.';
+const EDUCATION_STATUS_OPTIONS = [YKS_RETAKE_EDUCATION_STATUS, 'Hazırlık', '1. Sınıf', '2. Sınıf', '3. Sınıf', '4. Sınıf', '5. Sınıf', '6. Sınıf', 'Yüksek Lisans / Doktora', 'Mezun'];
 const PROFILE_CATALOGS = {
   universities: allUniversities,
   departments: allDepartments,
@@ -61,6 +62,14 @@ function statusClass(status: MentorshipRequest['status']) {
   if (status === 'pending') return 'bg-amber-500/10 text-amber-600';
   if (status === 'completed') return 'bg-emerald-500/10 text-emerald-600';
   return 'badge-neutral';
+}
+
+function isMentorSeeker(profile: Profile) {
+  return profile.role === 'student' || profile.education_status === YKS_RETAKE_EDUCATION_STATUS;
+}
+
+function isMentorProfile(profile: Profile) {
+  return profile.role === 'alumni' && profile.education_status !== YKS_RETAKE_EDUCATION_STATUS;
 }
 
 export default function MatchingPage() {
@@ -109,7 +118,7 @@ export default function MatchingPage() {
     setTargetUniversities(currentProfile.target_universities || []);
     setExpectations(currentProfile.mentorship_expectations || []);
 
-    if (currentProfile.role === 'student') {
+    if (isMentorSeeker(currentProfile)) {
       const [{ data: mentorsData }, { data: requestData }, { data: activeData }, { data: conversationsData }] = await Promise.all([
         supabase.from('profiles').select('*').eq('role', 'alumni'),
         supabase.from('mentorship_requests').select('*').eq('student_id', user.id).order('created_at', { ascending: false }),
@@ -126,7 +135,9 @@ export default function MatchingPage() {
         ((conversationsData || []) as MentorshipConversation[]).map((conversation) => [conversation.request_id, conversation.id])
       );
 
-      const cleanedMentors = ((mentorsData || []) as Profile[]).map((mentor) => sanitizeProfile(mentor, PROFILE_CATALOGS));
+      const cleanedMentors = ((mentorsData || []) as Profile[])
+        .map((mentor) => sanitizeProfile(mentor, PROFILE_CATALOGS))
+        .filter(isMentorProfile);
       setRecommendations(generateMentorshipRecommendations(currentProfile, cleanedMentors, activeCounts));
       setRequests(((requestData || []) as MentorshipRequest[]).map((request) => ({
         ...request,
@@ -333,7 +344,7 @@ export default function MatchingPage() {
     );
   }
 
-  if (profile.role === 'alumni') {
+  if (profile.role === 'alumni' && !isMentorSeeker(profile)) {
     const activeCount = requests.filter((request) => request.status === 'accepted').length;
     return (
       <div className="space-y-8 fade-in">

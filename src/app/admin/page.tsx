@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminActionLabel } from '@/lib/admin-audit';
 import { AdminDirectoryPanels, type AdminDirectoryUser, type AdminRegistryEntry } from './AdminDirectoryPanels';
-import type { AdminAuditLog, AlumniRegistryEntry, Profile } from '@/types/database';
+import type { AdminAuditLog, Profile } from '@/types/database';
 
 export default async function AdminDashboard() {
   const supabase = await createClient();
@@ -12,7 +12,7 @@ export default async function AdminDashboard() {
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'alumni'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'teacher'),
-    supabase.from('alumni_registry').select('id', { count: 'exact', head: true }),
+    supabase.rpc('admin_count_alumni_registry'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'alumni').eq('is_verified', false),
     supabase.from('mentorship_requests').select('id', { count: 'exact', head: true }).eq('status', 'accepted'),
     supabase.from('forum_threads').select('id', { count: 'exact', head: true }),
@@ -24,39 +24,21 @@ export default async function AdminDashboard() {
   const students = results[1]?.count ?? 0;
   const alumni = results[2]?.count ?? 0;
   const teachers = results[3]?.count ?? 0;
-  const registryCount = results[4]?.count ?? 0;
+  const registryCount = Number(results[4]?.data ?? 0);
   const pendingAlumni = results[5]?.count ?? 0;
   const activeMentorships = results[6]?.count ?? 0;
   const totalThreads = results[7]?.count ?? 0;
   const totalMentorshipRequests = results[8]?.count ?? 0;
   const privilegeAdmins = results[9]?.count ?? 0;
-  const [{ data: directoryProfiles }, { data: registryData }, { data: alumniProfiles }] = await Promise.all([
+  const [{ data: directoryProfiles }, { data: registryData }] = await Promise.all([
     supabase
       .from('profiles')
       .select('id, full_name, role, student_number, university, department, graduation_year')
       .order('full_name', { ascending: true })
       .limit(1000),
-    supabase
-      .from('alumni_registry')
-      .select('*')
-      .order('full_name', { ascending: true })
-      .limit(1000),
-    supabase
-      .from('profiles')
-      .select('id, student_number')
-      .eq('role', 'alumni')
-      .not('student_number', 'is', null)
-      .limit(1000),
+    supabase.rpc('admin_list_alumni_registry', { p_limit: 1000 }),
   ]);
-  const alumniStudentNumbers = new Set(
-    ((alumniProfiles || []) as Pick<Profile, 'student_number'>[])
-      .map((profile) => profile.student_number)
-      .filter(Boolean),
-  );
-  const registryEntries = ((registryData || []) as AlumniRegistryEntry[]).map((entry) => ({
-    ...entry,
-    has_account: entry.is_claimed || Boolean(entry.claimed_by) || alumniStudentNumbers.has(entry.student_number),
-  }));
+  const registryEntries = (registryData || []) as AdminRegistryEntry[];
   const claimedCount = Math.max(alumni, registryEntries.filter((entry) => entry.has_account).length);
 
   return (
