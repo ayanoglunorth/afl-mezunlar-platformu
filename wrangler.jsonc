@@ -11,6 +11,16 @@
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"
 	},
+	"routes": [
+		{
+			"pattern": "aflmezunlar.org/*",
+			"zone_name": "aflmezunlar.org"
+		},
+		{
+			"pattern": "www.aflmezunlar.org/*",
+			"zone_name": "aflmezunlar.org"
+		}
+	],
 	"triggers": {
 		"crons": [
 			"*/5 * * * *"
