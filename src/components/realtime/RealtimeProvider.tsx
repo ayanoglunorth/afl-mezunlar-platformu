@@ -6,9 +6,11 @@ import type { Profile } from '@/types/database';
 import { createClient } from '@/lib/supabase/client';
 
 type Toast = { id: string; title: string; message: string; href: string };
+type RealtimeProfile = Pick<Profile, 'id' | 'full_name' | 'nickname' | 'role'>;
 type RealtimeContextValue = {
-  profile: Profile | null;
+  profile: RealtimeProfile | null;
   loading: boolean;
+  isPlatformAdmin: boolean;
   onlineIds: Set<string>;
   unreadMessages: number;
   toast: Toast | null;
@@ -25,7 +27,8 @@ function isMessageRoute(pathname: string) {
 export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const supabase = useMemo(() => createClient(), []);
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<RealtimeProfile | null>(null);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [unreadMessages, setUnreadMessages] = useState(0);
@@ -69,14 +72,23 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         if (active) {
           setProfile(null);
+          setIsPlatformAdmin(false);
           setOnlineIds(new Set());
           setUnreadMessages(0);
           setLoading(false);
         }
         return;
       }
-      const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
-      if (active) { setProfile(data as Profile | null); setLoading(false); }
+      const [{ data }, { data: adminAccess }] = await Promise.all([
+        supabase.from('profiles').select('id, full_name, nickname, role').eq('id', user.id).maybeSingle(),
+        supabase.rpc('is_platform_admin', { p_user_id: user.id }),
+      ]);
+      if (active) {
+        const nextProfile = data as RealtimeProfile | null;
+        setProfile(nextProfile);
+        setIsPlatformAdmin(Boolean(adminAccess) || nextProfile?.role === 'admin');
+        setLoading(false);
+      }
     }
     void load();
     const { data: listener } = supabase.auth.onAuthStateChange(() => void load());
@@ -128,7 +140,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => () => { if (toastTimer.current) window.clearTimeout(toastTimer.current); }, []);
 
-  return <RealtimeContext.Provider value={{ profile, loading, onlineIds, unreadMessages, toast, dismissToast, refreshInbox }}>{children}</RealtimeContext.Provider>;
+  return <RealtimeContext.Provider value={{ profile, loading, isPlatformAdmin, onlineIds, unreadMessages, toast, dismissToast, refreshInbox }}>{children}</RealtimeContext.Provider>;
 }
 
 export function useRealtime() {

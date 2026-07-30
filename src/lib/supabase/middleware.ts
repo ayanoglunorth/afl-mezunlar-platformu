@@ -6,6 +6,43 @@ export async function updateSession(request: NextRequest) {
     request,
   });
 
+  const pathname = request.nextUrl.pathname;
+  const isAuthRoute = pathname === '/giris' || pathname === '/kayit' || pathname === '/email-dogrulama';
+  const publicRoutes = [
+    '/',
+    '/giris',
+    '/kayit',
+    '/email-dogrulama',
+    '/sifremi-unuttum',
+    '/sifre-yenile',
+    '/onay-bekliyor',
+    '/api/auth/verify-registry',
+    '/api/auth/check-student-number',
+    '/api/notifications/process',
+    '/api/notifications/schedule',
+    '/api/notifications/cancel',
+    '/api/social/message-notification',
+    '/api/mentorship/message-notification',
+    '/auth/callback',
+    '/opengraph-image',
+    '/icon.svg',
+    '/kullanici-sozlesmesi',
+    '/kvkk',
+  ];
+  const isPublicRoute = publicRoutes.some(route => pathname === route || pathname.startsWith('/auth/') || pathname.startsWith('/opengraph-image'));
+
+  // Temporarily keep the forum unavailable while mentorship flows are active.
+  const disabledRoutes = ['/forum'];
+  if (disabledRoutes.some(route => pathname === route || pathname.startsWith(`${route}/`))) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/';
+    return NextResponse.redirect(url);
+  }
+
+  if (isPublicRoute && !isAuthRoute) {
+    return supabaseResponse;
+  }
+
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -33,28 +70,6 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
-
-  // Public routes that don't require auth
-  const publicRoutes = [
-    '/',
-    '/giris',
-    '/kayit',
-    '/email-dogrulama',
-    '/sifremi-unuttum',
-    '/sifre-yenile',
-    '/onay-bekliyor',
-    '/api/auth/verify-registry',
-    '/api/auth/check-student-number',
-    '/api/notifications/process',
-    '/auth/callback',
-    '/opengraph-image',
-    '/icon.svg',
-    '/kullanici-sozlesmesi',
-    '/kvkk',
-  ];
-  const isPublicRoute = publicRoutes.some(route => pathname === route || pathname.startsWith('/auth/') || pathname.startsWith('/opengraph-image'));
-
   if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone();
     url.pathname = '/giris';
@@ -68,7 +83,8 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (user && pathname !== '/onay-bekliyor' && !pathname.startsWith('/auth/')) {
+  const isPageRoute = !pathname.startsWith('/api/');
+  if (user && isPageRoute && pathname !== '/onay-bekliyor' && !pathname.startsWith('/auth/')) {
     const { data: profile } = await supabase
       .from('profiles')
       .select('role, is_verified')
@@ -80,14 +96,6 @@ export async function updateSession(request: NextRequest) {
       url.pathname = '/onay-bekliyor';
       return NextResponse.redirect(url);
     }
-  }
-
-  // Temporarily keep the forum unavailable while mentorship flows are active.
-  const disabledRoutes = ['/forum'];
-  if (disabledRoutes.some(route => pathname === route || pathname.startsWith(`${route}/`))) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/';
-    return NextResponse.redirect(url);
   }
 
   // Admin route protection
