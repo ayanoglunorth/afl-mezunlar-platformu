@@ -18,6 +18,7 @@ export async function updateSession(request: NextRequest) {
     '/onay-bekliyor',
     '/api/auth/verify-registry',
     '/api/auth/check-student-number',
+    '/api/contact',
     '/api/notifications/process',
     '/api/notifications/schedule',
     '/api/notifications/cancel',

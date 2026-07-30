@@ -130,7 +130,7 @@ export default async function AdminDashboard() {
         <div className="card space-y-4">
           <div>
             <h2 className="text-base font-semibold text-surface-900">Dashboard Geri Bildirimleri</h2>
-            <p className="mt-1 text-sm text-surface-500">Dashboard altındaki iletişim kutusundan iletilen görüş, öneri ve geri bildirimler.</p>
+            <p className="mt-1 text-sm text-surface-500">Dashboard ve kayıt ekranındaki iletişim kutusundan iletilen görüş, öneri ve geri bildirimler.</p>
           </div>
           <DashboardFeedbacks />
         </div>
@@ -159,11 +159,15 @@ export default async function AdminDashboard() {
 
 async function DashboardFeedbacks() {
   const supabase = await createClient();
-  const { data: feedbacks } = await supabase
+  const { data: feedbacks, error } = await supabase
     .from('dashboard_feedback')
     .select('id, sender_name, sender_email, sender_role, message, status, created_at')
     .order('created_at', { ascending: false })
     .limit(20);
+
+  if (error) {
+    return <p className="text-sm text-red-600">Dashboard geri bildirimleri alınamadı: {error.message}</p>;
+  }
 
   if (!feedbacks?.length) {
     return <p className="text-sm text-surface-500">Henüz dashboard geri bildirimi yok.</p>;

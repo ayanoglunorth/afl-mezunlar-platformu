@@ -158,6 +158,9 @@ function LandingHero({ heroSerifClassName }: { heroSerifClassName: string }) {
 
       <div className="bg-surface-0 border-t border-surface-200">
         <YksTimeline />
+        <div className="pb-16">
+          <DashboardContactBox mode="registration" />
+        </div>
       </div>
     </>
   );
