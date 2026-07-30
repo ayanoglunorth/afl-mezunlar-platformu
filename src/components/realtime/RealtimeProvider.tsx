@@ -51,10 +51,11 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
   const refreshInbox = useCallback(async () => {
     if (!profile) return;
-    const [{ data: socialRooms }, { data: mentorRooms }, { count: socialRequests }] = await Promise.all([
+    const [{ data: socialRooms }, { data: mentorRooms }, { count: socialRequests }, { count: mentorshipRequests }] = await Promise.all([
       supabase.from('chat_rooms').select('id').or(`user_a.eq.${profile.id},user_b.eq.${profile.id}`).eq('is_expired', false),
       supabase.from('mentorship_conversations').select('id').or(`student_id.eq.${profile.id},mentor_id.eq.${profile.id}`),
       supabase.from('matches').select('id', { count: 'exact', head: true }).or(`user_a.eq.${profile.id},user_b.eq.${profile.id}`).eq('status', 'pending').neq('requested_by', profile.id),
+      supabase.from('mentorship_requests').select('id', { count: 'exact', head: true }).eq('mentor_id', profile.id).eq('status', 'pending'),
     ]);
     const socialIds = (socialRooms || []).map((item: { id: string }) => item.id);
     const mentorIds = (mentorRooms || []).map((item: { id: string }) => item.id);
@@ -62,7 +63,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       socialIds.length ? supabase.from('messages').select('id', { count: 'exact', head: true }).in('room_id', socialIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
       mentorIds.length ? supabase.from('mentorship_messages').select('id', { count: 'exact', head: true }).in('conversation_id', mentorIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
     ]);
-    setUnreadMessages((socialUnread || 0) + (mentorUnread || 0) + (socialRequests || 0));
+    setUnreadMessages((socialUnread || 0) + (mentorUnread || 0) + (socialRequests || 0) + (mentorshipRequests || 0));
   }, [profile, supabase]);
 
   useEffect(() => {
@@ -128,6 +129,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         if (message.sender_id !== profile.id) handleEvent(`mentor:${message.id}`, () => showToast({ title: 'Yeni mentorluk mesajı', message: message.content || 'Sana yeni bir mentorluk mesajı geldi.', href: `/sohbet/${message.conversation_id}` }));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => void refreshInbox())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_requests' }, () => void refreshInbox())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, () => void refreshInbox())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_conversations' }, () => void refreshInbox())
       .subscribe((status: string) => { if (status === 'SUBSCRIBED') void refreshInbox(); });

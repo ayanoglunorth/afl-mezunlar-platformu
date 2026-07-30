@@ -4,6 +4,40 @@ import { getAdminActionLabel } from '@/lib/admin-audit';
 import { AdminDirectoryPanels, type AdminDirectoryUser, type AdminRegistryEntry } from './AdminDirectoryPanels';
 import type { AdminAuditLog, Profile } from '@/types/database';
 
+type AdminConversationReview = {
+  id: string;
+  reviewer_id: string;
+  reviewer_name: string | null;
+  reviewed_user_id: string;
+  reviewed_user_name: string | null;
+  conversation_kind: 'social' | 'mentorship';
+  conversation_id: string;
+  rating: number;
+  note: string | null;
+  created_at: string;
+};
+
+type AdminReportMessage = {
+  message_id: string;
+  sender_id: string;
+  content_snapshot: string;
+  message_created_at: string;
+};
+
+type AdminMessageReport = {
+  id: string;
+  reporter_id: string;
+  reporter_name: string | null;
+  reported_user_id: string;
+  reported_user_name: string | null;
+  conversation_kind: 'social' | 'mentorship';
+  conversation_id: string;
+  note: string | null;
+  status: string;
+  created_at: string;
+  messages: AdminReportMessage[];
+};
+
 export default async function AdminDashboard() {
   const supabase = await createClient();
 
@@ -14,9 +48,8 @@ export default async function AdminDashboard() {
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'teacher'),
     supabase.rpc('admin_count_alumni_registry'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'alumni').eq('is_verified', false),
-    supabase.from('mentorship_requests').select('id', { count: 'exact', head: true }).eq('status', 'accepted'),
+    supabase.rpc('admin_get_mentorship_dashboard_stats'),
     supabase.from('forum_threads').select('id', { count: 'exact', head: true }),
-    supabase.from('mentorship_requests').select('id', { count: 'exact', head: true }).in('status', ['pending', 'accepted', 'completed']),
     supabase.from('admin_privileges').select('user_id', { count: 'exact', head: true }),
   ]);
 
@@ -26,10 +59,12 @@ export default async function AdminDashboard() {
   const teachers = results[3]?.count ?? 0;
   const registryCount = Number(results[4]?.data ?? 0);
   const pendingAlumni = results[5]?.count ?? 0;
-  const activeMentorships = results[6]?.count ?? 0;
+  const mentorshipStats = Array.isArray(results[6]?.data) ? results[6]?.data?.[0] : null;
+  const mentorshipStatsError = results[6]?.error?.message || null;
+  const activeMentorships = Number(mentorshipStats?.active_conversation_count ?? 0);
   const totalThreads = results[7]?.count ?? 0;
-  const totalMentorshipRequests = results[8]?.count ?? 0;
-  const privilegeAdmins = results[9]?.count ?? 0;
+  const totalMentorshipRequests = Number(mentorshipStats?.open_request_count ?? 0);
+  const privilegeAdmins = results[8]?.count ?? 0;
   const [{ data: directoryProfiles }, { data: registryData }] = await Promise.all([
     supabase
       .from('profiles')
@@ -66,7 +101,15 @@ export default async function AdminDashboard() {
           <p className={pendingAlumni > 0 ? 'mt-3 text-xs font-semibold text-orange-50' : 'mt-3 text-xs font-medium text-brand-600'}>İncele ve onayla</p>
         </Link>
         <StatCard label="Mezun Kaydı" value={registryCount} detail={`${claimedCount} hesap açmış`} />
-        <StatCard label="Aktif Mentorluk" value={activeMentorships} detail={`${totalMentorshipRequests} açık/tamamlanmış istek`} />
+        <StatCard
+          label="Aktif Mentorluk"
+          value={mentorshipStatsError ? '-' : activeMentorships}
+          detail={
+            mentorshipStatsError
+              ? `Sayaç alınamadı: ${mentorshipStatsError}`
+              : `${totalMentorshipRequests} toplam açık/tamamlanmış istek · ${activeMentorships} mesajı olan aktif sohbet`
+          }
+        />
         <StatCard label="Forum Konuları" value={totalThreads} detail="Toplam konu" />
         <StatCard label="Admin" value={privilegeAdmins} detail="Yetkili kullanıcı" />
       </div>
@@ -85,10 +128,11 @@ export default async function AdminDashboard() {
         </div>
 
         <div className="card space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-surface-900">Mentorluk Değerlendirmeleri</h2>
+          <div>
+            <h2 className="text-base font-semibold text-surface-900">Dashboard Geri Bildirimleri</h2>
+            <p className="mt-1 text-sm text-surface-500">Dashboard altındaki iletişim kutusundan iletilen görüş, öneri ve geri bildirimler.</p>
           </div>
-          <MentorshipReviews />
+          <DashboardFeedbacks />
         </div>
       </div>
 
@@ -109,13 +153,6 @@ export default async function AdminDashboard() {
         </div>
       </div>
 
-      <div className="card space-y-4">
-        <div>
-          <h2 className="text-base font-semibold text-surface-900">Dashboard Geri Bildirimleri</h2>
-          <p className="mt-1 text-sm text-surface-500">Dashboard altındaki iletişim kutusundan iletilen görüş, öneri ve geri bildirimler.</p>
-        </div>
-        <DashboardFeedbacks />
-      </div>
     </div>
   );
 }
@@ -159,26 +196,19 @@ async function DashboardFeedbacks() {
 
 async function ConversationReviews() {
   const supabase = await createClient();
-  const { data: reviews } = await supabase
-    .from('conversation_reviews')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(20);
+  const { data: reviews, error } = await supabase.rpc('admin_list_conversation_reviews', { p_limit: 20 });
+  if (error) return <p className="text-sm text-red-600">Sohbet değerlendirmeleri alınamadı: {error.message}</p>;
   if (!reviews?.length) return <p className="text-sm text-surface-500">Henüz sohbet değerlendirmesi yok.</p>;
 
-  const profileIds = Array.from(new Set(
-    reviews.flatMap((review) => [review.reviewer_id as string, review.reviewed_user_id as string]),
-  ));
-  const { data: profiles } = await supabase.from('profiles').select('id, full_name').in('id', profileIds);
-  const names = new Map(((profiles || []) as Pick<Profile, 'id' | 'full_name'>[]).map((profile) => [profile.id, profile.full_name]));
+  const typedReviews = reviews as AdminConversationReview[];
 
   return (
     <div className="max-h-[34rem] space-y-3 overflow-y-auto pr-1">
-      {reviews.map((review) => (
+      {typedReviews.map((review) => (
         <article key={review.id} className="rounded-xl border border-surface-200 bg-surface-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-surface-900">
-              {names.get(review.reviewer_id) || 'Kullanıcı'} → {names.get(review.reviewed_user_id) || 'Kullanıcı'}
+              {review.reviewer_name || 'Kullanıcı'} → {review.reviewed_user_name || 'Kullanıcı'}
             </p>
             <span className="badge badge-brand">{review.rating}/5</span>
           </div>
@@ -194,42 +224,25 @@ async function ConversationReviews() {
 
 async function MessageReports() {
   const supabase = await createClient();
-  const { data: reports } = await supabase
-    .from('message_reports')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(20);
+  const { data: reports, error } = await supabase.rpc('admin_list_message_reports', { p_limit: 20 });
+  if (error) return <p className="text-sm text-red-600">Mesaj şikâyetleri alınamadı: {error.message}</p>;
   if (!reports?.length) return <p className="text-sm text-surface-500">Henüz mesaj şikâyeti yok.</p>;
 
-  const reportIds = reports.map((report) => report.id as string);
-  const profileIds = Array.from(new Set(
-    reports.flatMap((report) => [report.reporter_id as string, report.reported_user_id as string]),
-  ));
-  const [{ data: snapshots }, { data: profiles }] = await Promise.all([
-    supabase.from('reported_messages').select('*').in('report_id', reportIds).order('message_created_at'),
-    supabase.from('profiles').select('id, full_name').in('id', profileIds),
-  ]);
-  const names = new Map(((profiles || []) as Pick<Profile, 'id' | 'full_name'>[]).map((profile) => [profile.id, profile.full_name]));
-  const messagesByReport = new Map<string, { message_id: string; content_snapshot: string }[]>();
-  for (const snapshot of snapshots || []) {
-    const current = messagesByReport.get(snapshot.report_id) || [];
-    current.push(snapshot);
-    messagesByReport.set(snapshot.report_id, current);
-  }
+  const typedReports = reports as AdminMessageReport[];
 
   return (
     <div className="max-h-[34rem] space-y-3 overflow-y-auto pr-1">
-      {reports.map((report) => (
+      {typedReports.map((report) => (
         <article key={report.id} className="rounded-xl border border-red-100 bg-red-50/50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-surface-900">
-              {names.get(report.reporter_id) || 'Kullanıcı'} → {names.get(report.reported_user_id) || 'Kullanıcı'}
+              {report.reporter_name || 'Kullanıcı'} → {report.reported_user_name || 'Kullanıcı'}
             </p>
             <span className="rounded-lg bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">{report.status}</span>
           </div>
           {report.note && <p className="mt-2 text-sm text-surface-600">{report.note}</p>}
           <div className="mt-3 space-y-2">
-            {(messagesByReport.get(report.id) || []).map((message) => (
+            {(report.messages || []).map((message) => (
               <blockquote key={message.message_id} className="rounded-lg border border-red-100 bg-white px-3 py-2 text-sm text-surface-700">
                 {message.content_snapshot}
               </blockquote>
@@ -241,48 +254,12 @@ async function MessageReports() {
   );
 }
 
-function StatCard({ label, value, detail }: { label: string; value: number; detail: string }) {
+function StatCard({ label, value, detail }: { label: string; value: number | string; detail: string }) {
   return (
     <div className="card">
       <p className="text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">{label}</p>
       <p className="mt-2 text-3xl font-bold text-surface-900">{value}</p>
       <p className="mt-3 text-xs text-surface-500">{detail}</p>
-    </div>
-  );
-}
-
-async function MentorshipReviews() {
-  const supabase = await createClient();
-  const { data: reviews } = await supabase
-    .from('mentorship_reviews')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(8);
-
-  if (!reviews || reviews.length === 0) {
-    return <p className="text-sm text-surface-500">Henüz mentorluk değerlendirmesi yok.</p>;
-  }
-
-  const profileIds = Array.from(new Set(reviews.flatMap((review) => [review.student_id, review.mentor_id])));
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('id, full_name')
-    .in('id', profileIds);
-  const profileById = new Map(((profiles || []) as Pick<Profile, 'id' | 'full_name'>[]).map((profile) => [profile.id, profile]));
-
-  return (
-    <div className="space-y-3">
-      {reviews.map((review) => (
-        <div key={review.id} className="rounded-lg border border-surface-200 bg-surface-50 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-surface-900">
-              {profileById.get(review.student_id)?.full_name || 'Öğrenci'} → {profileById.get(review.mentor_id)?.full_name || 'Mentor'}
-            </p>
-            <span className="badge badge-brand">{review.rating}/5</span>
-          </div>
-          {review.feedback && <p className="mt-2 whitespace-pre-wrap text-sm text-surface-600">{review.feedback}</p>}
-        </div>
-      ))}
     </div>
   );
 }

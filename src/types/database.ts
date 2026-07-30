@@ -369,9 +369,52 @@ export type Database = {
         Args: Record<string, never>;
         Returns: number;
       };
+      admin_get_mentorship_dashboard_stats: {
+        Args: Record<string, never>;
+        Returns: {
+          active_conversation_count: number;
+          open_request_count: number;
+        }[];
+      };
+      admin_list_conversation_reviews: {
+        Args: { p_limit?: number };
+        Returns: {
+          id: string;
+          reviewer_id: string;
+          reviewer_name: string | null;
+          reviewed_user_id: string;
+          reviewed_user_name: string | null;
+          conversation_kind: 'social' | 'mentorship';
+          conversation_id: string;
+          rating: number;
+          note: string | null;
+          created_at: string;
+        }[];
+      };
       admin_list_alumni_registry: {
         Args: { p_limit?: number };
         Returns: (AlumniRegistryEntry & { has_account: boolean })[];
+      };
+      admin_list_message_reports: {
+        Args: { p_limit?: number };
+        Returns: {
+          id: string;
+          reporter_id: string;
+          reporter_name: string | null;
+          reported_user_id: string;
+          reported_user_name: string | null;
+          conversation_kind: 'social' | 'mentorship';
+          conversation_id: string;
+          note: string | null;
+          status: string;
+          created_at: string;
+          messages: {
+            message_id: string;
+            sender_id: string;
+            content_snapshot: string;
+            message_created_at: string;
+          }[];
+        }[];
       };
     };
     Enums: {
