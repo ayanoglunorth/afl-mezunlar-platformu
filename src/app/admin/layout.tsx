@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { requirePlatformAdmin } from '@/lib/admin-auth';
+import { isAdminClientConfigError } from '@/lib/supabase/admin';
 import { AdminNavActions } from './AdminNavActions';
 import { SiteNotice } from '@/components/ui/SiteNotice';
 
@@ -10,21 +11,26 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const hasKey = Object.keys(process.env).some(k => k.includes('SUPABASE_SERVICE_ROLE_KEY'));
-  const adminContext = await requirePlatformAdmin();
+  let adminContext;
+  try {
+    adminContext = await requirePlatformAdmin();
+  } catch (error) {
+    if (isAdminClientConfigError(error)) {
+      return (
+        <AdminShell>
+          <SiteNotice
+            type="error"
+            message="Yönetim paneli sunucu yapılandırması eksik. SUPABASE_SERVICE_ROLE_KEY üretim ortamına secret olarak eklenmeli."
+          />
+        </AdminShell>
+      );
+    }
+    throw error;
+  }
 
   if (!adminContext) redirect('/profil');
 
-  return (
-    <>
-      {!hasKey && (
-        <div className="mx-auto max-w-6xl px-6 pt-4">
-          <SiteNotice type="error" message="CRITICAL: SUPABASE_SERVICE_ROLE_KEY is MISSING in process.env at runtime!" />
-        </div>
-      )}
-      <AdminShell>{children}</AdminShell>
-    </>
-  );
+  return <AdminShell>{children}</AdminShell>;
 }
 
 function AdminShell({ children }: { children: React.ReactNode }) {

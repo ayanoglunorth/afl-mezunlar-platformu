@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { requireAdminManager, requirePlatformAdmin } from '@/lib/admin-auth';
 import type { AdminPrivilege, Profile, UserRole } from '@/types/database';
 
@@ -25,7 +25,9 @@ type AdminUserRow = Pick<
 
 const DEMOTE_ROLES: UserRole[] = ['student', 'alumni'];
 
-async function countRemainingAdmins(adminClient: ReturnType<typeof createAdminClient>, targetUserId: string) {
+type AdminClient = Awaited<ReturnType<typeof createAdminClientAsync>>;
+
+async function countRemainingAdmins(adminClient: AdminClient, targetUserId: string) {
   const [{ data: legacyAdmins }, { data: privilegeAdmins }] = await Promise.all([
     adminClient.from('profiles').select('id').eq('role', 'admin'),
     adminClient.from('admin_privileges').select('user_id'),
@@ -39,7 +41,7 @@ async function countRemainingAdmins(adminClient: ReturnType<typeof createAdminCl
   return adminIds.size;
 }
 
-async function countRemainingManagers(adminClient: ReturnType<typeof createAdminClient>, targetUserId: string) {
+async function countRemainingManagers(adminClient: AdminClient, targetUserId: string) {
   const { data } = await adminClient
     .from('admin_privileges')
     .select('user_id')
@@ -62,7 +64,7 @@ async function writeAuditLog({
   action: string;
   metadata?: Record<string, unknown>;
 }) {
-  const adminClient = createAdminClient();
+  const adminClient = await createAdminClientAsync();
   await adminClient.from('admin_audit_logs').insert({
     actor_id: actorId,
     target_id: targetId,
@@ -80,7 +82,7 @@ export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const query = searchParams.get('q')?.trim().toLocaleLowerCase('tr-TR') || '';
 
-  const adminClient = createAdminClient();
+  const adminClient = await createAdminClientAsync();
   const [{ data: profilesData }, { data: privilegesData }, authUsersResult, { data: logsData }] = await Promise.all([
     adminClient
       .from('profiles')
@@ -154,7 +156,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'Eksik istek.' }, { status: 400 });
   }
 
-  const adminClient = createAdminClient();
+  const adminClient = await createAdminClientAsync();
   const { data: targetProfile } = await adminClient
     .from('profiles')
     .select('id, full_name, role')

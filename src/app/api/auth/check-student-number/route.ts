@@ -1,4 +1,4 @@
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
       return Response.json({ available: false, error: 'Okul numarası formatı geçersiz.' }, { status: 400 });
     }
 
-    const supabase = createAdminClient();
+    const supabase = await createAdminClientAsync();
     const { count, error } = await supabase
       .from('profiles')
       .select('id', { count: 'exact', head: true })

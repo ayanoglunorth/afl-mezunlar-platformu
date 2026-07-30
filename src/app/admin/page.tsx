@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { getAdminActionLabel } from '@/lib/admin-audit';
 import { AdminDirectoryPanels, type AdminDirectoryUser, type AdminRegistryEntry } from './AdminDirectoryPanels';
 import type { AdminAuditLog, AlumniRegistryEntry, Profile } from '@/types/database';
 
 export default async function AdminDashboard() {
-  const supabase = createAdminClient();
+  const supabase = await createAdminClientAsync();
 
   const results = await Promise.all([
     supabase.from('profiles').select('id', { count: 'exact', head: true }),
@@ -139,7 +139,7 @@ export default async function AdminDashboard() {
 }
 
 async function DashboardFeedbacks() {
-  const supabase = createAdminClient();
+  const supabase = await createAdminClientAsync();
   const { data: feedbacks } = await supabase
     .from('dashboard_feedback')
     .select('id, sender_name, sender_email, sender_role, message, status, created_at')
@@ -176,7 +176,7 @@ async function DashboardFeedbacks() {
 }
 
 async function ConversationReviews() {
-  const supabase = createAdminClient();
+  const supabase = await createAdminClientAsync();
   const { data: reviews } = await supabase
     .from('conversation_reviews')
     .select('*')
@@ -211,7 +211,7 @@ async function ConversationReviews() {
 }
 
 async function MessageReports() {
-  const supabase = createAdminClient();
+  const supabase = await createAdminClientAsync();
   const { data: reports } = await supabase
     .from('message_reports')
     .select('*')
@@ -270,7 +270,7 @@ function StatCard({ label, value, detail }: { label: string; value: number; deta
 }
 
 async function MentorshipReviews() {
-  const supabase = createAdminClient();
+  const supabase = await createAdminClientAsync();
   const { data: reviews } = await supabase
     .from('mentorship_reviews')
     .select('*')
@@ -306,7 +306,7 @@ async function MentorshipReviews() {
 }
 
 async function RecentAdminActions() {
-  const supabase = createAdminClient();
+  const supabase = await createAdminClientAsync();
   const { data: logs } = await supabase
     .from('admin_audit_logs')
     .select('*')

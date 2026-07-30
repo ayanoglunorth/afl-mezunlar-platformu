@@ -1,4 +1,4 @@
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { requirePlatformAdmin } from '@/lib/admin-auth';
 import { parseAlumniCSV } from '@/lib/csv-parser';
 import { repairTurkishText } from '@/lib/turkish-text';
@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      const adminClient = createAdminClient();
+      const adminClient = await createAdminClientAsync();
       const rows = parseResult.success.map((row) => ({
         sequence_number: row.sequenceNumber,
         student_number: row.studentNumber,

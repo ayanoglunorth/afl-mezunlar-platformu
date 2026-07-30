@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import type { Profile } from '@/types/database';
@@ -66,7 +66,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Too many attempts.' }, { status: 429 });
     }
 
-    const supabase = createAdminClient();
+    const supabase = await createAdminClientAsync();
 
     const { data: user, error: userError } = await supabase.auth.admin.getUserById(userId);
     if (userError || !user) {

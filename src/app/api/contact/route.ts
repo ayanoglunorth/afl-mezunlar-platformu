@@ -1,4 +1,4 @@
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Mesaj 1200 karakterden kısa olmalı.' }, { status: 400 });
     }
 
-    const admin = createAdminClient();
+    const admin = await createAdminClientAsync();
     const { data: profile, error: profileError } = await admin
       .from('profiles')
       .select('full_name, role')

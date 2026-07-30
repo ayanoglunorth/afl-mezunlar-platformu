@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 import type { AdminPrivilege, Profile } from '@/types/database';
 
 export type AdminContext = {
@@ -20,7 +20,7 @@ export async function getAdminContext(): Promise<AdminContext | null> {
 
   if (!user) return null;
 
-  const adminClient = createAdminClient();
+  const adminClient = await createAdminClientAsync();
   const [{ data: profile }, { data: privilege }] = await Promise.all([
     adminClient
       .from('profiles')

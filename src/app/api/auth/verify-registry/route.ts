@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { parseStudentNumber } from '@/lib/csv-parser';
 import { repairTurkishText } from '@/lib/turkish-text';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
       return invalidResponse();
     }
 
-    const supabase = createAdminClient();
+    const supabase = await createAdminClientAsync();
     const normalizedName = fullName.toLocaleUpperCase('tr-TR');
 
     // This protects the private alumni registry from enumeration and direct table reads.

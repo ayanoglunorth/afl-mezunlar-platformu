@@ -1,4 +1,4 @@
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const emailFrom = process.env.EMAIL_FROM;
   if (!resendApiKey || !emailFrom) return Response.json({ error: 'email is not configured' }, { status: 503 });
 
-  const supabase = createAdminClient();
+  const supabase = await createAdminClientAsync();
   const { data: jobs, error } = await supabase.rpc('claim_due_notification_jobs', { p_limit: 25 });
   if (error) return Response.json({ error: error.message }, { status: 500 });
 

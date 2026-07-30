@@ -1,6 +1,6 @@
 'use server';
 
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { requirePlatformAdmin } from '@/lib/admin-auth';
 import { revalidatePath } from 'next/cache';
 
@@ -10,7 +10,7 @@ export async function approveAlumni(userId: string) {
     throw new Error('Yetkisiz işlem');
   }
 
-  const adminClient = createAdminClient();
+  const adminClient = await createAdminClientAsync();
   const { error } = await adminClient
     .from('profiles')
     .update({ is_verified: true })

@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 type ConversationKind = 'social' | 'mentorship';
 
 async function getParticipants(
-  admin: ReturnType<typeof createAdminClient>,
+  admin: Awaited<ReturnType<typeof createAdminClientAsync>>,
   kind: ConversationKind,
   conversationId: string,
 ) {
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Sohbet bilgisi geçersiz.' }, { status: 400 });
     }
 
-    const admin = createAdminClient();
+    const admin = await createAdminClientAsync();
     const participants = await getParticipants(admin, kind, conversationId);
     if (!participants?.includes(user.id)) {
       return Response.json({ error: 'Bu sohbet için işlem yetkiniz yok.' }, { status: 403 });
