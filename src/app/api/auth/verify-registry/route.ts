@@ -7,6 +7,8 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 type VerifyRegistryRequest = {
   studentNumber?: unknown;
   fullName?: unknown;
+  graduationYear?: unknown;
+  verificationMode?: unknown;
 };
 
 function invalidResponse(status = 400) {
@@ -24,10 +26,12 @@ export async function POST(req: Request) {
     }
 
     const body = (await req.json()) as VerifyRegistryRequest;
-    const parsed = parseStudentNumber(String(body.studentNumber || ''));
     const fullName = repairTurkishText(String(body.fullName || '')).trim();
+    const verificationMode = body.verificationMode === 'name-and-year'
+      ? 'name-and-year'
+      : 'student-number';
 
-    if (!parsed || fullName.length < 3 || fullName.length > 160) {
+    if (fullName.length < 3 || fullName.length > 160) {
       return invalidResponse();
     }
 
@@ -36,13 +40,53 @@ export async function POST(req: Request) {
 
     // This protects the private alumni registry from enumeration and direct table reads.
     // Attack scenario: a bot probes student numbers to discover real alumni identities.
+    if (verificationMode === 'name-and-year') {
+      const graduationYear = Number(body.graduationYear);
+      const currentYear = new Date().getFullYear();
+      if (!Number.isInteger(graduationYear) || graduationYear < 1900 || graduationYear > currentYear) {
+        return invalidResponse();
+      }
+
+      const { data: entries, error } = await supabase
+        .from('alumni_registry')
+        .select('id, graduation_year, is_claimed')
+        .eq('full_name_normalized', normalizedName)
+        .eq('graduation_year', graduationYear)
+        .limit(2);
+
+      if (error || entries?.length !== 1 || entries[0].is_claimed) {
+        return invalidResponse();
+      }
+
+      return NextResponse.json({
+        ok: true,
+        entry: {
+          id: entries[0].id,
+          student_number: '',
+          graduation_year: entries[0].graduation_year,
+          field_of_study: null,
+        },
+      });
+    }
+
+    const parsed = parseStudentNumber(String(body.studentNumber || ''));
+    if (!parsed) {
+      return invalidResponse();
+    }
+
     const { data: entry, error } = await supabase
       .from('alumni_registry')
       .select('id, student_number, graduation_year, field_of_study, full_name_normalized, is_claimed')
       .eq('student_number', parsed.studentNumber)
       .single();
 
-    if (error || !entry || entry.is_claimed || entry.full_name_normalized !== normalizedName) {
+    if (
+      error
+      || !entry
+      || entry.is_claimed
+      || entry.full_name_normalized !== normalizedName
+      || entry.graduation_year !== parsed.graduationYear
+    ) {
       return invalidResponse();
     }
 

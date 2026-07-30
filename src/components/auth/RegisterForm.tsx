@@ -26,6 +26,8 @@ type RegistryVerificationResponse =
   | { ok: true; entry: RegistryEntry }
   | { ok: false; error?: string };
 
+const REGISTRY_INPUT_ERROR = 'Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.';
+const REGISTRY_SERVICE_ERROR = 'Doğrulama şu anda tamamlanamadı. Lütfen tekrar deneyin.';
 
 const allUniversities = Object.keys(universitiesData);
 const STUDENT_GRADE_OPTIONS = [
@@ -142,31 +144,50 @@ export function RegisterForm() {
   }
 
   async function verifyRegistry(studentNumber: string, cleanedFullName: string) {
-    const response = await fetch('/api/auth/verify-registry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ studentNumber, fullName: cleanedFullName }),
-    });
-
-    const result = (await response.json()) as RegistryVerificationResponse;
-    if (!response.ok) {
-      setError('Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.');
+    let response: Response;
+    try {
+      response = await fetch('/api/auth/verify-registry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentNumber, fullName: cleanedFullName }),
+      });
+    } catch {
+      setError(REGISTRY_SERVICE_ERROR);
       return null;
     }
 
+    const result = await readRegistryResponse(response);
     if (!result.ok) {
-      setError(result.error || 'Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.');
+      setError(result.error);
       return null;
     }
 
-    const uniquenessResponse = await fetch('/api/auth/check-student-number', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ studentNumber: result.entry.student_number }),
-    });
+    let uniquenessResponse: Response;
+    try {
+      uniquenessResponse = await fetch('/api/auth/check-student-number', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentNumber: result.entry.student_number }),
+      });
+    } catch {
+      setError(REGISTRY_SERVICE_ERROR);
+      return null;
+    }
+
     if (!uniquenessResponse.ok) {
-      const uniquenessResult = await uniquenessResponse.json() as { error?: string };
-      setError(uniquenessResult.error || 'Bu okul numarasıyla daha önce bir hesap oluşturulmuş.');
+      let uniquenessError = '';
+      try {
+        const uniquenessResult = await uniquenessResponse.json() as { error?: string };
+        uniquenessError = uniquenessResult.error?.trim() || '';
+      } catch {
+        // A proxy/runtime error can return HTML instead of JSON.
+      }
+      setError(
+        uniquenessError
+        || (uniquenessResponse.status >= 500
+          ? REGISTRY_SERVICE_ERROR
+          : 'Bu okul numarasıyla daha önce bir hesap oluşturulmuş.'),
+      );
       return null;
     }
 
@@ -175,19 +196,79 @@ export function RegisterForm() {
     return result.entry;
   }
 
+  async function verifyRegistryByNameAndYear(cleanedFullName: string, year: number) {
+    let response: Response;
+    try {
+      response = await fetch('/api/auth/verify-registry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: cleanedFullName,
+          graduationYear: year,
+          verificationMode: 'name-and-year',
+        }),
+      });
+    } catch {
+      setError(REGISTRY_SERVICE_ERROR);
+      return null;
+    }
+
+    const result = await readRegistryResponse(response);
+    if (!result.ok) {
+      setError(result.error);
+      return null;
+    }
+
+    setVerifiedRegistryEntry(result.entry);
+    setVerifiedStudentNumber(`forgot:${result.entry.id}:${result.entry.graduation_year}`);
+    return result.entry;
+  }
+
+  async function readRegistryResponse(
+    response: Response,
+  ): Promise<{ ok: true; entry: RegistryEntry } | { ok: false; error: string }> {
+    let result: RegistryVerificationResponse | null = null;
+    try {
+      result = (await response.json()) as RegistryVerificationResponse;
+    } catch {
+      return { ok: false, error: REGISTRY_SERVICE_ERROR };
+    }
+
+    if (!response.ok || !result.ok) {
+      const fallback = response.status >= 500 ? REGISTRY_SERVICE_ERROR : REGISTRY_INPUT_ERROR;
+      const responseError = result && !result.ok ? result.error?.trim() : '';
+      return { ok: false, error: responseError || fallback };
+    }
+
+    return result;
+  }
+
   async function verifyRegistryBeforeDetails() {
     const cleanedFullName = getCleanFullName();
     setFullName(cleanedFullName);
 
     if (role === 'alumni') {
-      if (!graduationYear || graduationYear.length !== 4) {
+      const graduationYearNumber = Number(graduationYear);
+      const currentYear = new Date().getFullYear();
+      if (
+        graduationYear.length !== 4
+        || !Number.isInteger(graduationYearNumber)
+        || graduationYearNumber < 1900
+        || graduationYearNumber > currentYear
+      ) {
         setError('Lütfen geçerli bir mezuniyet yılı giriniz.');
         return false;
       }
 
       if (forgotSchoolNumber) {
-        clearRegistryVerification();
-        return true;
+        const verificationKey = verifiedRegistryEntry
+          ? `forgot:${verifiedRegistryEntry.id}:${verifiedRegistryEntry.graduation_year}`
+          : '';
+        if (verificationKey && verifiedStudentNumber === verificationKey) {
+          return true;
+        }
+
+        return Boolean(await verifyRegistryByNameAndYear(cleanedFullName, graduationYearNumber));
       }
 
       const parsed = parseStudentNumber(`${graduationYear}${schoolNumber}`);
@@ -250,14 +331,19 @@ export function RegisterForm() {
         let isVerified = true;
 
         if (forgotSchoolNumber) {
-          if (!graduationYear || graduationYear.length !== 4) {
-            setError('Lütfen geçerli bir mezuniyet yılı giriniz.');
+          const verifiedForgottenNumber = verifiedRegistryEntry
+            && verifiedStudentNumber === `forgot:${verifiedRegistryEntry.id}:${verifiedRegistryEntry.graduation_year}`
+            && verifiedRegistryEntry.graduation_year === Number(graduationYear);
+          if (!verifiedForgottenNumber) {
+            setError('Mezuniyet bilgileriniz doğrulanamadı. Lütfen önceki adıma dönüp tekrar deneyin.');
             setLoading(false);
             return;
           }
+
+          registryEntry = verifiedRegistryEntry;
           
-          // Bypassing registry check since school number is forgotten.
-          // Account will be created but requires admin approval.
+          // Name and graduation year are matched server-side, but the account
+          // remains unverified until an admin confirms the forgotten number.
           isVerified = false;
         } else {
           const constructedStudentNumber = `${graduationYear}${schoolNumber}`;
@@ -627,6 +713,7 @@ export function RegisterForm() {
                     onChange={(e) => {
                       setForgotSchoolNumber(e.target.checked);
                       if (e.target.checked) setSchoolNumber('');
+                      clearRegistryVerification();
                     }}
                     className="w-4 h-4 rounded border-surface-300 text-brand-500 focus:ring-brand-500"
                   />

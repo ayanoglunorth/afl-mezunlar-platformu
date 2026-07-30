@@ -8,6 +8,17 @@ type RuntimeEnv = CloudflareEnv & {
   SUPABASE_SERVICE_ROLE_KEY?: string;
 };
 
+function getProcessRuntimeEnv() {
+  // OpenNext copies Cloudflare string bindings into process.env at request
+  // startup. The indirect lookup keeps secrets runtime-only and avoids
+  // build-time replacement by Next.js.
+  const runtimeProcessEnv = process.env as Record<string, string | undefined>;
+  return {
+    url: runtimeProcessEnv['NEXT_PUBLIC_SUPABASE_URL'],
+    key: runtimeProcessEnv['SUPABASE_SERVICE_ROLE_KEY'],
+  };
+}
+
 export class AdminClientConfigError extends Error {
   constructor(message: string) {
     super(message);
@@ -35,8 +46,9 @@ function createSupabaseAdminClient(url: string, key: string) {
 // Service role client for admin operations. Keep this module server-only because
 // it protects the database trust boundary from client bundle exposure.
 export function createAdminClient() {
-  let url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  let key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const processRuntimeEnv = getProcessRuntimeEnv();
+  let url = processRuntimeEnv.url;
+  let key = processRuntimeEnv.key;
 
   if (!url || !key) {
     try {
@@ -60,8 +72,9 @@ export function createAdminClient() {
 }
 
 export async function createAdminClientAsync() {
-  let url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  let key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const processRuntimeEnv = getProcessRuntimeEnv();
+  let url = processRuntimeEnv.url;
+  let key = processRuntimeEnv.key;
 
   if (!url || !key) {
     try {
