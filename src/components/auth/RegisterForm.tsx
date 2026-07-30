@@ -99,6 +99,7 @@ export function RegisterForm() {
   const [graduationYear, setGraduationYear] = useState('');
   const [schoolNumber, setSchoolNumber] = useState('');
   const [forgotSchoolNumber, setForgotSchoolNumber] = useState(false);
+  const [transferredFromSchool, setTransferredFromSchool] = useState(false);
   const [selectedUniversity, setSelectedUniversity] = useState('');
   const [selectedFaculty, setSelectedFaculty] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('');
@@ -130,6 +131,7 @@ export function RegisterForm() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const shouldSkipSchoolNumber = forgotSchoolNumber || transferredFromSchool;
 
   function clearRegistryVerification() {
     setVerifiedRegistryEntry(null);
@@ -261,6 +263,11 @@ export function RegisterForm() {
         return false;
       }
 
+      if (transferredFromSchool) {
+        clearRegistryVerification();
+        return true;
+      }
+
       if (forgotSchoolNumber) {
         const verificationKey = verifiedRegistryEntry
           ? `forgot:${verifiedRegistryEntry.id}:${verifiedRegistryEntry.graduation_year}`
@@ -327,12 +334,15 @@ export function RegisterForm() {
       const cleanedExpectations = sanitizeStringArray(expectations, EXPECTATIONS);
       const cleanedMentorshipTopics = sanitizeStringArray(alumniMentorshipTopics, ALUMNI_TOPICS);
 
-      // If alumni, verify against alumni registry using secure RPC functions
+      // If alumni, verify against alumni registry unless the user needs admin review.
       if (role === 'alumni') {
         let registryEntry: RegistryEntry | null = null;
         let isVerified = true;
 
-        if (forgotSchoolNumber) {
+        if (transferredFromSchool) {
+          registryEntry = null;
+          isVerified = false;
+        } else if (forgotSchoolNumber) {
           const verifiedForgottenNumber = verifiedRegistryEntry
             && verifiedStudentNumber === `forgot:${verifiedRegistryEntry.id}:${verifiedRegistryEntry.graduation_year}`
             && verifiedRegistryEntry.graduation_year === Number(graduationYear);
@@ -345,7 +355,7 @@ export function RegisterForm() {
           registryEntry = verifiedRegistryEntry;
           
           // Name and graduation year are matched server-side, but the account
-          // remains unverified until an admin confirms the forgotten number.
+          // remains unverified until an admin confirms the registration.
           isVerified = false;
         } else {
           const constructedStudentNumber = `${graduationYear}${schoolNumber}`;
@@ -474,7 +484,7 @@ export function RegisterForm() {
       }
 
 
-      router.push(role === 'alumni' && forgotSchoolNumber ? '/onay-bekliyor' : '/email-dogrulama');
+      router.push(role === 'alumni' && shouldSkipSchoolNumber ? '/onay-bekliyor' : '/email-dogrulama');
     } catch {
       setError('Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.');
     }
@@ -688,7 +698,7 @@ export function RegisterForm() {
                       className="input"
                     />
                   </div>
-                  {!forgotSchoolNumber && (
+                  {!shouldSkipSchoolNumber && (
                     <div>
                       <label htmlFor="schoolNumber" className="label">Lise Okul Numarası</label>
                       <input
@@ -700,7 +710,7 @@ export function RegisterForm() {
                           clearRegistryVerification();
                         }}
                         placeholder="34"
-                        required={!forgotSchoolNumber}
+                        required={!shouldSkipSchoolNumber}
                         className="input"
                       />
                     </div>
@@ -721,6 +731,23 @@ export function RegisterForm() {
                   />
                   <label htmlFor="forgotSchoolNumber" className="text-sm text-surface-600 cursor-pointer select-none">
                     Lise okul numaramı hatırlamıyorum
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="transferredFromSchool"
+                    checked={transferredFromSchool}
+                    onChange={(e) => {
+                      setTransferredFromSchool(e.target.checked);
+                      if (e.target.checked) setSchoolNumber('');
+                      clearRegistryVerification();
+                    }}
+                    className="w-4 h-4 rounded border-surface-300 text-brand-500 focus:ring-brand-500"
+                  />
+                  <label htmlFor="transferredFromSchool" className="text-sm text-surface-600 cursor-pointer select-none">
+                    Nakil ile okuldan ayr&#305;ld&#305;m ve ba&#351;ka bir liseden mezun oldum
                   </label>
                 </div>
 
