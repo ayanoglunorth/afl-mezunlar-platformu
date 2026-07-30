@@ -29,7 +29,9 @@ type RegistryVerificationResponse =
 const REGISTRY_INPUT_ERROR = 'Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.';
 const REGISTRY_SERVICE_ERROR = 'Doğrulama şu anda tamamlanamadı. Lütfen tekrar deneyin.';
 
+const YKS_RETAKE_UNIVERSITY_OPTION = 'Sınava tekrar hazırlanıyorum.';
 const allUniversities = Object.keys(universitiesData);
+const alumniUniversityOptions = [YKS_RETAKE_UNIVERSITY_OPTION, ...allUniversities];
 const STUDENT_GRADE_OPTIONS = [
   { value: '9. Sınıf', label: '9. Sınıf', disabled: true },
   { value: '10. Sınıf', label: '10. Sınıf', disabled: true },
@@ -314,8 +316,9 @@ export function RegisterForm() {
       const cleanedFullName = getCleanFullName();
       setFullName(cleanedFullName);
       const cleanedNickname = normalizeNickname(nickname);
+      const isRetakingYks = selectedUniversity === YKS_RETAKE_UNIVERSITY_OPTION;
       const cleanedUniversity = repairTurkishText(selectedUniversity);
-      const cleanedDepartment = repairTurkishText(selectedDepartment);
+      const cleanedDepartment = isRetakingYks ? null : repairTurkishText(selectedDepartment);
       const cleanedEducationStatus = repairTurkishText(educationStatus);
       const cleanedCompanyName = repairTurkishText(companyName);
       const cleanedWorkTitle = repairTurkishText(workTitle);
@@ -751,7 +754,7 @@ export function RegisterForm() {
                     </label>
                     <SearchableSelect
                       id="university"
-                      options={Object.keys(universitiesData)}
+                      options={alumniUniversityOptions}
                       value={selectedUniversity}
                       onChange={(val) => {
                         setSelectedUniversity(val);
@@ -763,7 +766,7 @@ export function RegisterForm() {
                   </div>
                 )}
 
-                {selectedUniversity && (
+                {selectedUniversity && selectedUniversity !== YKS_RETAKE_UNIVERSITY_OPTION && (
                   <div>
                     <label htmlFor="faculty" className="label">Fakülte</label>
                     <select
