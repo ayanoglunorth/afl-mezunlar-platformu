@@ -29,9 +29,8 @@ type RegistryVerificationResponse =
 const REGISTRY_INPUT_ERROR = 'Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.';
 const REGISTRY_SERVICE_ERROR = 'Doğrulama şu anda tamamlanamadı. Lütfen tekrar deneyin.';
 
-const YKS_RETAKE_UNIVERSITY_OPTION = 'Sınava tekrar hazırlanıyorum.';
+const YKS_RETAKE_EDUCATION_STATUS = 'Sınava tekrar hazırlanıyorum.';
 const allUniversities = Object.keys(universitiesData);
-const alumniUniversityOptions = [YKS_RETAKE_UNIVERSITY_OPTION, ...allUniversities];
 const STUDENT_GRADE_OPTIONS = [
   { value: '9. Sınıf', label: '9. Sınıf', disabled: true },
   { value: '10. Sınıf', label: '10. Sınıf', disabled: true },
@@ -316,8 +315,8 @@ export function RegisterForm() {
       const cleanedFullName = getCleanFullName();
       setFullName(cleanedFullName);
       const cleanedNickname = normalizeNickname(nickname);
-      const isRetakingYks = selectedUniversity === YKS_RETAKE_UNIVERSITY_OPTION;
-      const cleanedUniversity = repairTurkishText(selectedUniversity);
+      const isRetakingYks = educationStatus === YKS_RETAKE_EDUCATION_STATUS;
+      const cleanedUniversity = isRetakingYks ? null : repairTurkishText(selectedUniversity);
       const cleanedDepartment = isRetakingYks ? null : repairTurkishText(selectedDepartment);
       const cleanedEducationStatus = repairTurkishText(educationStatus);
       const cleanedCompanyName = repairTurkishText(companyName);
@@ -730,11 +729,20 @@ export function RegisterForm() {
                   <select
                     id="educationStatus"
                     value={educationStatus}
-                    onChange={(e) => setEducationStatus(e.target.value)}
+                    onChange={(e) => {
+                      const nextEducationStatus = e.target.value;
+                      setEducationStatus(nextEducationStatus);
+                      if (nextEducationStatus === YKS_RETAKE_EDUCATION_STATUS) {
+                        setSelectedUniversity('');
+                        setSelectedFaculty('');
+                        setSelectedDepartment('');
+                      }
+                    }}
                     required
                     className="input appearance-none bg-white"
                   >
                     <option value="">Seçiniz</option>
+                    <option value={YKS_RETAKE_EDUCATION_STATUS}>{YKS_RETAKE_EDUCATION_STATUS}</option>
                     <option value="Hazırlık">Hazırlık</option>
                     <option value="1. Sınıf">1. Sınıf</option>
                     <option value="2. Sınıf">2. Sınıf</option>
@@ -747,14 +755,14 @@ export function RegisterForm() {
                   </select>
                 </div>
 
-                {educationStatus && (
+                {educationStatus && educationStatus !== YKS_RETAKE_EDUCATION_STATUS && (
                   <div className="animate-in fade-in slide-in-from-top-2 duration-300">
                     <label htmlFor="university" className="label">
                       {educationStatus === 'Mezun' ? 'Mezun Olduğunuz Üniversite' : 'Okumakta Olduğunuz Üniversite'}
                     </label>
                     <SearchableSelect
                       id="university"
-                      options={alumniUniversityOptions}
+                      options={allUniversities}
                       value={selectedUniversity}
                       onChange={(val) => {
                         setSelectedUniversity(val);
@@ -766,7 +774,7 @@ export function RegisterForm() {
                   </div>
                 )}
 
-                {selectedUniversity && selectedUniversity !== YKS_RETAKE_UNIVERSITY_OPTION && (
+                {selectedUniversity && (
                   <div>
                     <label htmlFor="faculty" className="label">Fakülte</label>
                     <select
