@@ -151,8 +151,18 @@ export function Navbar() {
           />
           <span className="flex min-w-0 flex-col justify-center leading-none">
             <span className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.18em] text-surface-500">Akhisar Fen Lisesi</span>
-            <span className="truncate text-[13px] sm:text-[15px] md:text-base font-semibold tracking-[-0.015em] text-surface-900">
-              Mezunlar Platformu
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-[13px] sm:text-[15px] md:text-base font-semibold tracking-[-0.015em] text-surface-900">
+                Mezunlar Platformu
+              </span>
+              <span
+                className="group/beta relative inline-flex shrink-0 cursor-help rounded-md border border-brand-100 bg-brand-50 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-[0.08em] text-brand-700"
+              >
+                beta
+                <span className="pointer-events-none absolute left-1/2 top-full z-[80] mt-2 hidden w-[18rem] -translate-x-1/2 rounded-xl border border-surface-200 bg-white px-3 py-2 text-left text-xs font-medium normal-case leading-5 tracking-normal text-surface-600 shadow-[0_18px_40px_-24px_rgba(17,17,17,0.45)] group-hover/beta:block group-focus-visible/beta:block">
+                  Platformu geliştirmeye devam ediyoruz. Görüş, öneri ve geri bildirimlerinizle bize destek olabilirsiniz.
+                </span>
+              </span>
             </span>
           </span>
         </Link>

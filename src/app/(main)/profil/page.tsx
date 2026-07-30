@@ -322,12 +322,11 @@ export default function ProfilePage() {
   if (loading) {
     return (
       <div className="mx-auto flex min-h-[55dvh] max-w-3xl items-center justify-center" aria-live="polite">
-        <div className="flex items-center gap-3 rounded-2xl border border-surface-200 bg-white px-5 py-4 text-sm font-medium text-surface-600 shadow-sm">
-          <svg className="h-5 w-5 animate-spin text-brand-600" viewBox="0 0 24 24" aria-hidden="true">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-surface-200 bg-white text-brand-600 shadow-sm" aria-label="Profil yükleniyor">
+          <svg className="h-5 w-5 animate-spin" viewBox="0 0 24 24" aria-hidden="true">
             <circle className="opacity-20" cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="3" />
             <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="3" />
           </svg>
-          Profil bilgileri hazırlanıyor
         </div>
       </div>
     );

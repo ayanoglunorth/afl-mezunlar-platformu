@@ -339,12 +339,23 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      public_profiles: {
+        Row: Omit<Profile, 'student_number' | 'interests'>;
+        Relationships: [];
+      };
     };
     Functions: {
       accept_mentorship_request: {
         Args: { request_id: string };
         Returns: string;
+      };
+      mark_social_messages_read: {
+        Args: { p_room_id: string };
+        Returns: string[];
+      };
+      mark_mentorship_messages_read: {
+        Args: { p_conversation_id: string };
+        Returns: string[];
       };
       is_platform_admin: {
         Args: { p_user_id?: string };

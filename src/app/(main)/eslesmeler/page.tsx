@@ -237,27 +237,20 @@ export default function MatchingPage() {
     if (!profile || !selectedMentor || !requestMessage.trim()) return;
     setSubmittingRequest(true);
     const cleanedMessage = repairTurkishText(requestMessage).trim();
-    const { data: createdRequest, error } = await supabase.from('mentorship_requests').insert({
+    const { error } = await supabase.from('mentorship_requests').insert({
       student_id: profile.id,
       mentor_id: selectedMentor.mentor.id,
       request_message: cleanedMessage,
       status: 'pending',
       match_reasons: selectedMentor.reasons,
       match_score: selectedMentor.score,
-    }).select('id').single();
+    });
 
     if (error) {
       setNotice({ type: 'error', message: error.message.includes('duplicate') ? 'Bu mentora zaten açık bir isteğin var.' : error.message });
     } else {
       setSelectedMentor(null);
       setRequestMessage('');
-      if (createdRequest?.id) {
-        void fetch('/api/notifications/schedule', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'mentorship_request', sourceId: createdRequest.id }),
-        });
-      }
       await loadData();
     }
     setSubmittingRequest(false);

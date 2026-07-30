@@ -12,7 +12,8 @@ import {
 import { Navbar } from '@/components/layout/Navbar';
 import { YksTimeline } from '@/components/home/YksTimeline';
 import { ProcessExplanation } from '@/components/home/ProcessExplanation';
-import { SocialPresencePanel } from '@/components/dashboard/SocialPresencePanel';
+import { DashboardContactBox } from '@/components/dashboard/DashboardContactBox';
+import { SocialBoardComingSoon } from '@/components/dashboard/SocialBoardComingSoon';
 import { createClient } from '@/lib/supabase/server';
 import type { Profile } from '@/types/database';
 
@@ -228,12 +229,14 @@ function AuthDashboard({ profile }: { profile: Profile }) {
 
           </div>
 
-          <SocialPresencePanel profile={profile} />
+          <SocialBoardComingSoon />
         </section>
 
         <section className="-mx-6">
           <YksTimeline />
         </section>
+
+        <DashboardContactBox />
       </div>
     </main>
   );

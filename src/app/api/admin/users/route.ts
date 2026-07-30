@@ -21,7 +21,6 @@ type AdminUserRow = Pick<
   is_platform_admin: boolean;
   can_manage_admins: boolean;
   email: string | null;
-  phone: string | null;
 };
 
 const DEMOTE_ROLES: UserRole[] = ['student', 'alumni'];

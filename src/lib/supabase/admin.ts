@@ -29,25 +29,7 @@ export function createAdminClient() {
     throw new Error('createAdminClient: NEXT_PUBLIC_SUPABASE_URL is missing.');
   }
   if (!key) {
-    const envKeys = Object.keys(process.env);
-    const sloppyKey = envKeys.find(k => k.includes('SUPABASE_SERVICE_ROLE_KEY'));
-    if (sloppyKey) {
-      key = process.env[sloppyKey];
-    } else {
-      try {
-        const runtimeEnv = getCloudflareContext().env as RuntimeEnv;
-        const ctxKeys = Object.keys(runtimeEnv);
-        const sloppyCtx = ctxKeys.find(k => k.includes('SUPABASE_SERVICE_ROLE_KEY'));
-        if (sloppyCtx) {
-          const candidate = Reflect.get(runtimeEnv, sloppyCtx);
-          if (typeof candidate === 'string') key = candidate;
-        }
-      } catch {}
-    }
-  }
-
-  if (!key) {
-    throw new Error(`createAdminClient: Still missing. Double check variable name in Cloudflare.`);
+    throw new Error('createAdminClient: SUPABASE_SERVICE_ROLE_KEY is missing.');
   }
 
   return createClient(

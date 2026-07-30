@@ -36,24 +36,13 @@ export default function GeneralChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior });
   }, []);
 
-  const markIncomingMessagesRead = useCallback(async (currentUserId: string) => {
+  const markIncomingMessagesRead = useCallback(async () => {
     if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
-    const { data, error } = await supabase
-      .from('messages')
-      .update({ is_read: true })
-      .eq('room_id', roomId)
-      .eq('is_read', false)
-      .neq('sender_id', currentUserId)
-      .select('id');
+    const { data, error } = await supabase.rpc('mark_social_messages_read', { p_room_id: roomId });
 
-    if (error || !data?.length) return;
+    if (error || !Array.isArray(data) || data.length === 0) return;
 
     window.dispatchEvent(new Event('message-read-state-changed'));
-    void fetch('/api/notifications/cancel', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sourceIds: data.map((message: { id: string }) => message.id) }),
-    });
   }, [roomId, supabase]);
 
   const loadChat = useCallback(async () => {
@@ -98,7 +87,7 @@ export default function GeneralChatPage() {
     setOtherProfile(profileData as Profile | null);
     setMessages(((messagesData || []) as ChatMessage[]).reverse());
     setLoading(false);
-    await markIncomingMessagesRead(user.id);
+    await markIncomingMessagesRead();
     window.setTimeout(() => scrollToBottom('auto'), 60);
   }, [markIncomingMessagesRead, roomId, router, scrollToBottom, supabase]);
 
@@ -121,7 +110,7 @@ export default function GeneralChatPage() {
         (payload: { new: Record<string, unknown> }) => {
           const message = payload.new as unknown as ChatMessage;
           setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
-          if (message.sender_id !== userId) void markIncomingMessagesRead(userId);
+          if (message.sender_id !== userId) void markIncomingMessagesRead();
           window.setTimeout(() => scrollToBottom('smooth'), 60);
         },
       )
@@ -136,7 +125,7 @@ export default function GeneralChatPage() {
     if (!userId) return;
     const markWhenVisible = () => {
       if (document.visibilityState === 'visible' && document.hasFocus()) {
-        void markIncomingMessagesRead(userId);
+        void markIncomingMessagesRead();
       }
     };
     document.addEventListener('visibilitychange', markWhenVisible);
@@ -172,11 +161,6 @@ export default function GeneralChatPage() {
       setMessages((current) => current.some((item) => item.id === data.id) ? current : [...current, data as ChatMessage]);
       setContent('');
       window.setTimeout(() => scrollToBottom('smooth'), 60);
-      void fetch('/api/notifications/schedule', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'social_message', sourceId: data.id }),
-      });
     }
 
     setSending(false);

@@ -133,6 +133,14 @@ export function RegisterForm() {
     setVerifiedStudentNumber('');
   }
 
+  function getCleanFullName() {
+    return repairTurkishText(fullName).toLocaleUpperCase('tr-TR');
+  }
+
+  function commitCleanFullName() {
+    setFullName(getCleanFullName());
+  }
+
   async function verifyRegistry(studentNumber: string, cleanedFullName: string) {
     const response = await fetch('/api/auth/verify-registry', {
       method: 'POST',
@@ -168,7 +176,8 @@ export function RegisterForm() {
   }
 
   async function verifyRegistryBeforeDetails() {
-    const cleanedFullName = repairTurkishText(fullName).toLocaleUpperCase('tr-TR');
+    const cleanedFullName = getCleanFullName();
+    setFullName(cleanedFullName);
 
     if (role === 'alumni') {
       if (!graduationYear || graduationYear.length !== 4) {
@@ -221,7 +230,8 @@ export function RegisterForm() {
     try {
 
 
-      const cleanedFullName = repairTurkishText(fullName).toLocaleUpperCase('tr-TR');
+      const cleanedFullName = getCleanFullName();
+      setFullName(cleanedFullName);
       const cleanedNickname = normalizeNickname(nickname);
       const cleanedUniversity = repairTurkishText(selectedUniversity);
       const cleanedDepartment = repairTurkishText(selectedDepartment);
@@ -233,7 +243,6 @@ export function RegisterForm() {
       const cleanedTargetUniversities = sanitizeStringArray(targetUniversities, allUniversities);
       const cleanedExpectations = sanitizeStringArray(expectations, EXPECTATIONS);
       const cleanedMentorshipTopics = sanitizeStringArray(alumniMentorshipTopics, ALUMNI_TOPICS);
-      let createdUserId: string | null = null;
 
       // If alumni, verify against alumni registry using secure RPC functions
       if (role === 'alumni') {
@@ -312,7 +321,6 @@ export function RegisterForm() {
           setLoading(false);
           return;
         }
-        createdUserId = authData.user?.id || null;
       } else {
         // Student registration
         let registryEntry: RegistryEntry | null = null;
@@ -375,7 +383,6 @@ export function RegisterForm() {
           setLoading(false);
           return;
         }
-        createdUserId = authData.user?.id || null;
       }
 
 
@@ -477,6 +484,7 @@ export function RegisterForm() {
                       setFullName(e.target.value.toLocaleUpperCase('tr-TR'));
                       clearRegistryVerification();
                     }}
+                    onBlur={commitCleanFullName}
                     placeholder="Kimlikteki isminizi yazın"
                     required
                     className="input"

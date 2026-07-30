@@ -126,6 +126,51 @@ export default async function AdminDashboard() {
           <MessageReports />
         </div>
       </div>
+
+      <div className="card space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-surface-900">Dashboard Geri Bildirimleri</h2>
+          <p className="mt-1 text-sm text-surface-500">Dashboard altındaki iletişim kutusundan iletilen görüş, öneri ve geri bildirimler.</p>
+        </div>
+        <DashboardFeedbacks />
+      </div>
+    </div>
+  );
+}
+
+async function DashboardFeedbacks() {
+  const supabase = createAdminClient();
+  const { data: feedbacks } = await supabase
+    .from('dashboard_feedback')
+    .select('id, sender_name, sender_email, sender_role, message, status, created_at')
+    .order('created_at', { ascending: false })
+    .limit(20);
+
+  if (!feedbacks?.length) {
+    return <p className="text-sm text-surface-500">Henüz dashboard geri bildirimi yok.</p>;
+  }
+
+  return (
+    <div className="max-h-[34rem] space-y-3 overflow-y-auto pr-1">
+      {feedbacks.map((feedback) => (
+        <article key={feedback.id} className="rounded-xl border border-surface-200 bg-surface-50 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-surface-900">{feedback.sender_name || 'Kullanıcı'}</p>
+              <p className="mt-1 text-xs text-surface-500">
+                {[feedback.sender_email, feedback.sender_role].filter(Boolean).join(' · ') || 'Kullanıcı bilgisi yok'}
+              </p>
+            </div>
+            <span className="rounded-lg border border-brand-100 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
+              {feedback.status === 'new' ? 'Yeni' : feedback.status}
+            </span>
+          </div>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-surface-700">{feedback.message}</p>
+          <p className="mt-3 text-[11px] uppercase tracking-wide text-surface-400">
+            {new Date(feedback.created_at).toLocaleString('tr-TR')}
+          </p>
+        </article>
+      ))}
     </div>
   );
 }

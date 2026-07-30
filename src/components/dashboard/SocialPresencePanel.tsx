@@ -207,14 +207,14 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
 
     const cleanedMessage = repairTurkishText(requestMessage).trim();
     const [userA, userB] = getSortedPair(profile.id, requestPerson.id);
-    const { data: createdMatch, error } = await supabase.from('matches').insert({
+    const { error } = await supabase.from('matches').insert({
       user_a: userA,
       user_b: userB,
       status: 'pending',
       requested_by: profile.id,
       match_score: 0,
       match_reasons: ['Dashboard sosyal panel', `Mesaj: ${cleanedMessage}`],
-    }).select('id').single();
+    });
 
     if (error) {
       setNotice({
@@ -225,13 +225,6 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
       setNotice({ type: 'success', message: 'Mesaj isteği gönderildi. Kabul edildiğinde sohbet açılacak.' });
       setRequestPerson(null);
       setRequestMessage('');
-      if (createdMatch?.id) {
-        void fetch('/api/notifications/schedule', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'social_request', sourceId: createdMatch.id }),
-        });
-      }
       await loadPeople();
     }
 

@@ -5,8 +5,7 @@ import { CalendarBlank, Flag, FlagCheckered } from '@phosphor-icons/react';
 
 const START_DATE = new Date('2026-07-29T00:00:00+03:00');
 const END_DATE = new Date('2026-08-10T23:59:00+03:00');
-const DAY_IN_MS = 1000 * 60 * 60 * 24;
-const TOTAL_PREFERENCE_DAYS = Math.ceil((END_DATE.getTime() - START_DATE.getTime()) / DAY_IN_MS);
+const TOTAL_PREFERENCE_MS = END_DATE.getTime() - START_DATE.getTime();
 
 interface TimeLeft {
   days: number;
@@ -64,13 +63,13 @@ export function YksTimeline() {
 
   if (!mounted) return null; // Avoid hydration mismatch
 
-  // Keep the timeline bar aligned to preference days instead of drifting second by second.
+  // Keep the timeline bar proportional to the real elapsed time in the preference window.
   const now = new Date();
   let progress = 0;
 
   if (phase === 'active') {
-    const elapsedPreferenceDays = Math.floor((now.getTime() - START_DATE.getTime()) / DAY_IN_MS);
-    progress = Math.min(100, (elapsedPreferenceDays / TOTAL_PREFERENCE_DAYS) * 100);
+    const elapsedPreferenceMs = now.getTime() - START_DATE.getTime();
+    progress = Math.min(100, Math.max(0, (elapsedPreferenceMs / TOTAL_PREFERENCE_MS) * 100));
   } else if (phase === 'ended') {
     progress = 100;
   }

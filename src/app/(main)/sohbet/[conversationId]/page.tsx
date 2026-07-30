@@ -39,26 +39,14 @@ export default function ChatRoomPage() {
     messagesEndRef.current?.scrollIntoView({ behavior });
   }, []);
 
-  const markIncomingMessagesRead = useCallback(async (currentUserId: string) => {
-    if (!currentUserId) return;
+  const markIncomingMessagesRead = useCallback(async () => {
     if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
 
-    const { data, error } = await supabase
-      .from('mentorship_messages')
-      .update({ is_read: true })
-      .eq('conversation_id', conversationId)
-      .eq('is_read', false)
-      .neq('sender_id', currentUserId)
-      .select('id');
+    const { data, error } = await supabase.rpc('mark_mentorship_messages_read', { p_conversation_id: conversationId });
 
-    if (error || !data?.length) return;
+    if (error || !Array.isArray(data) || data.length === 0) return;
 
     window.dispatchEvent(new Event('message-read-state-changed'));
-    void fetch('/api/notifications/cancel', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sourceIds: data.map((message: { id: string }) => message.id) }),
-    });
   }, [conversationId, supabase]);
 
   const loadConversation = useCallback(async () => {
@@ -99,7 +87,7 @@ export default function ChatRoomPage() {
     const currentRequest = requestData as MentorshipRequest;
     setRequest(currentRequest);
     setMessages(((messagesData || []) as MentorshipMessage[]).reverse());
-    void markIncomingMessagesRead(user.id);
+    void markIncomingMessagesRead();
 
     if (currentConversation.student_id === user.id) {
       const { data: reviewData } = await supabase
@@ -136,7 +124,7 @@ export default function ChatRoomPage() {
         (payload: { new: MentorshipMessage }) => {
           const message = payload.new as MentorshipMessage;
           setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
-          if (userId && message.sender_id !== userId) void markIncomingMessagesRead(userId);
+          if (userId && message.sender_id !== userId) void markIncomingMessagesRead();
           setTimeout(() => scrollToBottom('smooth'), 100);
         }
       )
@@ -151,7 +139,7 @@ export default function ChatRoomPage() {
     if (!userId) return;
     const markWhenVisible = () => {
       if (document.visibilityState === 'visible' && document.hasFocus()) {
-        void markIncomingMessagesRead(userId);
+        void markIncomingMessagesRead();
       }
     };
     document.addEventListener('visibilitychange', markWhenVisible);
@@ -172,16 +160,13 @@ export default function ChatRoomPage() {
       sender_id: userId,
       content: newMessage.trim(),
       is_read: false,
-    }).select('id').single();
+    }).select('*').single();
 
     if (!error) {
       setNewMessage('');
-      if (sentMessage?.id) {
-        void fetch('/api/notifications/schedule', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'mentorship_message', sourceId: sentMessage.id }),
-        });
+      if (sentMessage) {
+        setMessages((current) => current.some((item) => item.id === sentMessage.id) ? current : [...current, sentMessage as MentorshipMessage]);
+        setTimeout(() => scrollToBottom('smooth'), 100);
       }
     }
     else setNotice({ type: 'error', message: error.message });

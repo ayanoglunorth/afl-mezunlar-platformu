@@ -56,7 +56,7 @@ export async function POST(req: Request) {
       },
     });
   } catch (error) {
-    const errMessage = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ ok: false, error: 'Doğrulama şu anda tamamlanamadı.', detail: errMessage }, { status: 500 });
+    console.error('Registry verification failed:', error instanceof Error ? error.message : 'unknown error');
+    return NextResponse.json({ ok: false, error: 'Doğrulama şu anda tamamlanamadı.' }, { status: 500 });
   }
 }
