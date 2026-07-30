@@ -33,58 +33,16 @@ const NAV_ITEMS: NavItem[] = [
 const disabledFeatureMessage =
   'Bu özellik tercih süreci başladığında erişime açılacaktır.';
 
-type NavbarProfile = {
-  id: string;
-  full_name: string;
-  nickname: string | null;
-  role: 'student' | 'alumni' | 'teacher' | 'admin';
-};
-
 export function Navbar() {
   const pathname = usePathname();
   const supabase = useMemo(() => createClient(), []);
-  const { unreadMessages } = useRealtime();
+  const { profile, loading, unreadMessages, isPlatformAdmin } = useRealtime();
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const [profile, setProfile] = useState<NavbarProfile | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
-  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [notice, setNotice] = useState('');
-
-  useEffect(() => {
-    async function loadUser() {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (user) {
-        const { data } = await supabase
-          .from('profiles')
-          .select('id, full_name, nickname, role')
-          .eq('id', user.id)
-          .single();
-        setProfile(data as NavbarProfile | null);
-        setIsPlatformAdmin(data?.role === 'admin');
-
-        if (data?.role !== 'admin') {
-          const { data: adminPrivilege } = await supabase
-            .from('admin_privileges')
-            .select('user_id')
-            .eq('user_id', user.id)
-            .maybeSingle();
-          setIsPlatformAdmin(Boolean(adminPrivilege));
-        }
-
-      }
-
-      setLoading(false);
-    }
-
-    void loadUser();
-  }, [supabase]);
 
   useEffect(() => {
     function handleOutsideClick(event: globalThis.MouseEvent) {
@@ -116,8 +74,6 @@ export function Navbar() {
       setSigningOut(false);
       return;
     }
-    setProfile(null);
-    setIsPlatformAdmin(false);
     setSigningOut(false);
     setMobileMenuOpen(false);
     window.location.assign('/');
