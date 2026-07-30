@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminClientAsync } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 import { requireAdminManager, requirePlatformAdmin } from '@/lib/admin-auth';
 import type { AdminPrivilege, Profile, UserRole } from '@/types/database';
 
@@ -23,55 +23,7 @@ type AdminUserRow = Pick<
   email: string | null;
 };
 
-const DEMOTE_ROLES: UserRole[] = ['student', 'alumni'];
-
-type AdminClient = Awaited<ReturnType<typeof createAdminClientAsync>>;
-
-async function countRemainingAdmins(adminClient: AdminClient, targetUserId: string) {
-  const [{ data: legacyAdmins }, { data: privilegeAdmins }] = await Promise.all([
-    adminClient.from('profiles').select('id').eq('role', 'admin'),
-    adminClient.from('admin_privileges').select('user_id'),
-  ]);
-
-  const adminIds = new Set<string>();
-  ((legacyAdmins || []) as Pick<Profile, 'id'>[]).forEach((admin) => adminIds.add(admin.id));
-  ((privilegeAdmins || []) as Pick<AdminPrivilege, 'user_id'>[]).forEach((admin) => adminIds.add(admin.user_id));
-  adminIds.delete(targetUserId);
-
-  return adminIds.size;
-}
-
-async function countRemainingManagers(adminClient: AdminClient, targetUserId: string) {
-  const { data } = await adminClient
-    .from('admin_privileges')
-    .select('user_id')
-    .eq('can_manage_admins', true);
-
-  const managerIds = new Set(((data || []) as Pick<AdminPrivilege, 'user_id'>[]).map((row) => row.user_id));
-  managerIds.delete(targetUserId);
-
-  return managerIds.size;
-}
-
-async function writeAuditLog({
-  actorId,
-  targetId,
-  action,
-  metadata = {},
-}: {
-  actorId: string;
-  targetId: string;
-  action: string;
-  metadata?: Record<string, unknown>;
-}) {
-  const adminClient = await createAdminClientAsync();
-  await adminClient.from('admin_audit_logs').insert({
-    actor_id: actorId,
-    target_id: targetId,
-    action,
-    metadata,
-  });
-}
+const PRIVILEGE_ACTIONS = new Set<string>(['grant_admin', 'revoke_admin', 'grant_manager', 'revoke_manager']);
 
 export async function GET(request: NextRequest) {
   const context = await requirePlatformAdmin();
@@ -82,16 +34,15 @@ export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const query = searchParams.get('q')?.trim().toLocaleLowerCase('tr-TR') || '';
 
-  const adminClient = await createAdminClientAsync();
-  const [{ data: profilesData }, { data: privilegesData }, authUsersResult, { data: logsData }] = await Promise.all([
-    adminClient
+  const supabase = await createClient();
+  const [{ data: profilesData }, { data: privilegesData }, { data: logsData }] = await Promise.all([
+    supabase
       .from('profiles')
       .select('id, full_name, role, student_number, university, department, graduation_year, is_profile_complete, created_at')
       .order('created_at', { ascending: false })
       .limit(1000),
-    adminClient.from('admin_privileges').select('*'),
-    adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-    adminClient
+    supabase.from('admin_privileges').select('*'),
+    supabase
       .from('admin_audit_logs')
       .select('*')
       .order('created_at', { ascending: false })
@@ -101,10 +52,6 @@ export async function GET(request: NextRequest) {
   const privilegeByUserId = new Map(
     ((privilegesData || []) as AdminPrivilege[]).map((privilege) => [privilege.user_id, privilege]),
   );
-  const emailByUserId = new Map(
-    (authUsersResult.data?.users || []).map((user) => [user.id, user.email || null]),
-  );
-
 
   const users = ((profilesData || []) as AdminUserRow[])
     .map((profile) => {
@@ -114,8 +61,7 @@ export async function GET(request: NextRequest) {
         admin_privilege: adminPrivilege,
         is_platform_admin: profile.role === 'admin' || Boolean(adminPrivilege),
         can_manage_admins: Boolean(adminPrivilege?.can_manage_admins),
-        email: emailByUserId.get(profile.id) || null,
-
+        email: null,
       };
     })
     .filter((user) => {
@@ -123,7 +69,6 @@ export async function GET(request: NextRequest) {
       return [
         user.full_name,
         user.email,
-
         user.student_number,
         user.university,
         user.department,
@@ -156,165 +101,39 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'Eksik istek.' }, { status: 400 });
   }
 
-  const adminClient = await createAdminClientAsync();
-  const { data: targetProfile } = await adminClient
-    .from('profiles')
-    .select('id, full_name, role')
-    .eq('id', targetUserId)
-    .single();
+  const supabase = await createClient();
 
-  if (!targetProfile) {
-    return NextResponse.json({ error: 'Kullanıcı bulunamadı.' }, { status: 404 });
-  }
-
-  if (action === 'grant_admin') {
-    await adminClient.from('admin_privileges').upsert({
-      user_id: targetUserId,
-      can_manage_admins: false,
-      granted_by: context.userId,
+  if (PRIVILEGE_ACTIONS.has(action)) {
+    const { data, error } = await supabase.rpc('admin_manage_privilege', {
+      p_action: action,
+      p_target_user_id: targetUserId,
+      p_demote_to: demoteTo || null,
     });
 
-    await writeAuditLog({
-      actorId: context.userId,
-      targetId: targetUserId,
-      action: 'grant_admin',
-    });
-
-    return NextResponse.json({ success: true });
-  }
-
-  if (action === 'revoke_admin') {
-    if (targetUserId === context.userId) {
-      return NextResponse.json({ error: 'Kendi adminliğini kaldıramazsın.' }, { status: 400 });
+    if (error) {
+      console.error('Admin privilege RPC failed:', error.message);
+      return NextResponse.json({ error: 'İşlem tamamlanamadı.' }, { status: 500 });
     }
 
-    if (targetProfile.role === 'admin' && (!demoteTo || !DEMOTE_ROLES.includes(demoteTo))) {
-      return NextResponse.json({ error: 'Eski admin rolü için öğrenci veya mezun dönüş rolü gerekli.' }, { status: 400 });
+    if (!data) {
+      return NextResponse.json({ error: 'İşlem güvenlik kuralları nedeniyle uygulanamadı.' }, { status: 400 });
     }
-
-    const remainingAdmins = await countRemainingAdmins(adminClient, targetUserId);
-    if (remainingAdmins < 1) {
-      return NextResponse.json({ error: 'Son admin kaldırılamaz.' }, { status: 400 });
-    }
-
-    const remainingManagers = await countRemainingManagers(adminClient, targetUserId);
-    const { data: targetPrivilege } = await adminClient
-      .from('admin_privileges')
-      .select('*')
-      .eq('user_id', targetUserId)
-      .maybeSingle();
-
-    if ((targetPrivilege as AdminPrivilege | null)?.can_manage_admins && remainingManagers < 1) {
-      return NextResponse.json({ error: 'Son admin yöneticisi kaldırılamaz.' }, { status: 400 });
-    }
-
-    await adminClient.from('admin_privileges').delete().eq('user_id', targetUserId);
-
-    if (targetProfile.role === 'admin') {
-      await adminClient.from('profiles').update({ role: demoteTo }).eq('id', targetUserId);
-    }
-
-    await writeAuditLog({
-      actorId: context.userId,
-      targetId: targetUserId,
-      action: 'revoke_admin',
-      metadata: { demoteTo: targetProfile.role === 'admin' ? demoteTo : null },
-    });
-
-    return NextResponse.json({ success: true });
-  }
-
-  if (action === 'grant_manager') {
-    const { data: targetPrivilege } = await adminClient
-      .from('admin_privileges')
-      .select('*')
-      .eq('user_id', targetUserId)
-      .maybeSingle();
-
-    if (targetProfile.role !== 'admin' && !targetPrivilege) {
-      return NextResponse.json({ error: 'Admin yönetme yetkisi vermeden önce kullanıcı admin yapılmalı.' }, { status: 400 });
-    }
-
-    await adminClient.from('admin_privileges').upsert({
-      user_id: targetUserId,
-      can_manage_admins: true,
-      granted_by: context.userId,
-    });
-
-    await writeAuditLog({
-      actorId: context.userId,
-      targetId: targetUserId,
-      action: 'grant_manager',
-    });
-
-    return NextResponse.json({ success: true });
-  }
-
-  if (action === 'revoke_manager') {
-    if (targetUserId === context.userId) {
-      return NextResponse.json({ error: 'Kendi admin yönetme yetkini kaldıramazsın.' }, { status: 400 });
-    }
-
-    const remainingManagers = await countRemainingManagers(adminClient, targetUserId);
-    if (remainingManagers < 1) {
-      return NextResponse.json({ error: 'Son admin yöneticisi kaldırılamaz.' }, { status: 400 });
-    }
-
-    await adminClient
-      .from('admin_privileges')
-      .update({ can_manage_admins: false })
-      .eq('user_id', targetUserId);
-
-    await writeAuditLog({
-      actorId: context.userId,
-      targetId: targetUserId,
-      action: 'revoke_manager',
-    });
 
     return NextResponse.json({ success: true });
   }
 
   if (action === 'delete_user') {
-    if (targetUserId === context.userId) {
-      return NextResponse.json({ error: 'Kendi hesabını yönetim panelinden silemezsin.' }, { status: 400 });
-    }
-
-    const { data: targetPrivilege } = await adminClient
-      .from('admin_privileges')
-      .select('*')
-      .eq('user_id', targetUserId)
-      .maybeSingle();
-    const typedPrivilege = (targetPrivilege || null) as AdminPrivilege | null;
-
-    if (targetProfile.role === 'admin' || typedPrivilege) {
-      const remainingAdmins = await countRemainingAdmins(adminClient, targetUserId);
-      if (remainingAdmins < 1) {
-        return NextResponse.json({ error: 'Son admin silinemez.' }, { status: 400 });
-      }
-    }
-
-    if (typedPrivilege?.can_manage_admins) {
-      const remainingManagers = await countRemainingManagers(adminClient, targetUserId);
-      if (remainingManagers < 1) {
-        return NextResponse.json({ error: 'Son admin yöneticisi silinemez.' }, { status: 400 });
-      }
-    }
-
-    await writeAuditLog({
-      actorId: context.userId,
-      targetId: targetUserId,
-      action: 'admin_deleted_user',
-      metadata: {
-        target_user_id: targetUserId,
-        target_role: targetProfile.role,
-        was_admin: targetProfile.role === 'admin' || Boolean(typedPrivilege),
-        was_admin_manager: Boolean(typedPrivilege?.can_manage_admins),
-      },
+    const { data, error } = await supabase.rpc('admin_delete_platform_user', {
+      p_user_id: targetUserId,
     });
 
-    const { error } = await adminClient.auth.admin.deleteUser(targetUserId);
     if (error) {
-      return NextResponse.json({ error: 'Kullanıcı silinemedi.' }, { status: 400 });
+      console.error('Admin delete user RPC failed:', error.message);
+      return NextResponse.json({ error: 'Kullanıcı silinemedi.' }, { status: 500 });
+    }
+
+    if (!data) {
+      return NextResponse.json({ error: 'Kullanıcı güvenlik kuralları nedeniyle silinemedi.' }, { status: 400 });
     }
 
     return NextResponse.json({ success: true });

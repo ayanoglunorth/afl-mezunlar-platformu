@@ -2,31 +2,14 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { requirePlatformAdmin } from '@/lib/admin-auth';
-import { isAdminClientConfigError } from '@/lib/supabase/admin';
 import { AdminNavActions } from './AdminNavActions';
-import { SiteNotice } from '@/components/ui/SiteNotice';
 
 export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  let adminContext;
-  try {
-    adminContext = await requirePlatformAdmin();
-  } catch (error) {
-    if (isAdminClientConfigError(error)) {
-      return (
-        <AdminShell>
-          <SiteNotice
-            type="error"
-            message="Yönetim paneli sunucu yapılandırması eksik. SUPABASE_SERVICE_ROLE_KEY üretim ortamına secret olarak eklenmeli."
-          />
-        </AdminShell>
-      );
-    }
-    throw error;
-  }
+  const adminContext = await requirePlatformAdmin();
 
   if (!adminContext) redirect('/profil');
 

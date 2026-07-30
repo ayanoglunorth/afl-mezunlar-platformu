@@ -1,5 +1,6 @@
 export const ADMIN_ACTION_LABELS: Record<string, string> = {
   approved_pending_alumni: 'Kullanıcıyı onayladı.',
+  rejected_pending_alumni: 'Kullanıcı kaydını reddetti.',
   grant_admin: 'Admin yetkisi verdi.',
   revoke_admin: 'Admin yetkisini aldı.',
   grant_manager: 'Admin yönetme yetkisi verdi.',

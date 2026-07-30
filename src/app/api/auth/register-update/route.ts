@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import type { Profile } from '@/types/database';
@@ -66,18 +65,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Too many attempts.' }, { status: 429 });
     }
 
-    const supabase = await createAdminClientAsync();
-
-    const { data: user, error: userError } = await supabase.auth.admin.getUserById(userId);
-    if (userError || !user) {
-      return NextResponse.json({ error: 'User not found.' }, { status: 404 });
-    }
-
     let profile: Pick<Profile, 'id' | 'role' | 'is_profile_complete'> | null = null;
     let retries = 3;
 
     while (retries > 0) {
-      const { data } = await supabase
+      const { data } = await authClient
         .from('profiles')
         .select('id, role, is_profile_complete')
         .eq('id', userId)
@@ -112,8 +104,8 @@ export async function POST(req: Request) {
     }
 
     // Protects signup completion from mass assignment; attack scenario: a client
-    // sends role/is_verified/admin fields and the service role writes them.
-    const { error: updateError } = await supabase
+    // sends role/is_verified/admin fields and the server writes them.
+    const { error: updateError } = await authClient
       .from('profiles')
       .update(sanitizedUpdates)
       .eq('id', userId);
@@ -124,19 +116,7 @@ export async function POST(req: Request) {
     }
 
     if (profile.role === 'alumni' && registryEntryId) {
-      const { error: registryError } = await supabase
-        .from('alumni_registry')
-        .update({
-          is_claimed: true,
-          claimed_by: userId,
-        })
-        .eq('id', registryEntryId)
-        .eq('student_number', String(sanitizedUpdates.student_number || ''))
-        .eq('is_claimed', false);
-
-      if (registryError) {
-        console.error('Error updating registry:', registryError.message);
-      }
+      console.warn('register-update registry claim skipped; signup trigger owns registry claims.');
     }
 
     return NextResponse.json({ success: true });

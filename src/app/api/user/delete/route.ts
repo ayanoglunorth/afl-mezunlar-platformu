@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 function createAnonAuthClient() {
@@ -52,21 +51,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'E-posta doğrulama kodu geçersiz veya süresi dolmuş.' }, { status: 400 });
     }
 
-    const adminClient = await createAdminClientAsync();
-
     // Protects account deletion accountability; attack scenario: a hijacked
     // session deletes data and the platform has no trace of the critical action.
-    await adminClient.from('admin_audit_logs').insert({
-      actor_id: user.id,
-      target_id: user.id,
-      action: 'user_requested_account_deletion',
-      metadata: {},
-    });
+    const { data, error } = await supabase.rpc('user_delete_own_account');
 
-    const { error } = await adminClient.auth.admin.deleteUser(user.id);
-
-    if (error) {
-      console.error('User deletion error:', error.message);
+    if (error || !data) {
+      console.error('User deletion error:', error?.message || 'delete RPC returned false');
       return NextResponse.json({ error: 'Account could not be deleted.' }, { status: 400 });
     }
 

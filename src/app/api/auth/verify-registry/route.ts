@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createAdminClientAsync } from '@/lib/supabase/admin';
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { parseStudentNumber } from '@/lib/csv-parser';
 import { repairTurkishText } from '@/lib/turkish-text';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
@@ -11,11 +11,46 @@ type VerifyRegistryRequest = {
   verificationMode?: unknown;
 };
 
-function invalidResponse(status = 400) {
-  return NextResponse.json(
-    { ok: false, error: 'Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.' },
-    { status },
+type VerificationResult = {
+  ok?: boolean;
+  error?: string;
+  entry?: {
+    id: number;
+    student_number: string;
+    graduation_year: number;
+    field_of_study: string | null;
+  };
+};
+
+const GENERIC_INPUT_ERROR = 'Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.';
+const SERVICE_ERROR = 'Doğrulama şu anda tamamlanamadı.';
+
+function createPublicServerClient() {
+  return createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    },
   );
+}
+
+function invalidResponse(status = 400) {
+  return NextResponse.json({ ok: false, error: GENERIC_INPUT_ERROR }, { status });
+}
+
+function failedVerificationResponse(result: VerificationResult | null) {
+  if (result?.error === 'already_registered') {
+    return NextResponse.json(
+      { ok: false, error: 'Bu okul numarasıyla daha önce bir hesap oluşturulmuş.' },
+      { status: 409 },
+    );
+  }
+
+  return invalidResponse();
 }
 
 export async function POST(req: Request) {
@@ -27,6 +62,7 @@ export async function POST(req: Request) {
 
     const body = (await req.json()) as VerifyRegistryRequest;
     const fullName = repairTurkishText(String(body.fullName || '')).trim();
+    const normalizedName = fullName.toLocaleUpperCase('tr-TR');
     const verificationMode = body.verificationMode === 'name-and-year'
       ? 'name-and-year'
       : 'student-number';
@@ -35,11 +71,11 @@ export async function POST(req: Request) {
       return invalidResponse();
     }
 
-    const supabase = await createAdminClientAsync();
-    const normalizedName = fullName.toLocaleUpperCase('tr-TR');
+    const supabase = createPublicServerClient();
 
-    // This protects the private alumni registry from enumeration and direct table reads.
-    // Attack scenario: a bot probes student numbers to discover real alumni identities.
+    // Protects the private alumni registry without depending on service-role
+    // secrets. Attack scenario: a missing runtime secret breaks signup, or a
+    // public client tries to list registry rows directly.
     if (verificationMode === 'name-and-year') {
       const graduationYear = Number(body.graduationYear);
       const currentYear = new Date().getFullYear();
@@ -47,26 +83,22 @@ export async function POST(req: Request) {
         return invalidResponse();
       }
 
-      const { data: entries, error } = await supabase
-        .from('alumni_registry')
-        .select('id, graduation_year, is_claimed')
-        .eq('full_name_normalized', normalizedName)
-        .eq('graduation_year', graduationYear)
-        .limit(2);
+      const { data, error } = await supabase.rpc('verify_registration_by_name_and_year', {
+        p_full_name_normalized: normalizedName,
+        p_graduation_year: graduationYear,
+      });
 
-      if (error || entries?.length !== 1 || entries[0].is_claimed) {
-        return invalidResponse();
+      if (error) {
+        console.error('Registry verification RPC failed:', error.message);
+        return NextResponse.json({ ok: false, error: SERVICE_ERROR }, { status: 500 });
       }
 
-      return NextResponse.json({
-        ok: true,
-        entry: {
-          id: entries[0].id,
-          student_number: '',
-          graduation_year: entries[0].graduation_year,
-          field_of_study: null,
-        },
-      });
+      const result = data as VerificationResult | null;
+      if (!result?.ok || !result.entry) {
+        return failedVerificationResponse(result);
+      }
+
+      return NextResponse.json({ ok: true, entry: result.entry });
     }
 
     const parsed = parseStudentNumber(String(body.studentNumber || ''));
@@ -74,33 +106,25 @@ export async function POST(req: Request) {
       return invalidResponse();
     }
 
-    const { data: entry, error } = await supabase
-      .from('alumni_registry')
-      .select('id, student_number, graduation_year, field_of_study, full_name_normalized, is_claimed')
-      .eq('student_number', parsed.studentNumber)
-      .single();
+    const { data, error } = await supabase.rpc('verify_registration_by_student_number', {
+      p_student_number: parsed.studentNumber,
+      p_full_name_normalized: normalizedName,
+      p_graduation_year: parsed.graduationYear,
+    });
 
-    if (
-      error
-      || !entry
-      || entry.is_claimed
-      || entry.full_name_normalized !== normalizedName
-      || entry.graduation_year !== parsed.graduationYear
-    ) {
-      return invalidResponse();
+    if (error) {
+      console.error('Registry verification RPC failed:', error.message);
+      return NextResponse.json({ ok: false, error: SERVICE_ERROR }, { status: 500 });
     }
 
-    return NextResponse.json({
-      ok: true,
-      entry: {
-        id: entry.id,
-        student_number: entry.student_number,
-        graduation_year: entry.graduation_year,
-        field_of_study: entry.field_of_study,
-      },
-    });
+    const result = data as VerificationResult | null;
+    if (!result?.ok || !result.entry) {
+      return failedVerificationResponse(result);
+    }
+
+    return NextResponse.json({ ok: true, entry: result.entry });
   } catch (error) {
     console.error('Registry verification failed:', error instanceof Error ? error.message : 'unknown error');
-    return NextResponse.json({ ok: false, error: 'Doğrulama şu anda tamamlanamadı.' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: SERVICE_ERROR }, { status: 500 });
   }
 }

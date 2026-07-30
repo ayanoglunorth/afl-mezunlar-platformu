@@ -2,14 +2,16 @@
 
 import { useState, useTransition } from 'react';
 import type { Profile } from '@/types/database';
-import { approveAlumni } from './actions';
+import { approveAlumni, rejectAlumni } from './actions';
 import Image from 'next/image';
 import { SiteNotice } from '@/components/ui/SiteNotice';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 export function PendingAlumniList({ initialAlumni }: { initialAlumni: Profile[] }) {
   const [alumniList, setAlumniList] = useState<Profile[]>(initialAlumni);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<Profile | null>(null);
 
   if (alumniList.length === 0) {
     return (
@@ -29,6 +31,21 @@ export function PendingAlumniList({ initialAlumni }: { initialAlumni: Profile[] 
         }
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : 'Onay sırasında bir hata oluştu');
+      }
+    });
+  };
+
+  const handleReject = (id: string) => {
+    setError(null);
+    startTransition(async () => {
+      try {
+        const res = await rejectAlumni(id);
+        if (res.success) {
+          setAlumniList((prev) => prev.filter((a) => a.id !== id));
+          setRejectTarget(null);
+        }
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Kayıt reddedilemedi.');
       }
     });
   };
@@ -76,19 +93,42 @@ export function PendingAlumniList({ initialAlumni }: { initialAlumni: Profile[] 
                   <p className="text-surface-700">{new Date(alumni.created_at).toLocaleDateString('tr-TR')}</p>
                 </td>
                 <td className="py-4 text-right">
-                  <button
-                    onClick={() => handleApprove(alumni.id)}
-                    disabled={isPending}
-                    className="btn-primary py-1.5 px-3 text-xs disabled:opacity-50"
-                  >
-                    Onayla
-                  </button>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      onClick={() => handleApprove(alumni.id)}
+                      disabled={isPending}
+                      className="btn-primary py-1.5 px-3 text-xs disabled:opacity-50"
+                    >
+                      Onayla
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRejectTarget(alumni)}
+                      disabled={isPending}
+                      className="btn-secondary py-1.5 px-3 text-xs text-red-700 hover:border-red-200 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Reddet
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <ConfirmDialog
+        open={Boolean(rejectTarget)}
+        title="Kayıt reddedilsin mi?"
+        message={`${rejectTarget?.full_name || 'Bu kullanıcı'} hesabı silinecek ve bu kayıt denemesi platformda kilit bırakmayacak şekilde temizlenecek.`}
+        confirmLabel="Reddet ve temizle"
+        cancelLabel="Vazgeç"
+        tone="danger"
+        loading={isPending}
+        onConfirm={() => {
+          if (rejectTarget) handleReject(rejectTarget.id);
+        }}
+        onCancel={() => setRejectTarget(null)}
+      />
     </div>
   );
 }

@@ -16,6 +16,10 @@ function siteUrl() {
   return value.replace(/\/$/, '');
 }
 
+function hasServiceRoleKey() {
+  return Boolean(process.env['SUPABASE_SERVICE_ROLE_KEY']);
+}
+
 export async function POST(request: Request) {
   const secret = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (!process.env.NOTIFICATION_CRON_SECRET || secret !== process.env.NOTIFICATION_CRON_SECRET) {
@@ -25,6 +29,7 @@ export async function POST(request: Request) {
   const resendApiKey = process.env.RESEND_API_KEY;
   const emailFrom = process.env.EMAIL_FROM;
   if (!resendApiKey || !emailFrom) return Response.json({ error: 'email is not configured' }, { status: 503 });
+  if (!hasServiceRoleKey()) return Response.json({ error: 'notification worker is not configured' }, { status: 503 });
 
   const supabase = await createAdminClientAsync();
   const { data: jobs, error } = await supabase.rpc('claim_due_notification_jobs', { p_limit: 25 });

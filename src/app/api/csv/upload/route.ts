@@ -1,4 +1,4 @@
-import { createAdminClientAsync } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 import { requirePlatformAdmin } from '@/lib/admin-auth';
 import { parseAlumniCSV } from '@/lib/csv-parser';
 import { repairTurkishText } from '@/lib/turkish-text';
@@ -65,7 +65,6 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      const adminClient = await createAdminClientAsync();
       const rows = parseResult.success.map((row) => ({
         sequence_number: row.sequenceNumber,
         student_number: row.studentNumber,
@@ -75,9 +74,12 @@ export async function POST(request: NextRequest) {
         uploaded_by: adminContext.userId,
       }));
 
-      const { error } = await adminClient
-        .from('alumni_registry')
-        .upsert(rows, { onConflict: 'student_number' });
+      const supabase = await createClient();
+      const { data: inserted, error } = await supabase.rpc('admin_upsert_alumni_registry', {
+        p_rows: rows,
+        p_file_name: file.name,
+        p_parse_error_count: parseResult.errors.length,
+      });
 
       if (error) {
         return NextResponse.json({
@@ -86,21 +88,10 @@ export async function POST(request: NextRequest) {
         }, { status: 500 });
       }
 
-      await adminClient.from('admin_audit_logs').insert({
-        actor_id: adminContext.userId,
-        target_id: null,
-        action: 'upload_alumni_registry',
-        metadata: {
-          rowCount: rows.length,
-          parseErrorCount: parseResult.errors.length,
-          fileName: file.name,
-        },
-      });
-
       return NextResponse.json({
         success: true,
         result: {
-          inserted: rows.length,
+          inserted: inserted || 0,
           skipped: 0,
           errors: parseResult.errors,
         },

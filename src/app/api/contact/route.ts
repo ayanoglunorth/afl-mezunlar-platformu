@@ -1,4 +1,3 @@
-import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
@@ -24,8 +23,7 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Mesaj 1200 karakterden kısa olmalı.' }, { status: 400 });
     }
 
-    const admin = await createAdminClientAsync();
-    const { data: profile, error: profileError } = await admin
+    const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('full_name, role')
       .eq('id', user.id)
@@ -36,7 +34,7 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Mesaj iletilemedi.' }, { status: 500 });
     }
 
-    const { error } = await admin.from('dashboard_feedback').insert({
+    const { error } = await supabase.from('dashboard_feedback').insert({
       user_id: user.id,
       sender_name: profile.full_name || null,
       sender_email: user.email || null,

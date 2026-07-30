@@ -1,6 +1,6 @@
 'use server';
 
-import { createAdminClientAsync } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 import { requirePlatformAdmin } from '@/lib/admin-auth';
 import { revalidatePath } from 'next/cache';
 
@@ -10,22 +10,34 @@ export async function approveAlumni(userId: string) {
     throw new Error('Yetkisiz işlem');
   }
 
-  const adminClient = await createAdminClientAsync();
-  const { error } = await adminClient
-    .from('profiles')
-    .update({ is_verified: true })
-    .eq('id', userId);
-    
-  if (error) {
-    throw new Error('Onay işlemi sırasında bir hata oluştu');
-  }
-  
-  await adminClient.from('admin_audit_logs').insert({
-    action: 'approved_pending_alumni',
-    actor_id: context.userId,
-    target_id: userId,
-    metadata: {},
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('admin_approve_pending_alumni', {
+    p_user_id: userId,
   });
+
+  if (error || !data) {
+    throw new Error('Onay işlemi sırasında bir hata oluştu.');
+  }
+
+  revalidatePath('/admin/onay-bekleyenler');
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function rejectAlumni(userId: string) {
+  const context = await requirePlatformAdmin();
+  if (!context) {
+    throw new Error('Yetkisiz işlem');
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('admin_reject_pending_alumni', {
+    p_user_id: userId,
+  });
+
+  if (error || !data) {
+    throw new Error('Kayıt reddedilemedi.');
+  }
 
   revalidatePath('/admin/onay-bekleyenler');
   revalidatePath('/admin');
