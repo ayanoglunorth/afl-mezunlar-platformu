@@ -24,6 +24,8 @@ export async function updateSession(request: NextRequest) {
     '/api/notifications/cancel',
     '/api/social/message-notification',
     '/api/mentorship/message-notification',
+    '/api/mentorship/request-notification',
+    '/api/mentorship/accept-notification',
     '/auth/callback',
     '/opengraph-image',
     '/icon.svg',
