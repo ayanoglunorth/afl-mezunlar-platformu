@@ -260,6 +260,15 @@ export default function MatchingPage() {
     if (error) {
       setNotice({ type: 'error', message: error.message.includes('duplicate') ? 'Bu mentora zaten açık bir isteğin var.' : error.message });
     } else {
+      void fetch('/api/mentorship/request-notification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mentorId: selectedMentor.mentor.id,
+          studentName: profile.full_name,
+          requestMessage: cleanedMessage,
+        }),
+      });
       setSelectedMentor(null);
       setRequestMessage('');
       await loadData();
@@ -278,8 +287,23 @@ export default function MatchingPage() {
     }
 
     if (action === 'accepted') {
-      const { error } = await supabase.rpc('accept_mentorship_request', { request_id: requestId });
-      if (error) setNotice({ type: 'error', message: error.message.includes('capacity') ? 'Aktif öğrenci kapasiten dolu.' : error.message });
+      const { data: conversationId, error } = await supabase.rpc('accept_mentorship_request', { request_id: requestId });
+      if (error) {
+        setNotice({ type: 'error', message: error.message.includes('capacity') ? 'Aktif öğrenci kapasiten dolu.' : error.message });
+      } else {
+        const acceptedRequest = requests.find((r) => r.id === requestId);
+        if (acceptedRequest && conversationId) {
+          void fetch('/api/mentorship/accept-notification', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              studentId: acceptedRequest.student_id,
+              mentorName: profile?.full_name || 'Mentor',
+              conversationId,
+            }),
+          });
+        }
+      }
     } else {
       const { error } = await supabase
         .from('mentorship_requests')

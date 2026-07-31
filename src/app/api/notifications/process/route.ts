@@ -1,4 +1,6 @@
 import { createAdminClientAsync } from '@/lib/supabase/admin';
+import { sendEmail } from '@/lib/ses';
+import { mentorshipFirstMessageHtml, mentorshipUnreadReminderHtml } from '@/lib/email-templates';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,15 +22,18 @@ function hasServiceRoleKey() {
   return Boolean(process.env['SUPABASE_SERVICE_ROLE_KEY']);
 }
 
+function hasSesConfig() {
+  return Boolean(process.env['AWS_SES_ACCESS_KEY_ID'] && process.env['AWS_SES_SECRET_ACCESS_KEY'] && process.env['AWS_SES_REGION']);
+}
+
 export async function POST(request: Request) {
   const secret = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (!process.env.NOTIFICATION_CRON_SECRET || secret !== process.env.NOTIFICATION_CRON_SECRET) {
     return Response.json({ error: 'unauthorized' }, { status: 401 });
   }
 
-  const resendApiKey = process.env.RESEND_API_KEY;
   const emailFrom = process.env.EMAIL_FROM;
-  if (!resendApiKey || !emailFrom) return Response.json({ error: 'email is not configured' }, { status: 503 });
+  if (!hasSesConfig() || !emailFrom) return Response.json({ error: 'email is not configured' }, { status: 503 });
   if (!hasServiceRoleKey()) return Response.json({ error: 'notification worker is not configured' }, { status: 503 });
 
   const supabase = await createAdminClientAsync();
@@ -39,9 +44,10 @@ export async function POST(request: Request) {
   for (const job of (jobs || []) as Job[]) {
     const table = job.conversation_kind === 'social' ? 'messages' : 'mentorship_messages';
     const foreignKey = job.conversation_kind === 'social' ? 'room_id' : 'conversation_id';
-    const [{ data: recipient }, { data: unread }] = await Promise.all([
+    const [{ data: recipient }, { data: unread }, { data: recipientProfile }] = await Promise.all([
       supabase.auth.admin.getUserById(job.recipient_id),
       supabase.from(table).select('id, content, sender_id').eq(foreignKey, job.conversation_id).eq('is_read', false).neq('sender_id', job.recipient_id).order('created_at', { ascending: false }).limit(5),
+      supabase.from('profiles').select('full_name').eq('id', job.recipient_id).single(),
     ]);
     if (!unread?.length) {
       await supabase.from('notification_jobs').update({ status: 'cancelled', cancelled_at: new Date().toISOString() }).eq('id', job.id);
@@ -56,13 +62,38 @@ export async function POST(request: Request) {
       }).eq('id', job.id).eq('status', 'processing');
       continue;
     }
+
     const href = job.conversation_kind === 'social' ? `/sohbet/genel/${job.conversation_id}` : `/sohbet/${job.conversation_id}`;
-    const text = unread[0].content.length > 160 ? `${unread[0].content.slice(0, 160)}...` : unread[0].content;
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST', headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `afl-unread-${job.id}` },
-      body: JSON.stringify({ from: emailFrom, to: email, subject: 'AFL Mezun Platformu: yeni mesajların var', html: `<p>${unread.length > 1 ? `${unread.length}+` : 'Yeni'} okunmamış mesajın var.</p><p>${text.replace(/[<>&]/g, '')}</p><p><a href="${siteUrl()}${href}">Sohbeti aç</a></p>` }),
-    });
-    if (response.ok) {
+    const chatUrl = `${siteUrl()}${href}`;
+    const messagePreview = unread[0].content.length > 300 ? `${unread[0].content.slice(0, 300)}…` : unread[0].content;
+    const recipientName = recipientProfile?.full_name || 'Kullanıcı';
+
+    let html: string;
+    let subject: string;
+
+    // Detect first-message scenario for mentorship conversations.
+    let isFirstMessage = false;
+    if (job.conversation_kind === 'mentorship') {
+      const { count } = await supabase.from('mentorship_messages').select('id', { count: 'exact', head: true }).eq('conversation_id', job.conversation_id);
+      isFirstMessage = (count ?? 0) <= 1;
+    }
+
+    if (isFirstMessage && job.conversation_kind === 'mentorship') {
+      const senderId = unread[0].sender_id;
+      const { data: senderProfile } = await supabase.from('profiles').select('full_name').eq('id', senderId).single();
+      const senderName = senderProfile?.full_name || 'Mentorluk eşleşmesi';
+      html = mentorshipFirstMessageHtml(recipientName, senderName, messagePreview, chatUrl);
+      subject = `AFL Mezun Platformu: ${senderName} sana mesaj gönderdi`;
+    } else {
+      html = mentorshipUnreadReminderHtml(recipientName, unread.length, messagePreview, chatUrl);
+      subject = unread.length > 1
+        ? `AFL Mezun Platformu: ${unread.length} okunmamış mesajın var`
+        : 'AFL Mezun Platformu: yeni mesajın var';
+    }
+
+    const result = await sendEmail({ to: email, subject, html });
+
+    if (result.success) {
       await supabase.from('notification_jobs').update({
         status: 'sent',
         sent_at: new Date().toISOString(),
@@ -76,7 +107,7 @@ export async function POST(request: Request) {
         status: 'failed',
         locked_at: null,
         scheduled_for: new Date(Date.now() + retryMinutes * 60_000).toISOString(),
-        last_error: (await response.text()).slice(0, 2000),
+        last_error: (result.error || 'Unknown error').slice(0, 2000),
       }).eq('id', job.id).eq('status', 'processing');
     }
   }
