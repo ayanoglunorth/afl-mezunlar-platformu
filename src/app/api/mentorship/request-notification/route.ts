@@ -14,9 +14,11 @@ export async function POST(request: Request) {
     const body = await request.json() as { mentorId?: string; studentName?: string; requestMessage?: string };
     const { mentorId, studentName, requestMessage } = body;
 
-    if (!mentorId || !studentName || !requestMessage) {
+    if (!mentorId || !requestMessage) {
       return Response.json({ error: 'Missing required fields' }, { status: 400 });
     }
+
+    const finalStudentName = studentName?.trim() || 'Bir öğrenci';
 
     const supabase = await createAdminClientAsync();
 
@@ -33,7 +35,7 @@ export async function POST(request: Request) {
     const mentorName = mentorProfile?.full_name || 'Mentor';
     const dashboardUrl = `${siteUrl()}/eslesmeler`;
 
-    const html = mentorshipRequestReceivedHtml(mentorName, studentName, requestMessage, dashboardUrl);
+    const html = mentorshipRequestReceivedHtml(mentorName, finalStudentName, requestMessage, dashboardUrl);
     const result = await sendEmail({
       to: email,
       subject: 'AFL Mezun Platformu: Yeni mentorluk isteği',
