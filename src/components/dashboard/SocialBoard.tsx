@@ -1,12 +1,53 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { UserCircle } from '@phosphor-icons/react/dist/ssr';
 import { useRealtime } from '@/components/realtime/RealtimeProvider';
 import { getInitials } from '@/lib/utils';
 import Link from 'next/link';
+import { createClient } from '@/lib/supabase/client';
+import { formatDistanceToNow } from 'date-fns';
+import { tr } from 'date-fns/locale';
+
+type RecentUser = {
+  id: string;
+  full_name: string;
+  role: string;
+  nickname: string;
+  last_seen_at: string;
+};
 
 export function SocialBoard() {
-  const { onlineUsers, profile } = useRealtime();
+  const { onlineUsers, profile, onlineIds } = useRealtime();
+  const [recentUsers, setRecentUsers] = useState<RecentUser[]>([]);
+  const supabase = createClient();
+
+  useEffect(() => {
+    // Fetch recently active users who are NOT currently online
+    async function fetchRecentUsers() {
+      if (!profile) return;
+      
+      const query = supabase
+        .from('profiles')
+        .select('id, full_name, role, nickname, last_seen_at')
+        .not('last_seen_at', 'is', null)
+        .order('last_seen_at', { ascending: false });
+        
+      if (onlineIds.size > 0) {
+        query.not('id', 'in', `(${Array.from(onlineIds).join(',')})`);
+      }
+      
+      const { data } = await query.limit(10);
+      
+      if (data) {
+        setRecentUsers(data as RecentUser[]);
+      }
+    }
+    
+    // We can fetch this once on mount, and then maybe periodically or when onlineIds changes
+    // But fetching on mount is usually sufficient for a "recently active" list
+    void fetchRecentUsers();
+  }, [profile, onlineIds, supabase]);
 
   // Sort users: current user first, then alphabetically
   const displayUsers = [...onlineUsers].sort((a, b) => {
@@ -32,10 +73,10 @@ export function SocialBoard() {
         </span>
       </div>
 
-      <div className="mt-4 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 relative z-10">
+      <div className="mt-4 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 relative z-10 pb-4">
         {displayUsers.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-center opacity-70">
-            <UserCircle className="h-12 w-12 text-surface-300 mb-2" weight="duotone" />
+          <div className="flex h-24 flex-col items-center justify-center text-center opacity-70">
+            <UserCircle className="h-8 w-8 text-surface-300 mb-2" weight="duotone" />
             <p className="text-sm font-medium text-surface-600">Bağlanıyor...</p>
           </div>
         ) : (
@@ -77,6 +118,47 @@ export function SocialBoard() {
               </div>
             </Link>
           ))
+        )}
+
+        {recentUsers.length > 0 && (
+          <div className="pt-4 mt-2 border-t border-surface-100">
+            <h3 className="text-xs font-bold text-surface-500 uppercase tracking-wider mb-2 px-1">Son Aktif Olanlar</h3>
+            {recentUsers.map((user) => (
+              <Link
+                href={`/profil`}
+                key={user.id}
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-50 transition-colors opacity-80 hover:opacity-100"
+              >
+                <div className="relative shrink-0">
+                  <div className={`flex h-10 w-10 items-center justify-center rounded-xl border font-bold text-xs ${
+                    user.role === 'student' ? 'border-blue-100 bg-blue-50 text-blue-700' :
+                    user.role === 'alumni' ? 'border-emerald-100 bg-emerald-50 text-emerald-700' :
+                    'border-surface-200 bg-surface-50 text-surface-800'
+                  }`}>
+                    {getInitials(user.full_name)}
+                  </div>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="truncate text-sm font-semibold text-surface-900">{user.full_name}</p>
+                    {user.role === 'alumni' && (
+                      <span className="shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                        Mezun
+                      </span>
+                    )}
+                    {user.role === 'student' && (
+                      <span className="shrink-0 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                        Öğrenci
+                      </span>
+                    )}
+                  </div>
+                  <p className="truncate text-xs text-surface-500 mt-0.5">
+                    {formatDistanceToNow(new Date(user.last_seen_at), { addSuffix: true, locale: tr })}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
         )}
       </div>
 

@@ -140,6 +140,9 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
            .subscribe(async (status: string, err?: any) => { 
              console.log('[Realtime] Channel status:', status, err);
              if (status === 'SUBSCRIBED') {
+               // Update last_seen_at in DB
+               void supabase.rpc('update_last_seen').then();
+               
                const res = await channel.track({ 
                  id: profile.id,
                  full_name: profile.full_name,
@@ -150,7 +153,16 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
              }
            });
            
-    return () => { void channel.untrack(); void supabase.removeChannel(channel); };
+    // Periodically update last_seen_at every 5 minutes
+    const interval = setInterval(() => {
+      void supabase.rpc('update_last_seen');
+    }, 5 * 60 * 1000);
+           
+    return () => { 
+      clearInterval(interval);
+      void channel.untrack(); 
+      void supabase.removeChannel(channel); 
+    };
   }, [profile, supabase]);
 
   useEffect(() => {
