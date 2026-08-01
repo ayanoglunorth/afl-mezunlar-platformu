@@ -51,6 +51,9 @@ export default async function AdminDashboard() {
     supabase.rpc('admin_get_mentorship_dashboard_stats'),
     supabase.from('forum_threads').select('id', { count: 'exact', head: true }),
     supabase.from('admin_privileges').select('user_id', { count: 'exact', head: true }),
+    supabase.from('matches').select('id', { count: 'exact', head: true }).eq('status', 'accepted'),
+    supabase.from('matches').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    supabase.rpc('admin_count_verified_emails'),
   ]);
 
   const totalUsers = results[0]?.count ?? 0;
@@ -62,9 +65,13 @@ export default async function AdminDashboard() {
   const mentorshipStats = Array.isArray(results[6]?.data) ? results[6]?.data?.[0] : null;
   const mentorshipStatsError = results[6]?.error?.message || null;
   const activeMentorships = Number(mentorshipStats?.active_conversation_count ?? 0);
-  const totalThreads = results[7]?.count ?? 0;
   const totalMentorshipRequests = Number(mentorshipStats?.open_request_count ?? 0);
+  const totalThreads = results[7]?.count ?? 0;
   const privilegeAdmins = results[8]?.count ?? 0;
+  const activeSocialMatches = results[9]?.count ?? 0;
+  const pendingSocialMatches = results[10]?.count ?? 0;
+  const verifiedEmailsCount = Number(results[11]?.data ?? 0);
+
   const [{ data: directoryProfiles }, { data: registryData }] = await Promise.all([
     supabase
       .from('profiles')
@@ -86,32 +93,48 @@ export default async function AdminDashboard() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-        <StatCard label="Toplam Kullanıcı" value={totalUsers} detail={`${students} öğrenci · ${alumni} mezun · ${teachers} öğretmen`} />
-        <Link
-          href="/admin/onay-bekleyenler"
-          className={
-            pendingAlumni > 0
-              ? 'block rounded-xl border border-orange-300 bg-orange-500 p-6 text-white shadow-[0_18px_42px_-26px_rgba(249,115,22,0.8)] transition-colors hover:bg-orange-600'
-              : 'block card hover:border-brand-500 transition-colors'
-          }
-        >
-          <p className={pendingAlumni > 0 ? 'text-xs font-semibold uppercase tracking-[0.08em] text-orange-50' : 'text-xs font-semibold uppercase tracking-[0.08em] text-surface-500'}>Onay Bekleyen</p>
-          <p className={pendingAlumni > 0 ? 'mt-2 text-3xl font-bold text-white' : 'mt-2 text-3xl font-bold text-surface-900'}>{pendingAlumni}</p>
-          <p className={pendingAlumni > 0 ? 'mt-3 text-xs font-semibold text-orange-50' : 'mt-3 text-xs font-medium text-brand-600'}>İncele ve onayla</p>
-        </Link>
-        <StatCard label="Mezun Kaydı" value={registryCount} detail={`${claimedCount} hesap açmış`} />
-        <StatCard
-          label="Aktif Mentorluk"
-          value={mentorshipStatsError ? '-' : activeMentorships}
-          detail={
-            mentorshipStatsError
-              ? `Sayaç alınamadı: ${mentorshipStatsError}`
-              : `${totalMentorshipRequests} toplam açık/tamamlanmış istek · ${activeMentorships} mesajı olan aktif sohbet`
-          }
-        />
-        <StatCard label="Forum Konuları" value={totalThreads} detail="Toplam konu" />
-        <StatCard label="Admin" value={privilegeAdmins} detail="Yetkili kullanıcı" />
+      <div className="space-y-6">
+        <div>
+          <h2 className="text-sm font-bold uppercase tracking-wider text-surface-500 mb-3">Kullanıcı Dağılımı</h2>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
+            <StatCard label="Toplam Kullanıcı" value={totalUsers} detail="Kayıtlı hesaplar" />
+            <StatCard label="Öğrenci" value={students} detail={`%${Math.round((students / (totalUsers || 1)) * 100)}`} />
+            <StatCard label="Mezun" value={alumni} detail={`%${Math.round((alumni / (totalUsers || 1)) * 100)}`} />
+            <StatCard label="E-posta Onaylı" value={verifiedEmailsCount} detail={`%${Math.round((verifiedEmailsCount / (totalUsers || 1)) * 100)}`} />
+            <StatCard label="Mezun Kaydı" value={registryCount} detail={`${claimedCount} eşleşmiş`} />
+            <Link
+              href="/admin/onay-bekleyenler"
+              className={
+                pendingAlumni > 0
+                  ? 'block rounded-xl border border-orange-300 bg-orange-500 p-6 text-white shadow-[0_18px_42px_-26px_rgba(249,115,22,0.8)] transition-colors hover:bg-orange-600'
+                  : 'block card hover:border-brand-500 transition-colors'
+              }
+            >
+              <p className={pendingAlumni > 0 ? 'text-xs font-semibold uppercase tracking-[0.08em] text-orange-50' : 'text-xs font-semibold uppercase tracking-[0.08em] text-surface-500'}>Onay Bekleyen</p>
+              <p className={pendingAlumni > 0 ? 'mt-2 text-3xl font-bold text-white' : 'mt-2 text-3xl font-bold text-surface-900'}>{pendingAlumni}</p>
+              <p className={pendingAlumni > 0 ? 'mt-3 text-xs font-semibold text-orange-50' : 'mt-3 text-xs font-medium text-brand-600'}>İncele ve onayla</p>
+            </Link>
+          </div>
+        </div>
+
+        <div>
+          <h2 className="text-sm font-bold uppercase tracking-wider text-surface-500 mb-3">Platform Etkileşimi</h2>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <StatCard
+              label="Aktif Mentorluk"
+              value={mentorshipStatsError ? '-' : activeMentorships}
+              detail={
+                mentorshipStatsError
+                  ? `Hata: ${mentorshipStatsError}`
+                  : `${totalMentorshipRequests} açık istek`
+              }
+            />
+            <StatCard label="Aktif Eşleşme" value={activeSocialMatches} detail="Sosyal sohbet" />
+            <StatCard label="Bekleyen İstek" value={pendingSocialMatches} detail="Sosyal eşleşme isteği" />
+            <StatCard label="Forum Konuları" value={totalThreads} detail="Tüm kategoriler" />
+            <StatCard label="Yöneticiler" value={privilegeAdmins} detail="Admin yetkisi olanlar" />
+          </div>
+        </div>
       </div>
 
       <AdminDirectoryPanels

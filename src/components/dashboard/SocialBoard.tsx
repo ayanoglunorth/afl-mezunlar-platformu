@@ -82,7 +82,7 @@ export function SocialBoard() {
         ) : (
           displayUsers.map((user) => (
             <Link
-              href={user.id === profile?.id ? '/profil' : `/profil`}
+              href={user.id === profile?.id ? '/profil' : `/profil/${user.id}`}
               key={user.id}
               className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-50 transition-colors"
             >
@@ -111,6 +111,11 @@ export function SocialBoard() {
                       Öğrenci
                     </span>
                   )}
+                  {user.role === 'admin' && (
+                    <span className="shrink-0 rounded-md bg-purple-50 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
+                      Yönetici
+                    </span>
+                  )}
                 </div>
                 {user.nickname && (
                   <p className="truncate text-xs text-surface-500">@{user.nickname}</p>
@@ -125,7 +130,7 @@ export function SocialBoard() {
             <h3 className="text-xs font-bold text-surface-500 uppercase tracking-wider mb-2 px-1">Son Aktif Olanlar</h3>
             {recentUsers.map((user) => (
               <Link
-                href={`/profil`}
+                href={`/profil/${user.id}`}
                 key={user.id}
                 className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-50 transition-colors opacity-80 hover:opacity-100"
               >
@@ -149,6 +154,11 @@ export function SocialBoard() {
                     {user.role === 'student' && (
                       <span className="shrink-0 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
                         Öğrenci
+                      </span>
+                    )}
+                    {user.role === 'admin' && (
+                      <span className="shrink-0 rounded-md bg-purple-50 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
+                        Yönetici
                       </span>
                     )}
                   </div>
