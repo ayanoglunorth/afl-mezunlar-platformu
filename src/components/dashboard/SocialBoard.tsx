@@ -30,7 +30,7 @@ export function SocialBoard() {
       
       const query = supabase
         .from('profiles')
-        .select('id, full_name, role, nickname, last_seen_at, admin_privileges(user_id)')
+        .select('id, full_name, role, nickname, last_seen_at, admin_privileges!admin_privileges_user_id_fkey(user_id)')
         .not('last_seen_at', 'is', null)
         .order('last_seen_at', { ascending: false });
         
