@@ -115,9 +115,15 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       const uniqueUsers = new Map<string, RealtimeProfile>();
       
       Object.values(state).forEach((presences) => {
-        (presences as any[]).forEach((presence: RealtimeProfile) => {
-          if (presence && presence.id && !uniqueUsers.has(presence.id)) {
-            uniqueUsers.set(presence.id, presence);
+        (presences as any[]).forEach((presence: any) => {
+          const id = presence.id || presence.user_id;
+          if (id && !uniqueUsers.has(id)) {
+            uniqueUsers.set(id, {
+              id: id,
+              full_name: presence.full_name || 'Bilinmeyen Kullanıcı',
+              role: presence.role || 'student',
+              nickname: presence.nickname || ''
+            });
           }
         });
       });
