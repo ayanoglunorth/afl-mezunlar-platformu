@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useRouter, useParams } from 'next/navigation';
 import type { Profile } from '@/types/database';
 import { getInitials, ROLE_LABELS } from '@/lib/utils';
-import { UserCircle, GraduationCap, MapPin, Briefcase, Student, Chats, ArrowLeft } from '@phosphor-icons/react/dist/ssr';
+import { UserCircle, GraduationCap, MapPin, Briefcase, Student, Chats, ArrowLeft, LinkedinLogo } from '@phosphor-icons/react/dist/ssr';
 import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
 import Link from 'next/link';
 
@@ -158,6 +158,12 @@ export default function PublicProfilePage() {
               <div className="mb-2 hidden sm:block">
                 <h1 className="text-3xl font-black text-surface-900 tracking-tight">{profile.full_name}</h1>
                 {profile.nickname && <p className="text-lg font-medium text-surface-500 mt-1">@{profile.nickname}</p>}
+                {profile.linkedin_url && (
+                  <a href={profile.linkedin_url} target="_blank" rel="noopener noreferrer" className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-bold text-[#0A66C2] hover:text-[#004182] transition-colors bg-[#0A66C2]/5 px-3 py-1.5 rounded-lg border border-[#0A66C2]/10">
+                    <LinkedinLogo weight="fill" className="h-4 w-4" />
+                    LinkedIn Profili
+                  </a>
+                )}
               </div>
             </div>
 
@@ -202,6 +208,12 @@ export default function PublicProfilePage() {
           <div className="mt-4 sm:hidden">
             <h1 className="text-2xl font-black text-surface-900 tracking-tight">{profile.full_name}</h1>
             {profile.nickname && <p className="text-base font-medium text-surface-500 mt-0.5">@{profile.nickname}</p>}
+            {profile.linkedin_url && (
+              <a href={profile.linkedin_url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-[#0A66C2] hover:text-[#004182] transition-colors bg-[#0A66C2]/5 px-3 py-1.5 rounded-lg border border-[#0A66C2]/10">
+                <LinkedinLogo weight="fill" className="h-4 w-4" />
+                LinkedIn Profili
+              </a>
+            )}
           </div>
 
           {/* Details Grid */}
