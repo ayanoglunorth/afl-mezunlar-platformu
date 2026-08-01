@@ -75,8 +75,8 @@ export function YksTimeline({ layout = 'default' }: { layout?: 'default' | 'stac
   }
 
   return (
-    <div className={`w-full max-w-5xl mx-auto ${layout === 'stacked' ? 'py-8' : 'px-6 py-16'}`}>
-      <div className={`flex flex-col ${layout === 'stacked' ? '' : 'md:flex-row'} items-center gap-10 bg-white border border-surface-200/80 rounded-[2rem] p-8 sm:p-12 shadow-xl shadow-surface-900/5 backdrop-blur-sm relative overflow-hidden`}>
+    <div className={`w-full h-full max-w-5xl mx-auto ${layout === 'stacked' ? '' : 'px-6 py-16'}`}>
+      <div className={`flex flex-col h-full ${layout === 'stacked' ? 'justify-center' : 'md:flex-row'} items-center gap-10 bg-white border border-surface-200/80 rounded-[2rem] p-8 sm:p-12 shadow-xl shadow-surface-900/5 backdrop-blur-sm relative overflow-hidden`}>
 
         {/* Decorative background element */}
         <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-brand-50 rounded-full blur-3xl opacity-60 pointer-events-none"></div>

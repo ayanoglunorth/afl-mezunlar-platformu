@@ -34,9 +34,9 @@ export function ProcessExplanation() {
         </button>
       </div>
 
-      <div className="relative flex-1 p-6 flex flex-col justify-between h-full">
+      <div className="relative flex-1 p-6 flex flex-col h-full">
         {activeTab === 'student' && (
-          <div className="animate-in fade-in slide-in-from-bottom-2 flex-1 flex flex-col justify-center space-y-8 duration-500">
+          <div className="animate-in fade-in slide-in-from-bottom-2 flex-1 flex flex-col justify-between py-2 duration-500">
             <div className="flex items-start gap-4">
               <div className="mt-1 flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50">
                 <Target weight="duotone" className="h-6 w-6 text-blue-600" />
@@ -76,7 +76,7 @@ export function ProcessExplanation() {
         )}
 
         {activeTab === 'alumni' && (
-          <div className="animate-in fade-in slide-in-from-bottom-2 flex-1 flex flex-col justify-center space-y-8 duration-500">
+          <div className="animate-in fade-in slide-in-from-bottom-2 flex-1 flex flex-col justify-between py-2 duration-500">
             <div className="flex items-start gap-4">
               <div className="mt-1 flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl border border-emerald-100 bg-emerald-50">
                 <GraduationCap weight="duotone" className="h-6 w-6 text-emerald-600" />

@@ -63,7 +63,7 @@ export function SocialBoard() {
 
   return (
     <aside
-      className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-surface-200/80 bg-white/95 p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04),0_18px_42px_-36px_rgba(17,17,17,0.28)]"
+      className="group sticky top-24 relative flex max-h-[32rem] flex-col overflow-hidden rounded-2xl border border-surface-200/80 bg-white/95 p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04),0_18px_42px_-36px_rgba(17,17,17,0.28)]"
       aria-label="Sosyal board"
     >
       <div className="flex items-center justify-between gap-3 relative z-10">
