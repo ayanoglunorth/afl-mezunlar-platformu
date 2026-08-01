@@ -229,11 +229,11 @@ function AuthDashboard({ profile }: { profile: DashboardProfile }) {
           <SocialBoard />
         </section>
 
-        <section className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          <div className="lg:col-span-7 xl:col-span-7 -mx-6 lg:mx-0">
+        <section className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+          <div className="lg:col-span-7 xl:col-span-7 -mx-6 lg:mx-0 flex flex-col">
             <YksTimeline layout="stacked" />
           </div>
-          <div className="lg:col-span-5 xl:col-span-5 relative z-10 pt-4 lg:pt-0">
+          <div className="lg:col-span-5 xl:col-span-5 relative z-10 pt-4 lg:pt-0 flex flex-col">
             <ProcessExplanation />
           </div>
         </section>

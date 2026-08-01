@@ -83,42 +83,46 @@ export function calculateMentorshipRecommendation(
   ) return null;
 
   const reasons: string[] = [];
-  let score = 0;
+  let baseScore = 0;
 
   if (hasTextMatch(mentor.department, student.target_departments)) {
-    score += 42;
+    baseScore += 42;
     reasons.push('Hedef bölümünle uyumlu');
   }
 
   if (hasTextMatch(mentor.university, student.target_universities)) {
-    score += 28;
+    baseScore += 28;
     reasons.push('Hedef üniversitende okuyor/okumuş');
   }
 
   if (isSameDepartmentFamily(mentor.department, student.target_departments)) {
-    score += 16;
+    baseScore += 16;
     reasons.push('Bölüm ailesi hedeflerinle yakın');
   }
 
   if (hasAnyTopicMatch(mentor.mentorship_topics, student.mentorship_expectations)) {
-    score += 18;
+    baseScore += 18;
     reasons.push('Tercih ve bölüm seçimi konusunda destek verebilir');
   }
 
+  // Yüksek seçicilik: Temel kriterlerden (bölüm, üniversite, beklenti) hiçbir uyum yoksa,
+  // sadece kapasite veya çalışma durumundan dolayı mentor önerilmemelidir.
+  if (baseScore === 0) return null;
+
+  let bonusScore = 0;
   if (mentor.is_working || mentor.work_title || mentor.company_name) {
-    score += 8;
-    reasons.push('Çalışma ve sektör deneyimi sinyali var');
+    bonusScore += 8;
+    reasons.push('Aktif sektör deneyimi');
   }
 
   if (activeStudentCount >= mentorCapacity) {
-    score -= 50;
-    reasons.push('Tercih mentorluğu kapasitesi dolu');
+    bonusScore -= 50;
   } else {
-    score += Math.max(0, 10 - activeStudentCount * 2);
-    reasons.push(`${mentorCapacity - activeStudentCount} öğrenci kapasitesi uygun`);
+    bonusScore += Math.max(0, 10 - activeStudentCount * 2);
   }
 
-  if (score <= 0 && reasons.length === 0) return null;
+  const score = baseScore + bonusScore;
+  if (score <= 0) return null;
 
   return {
     mentor,

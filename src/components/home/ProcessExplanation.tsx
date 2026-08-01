@@ -8,7 +8,7 @@ export function ProcessExplanation() {
   const [, startTransition] = useTransition();
 
   return (
-    <div className="relative z-10 flex min-h-[440px] w-full flex-col overflow-hidden rounded-3xl border border-surface-200 bg-white shadow-xl shadow-surface-900/5">
+    <div className="relative z-10 flex h-full min-h-[440px] w-full flex-col overflow-hidden rounded-3xl border border-surface-200 bg-white shadow-xl shadow-surface-900/5">
       <div className="grid grid-cols-2 gap-2 border-b border-surface-100 bg-surface-50/50 p-2">
         <button
           onClick={() => startTransition(() => setActiveTab('student'))}
@@ -34,9 +34,9 @@ export function ProcessExplanation() {
         </button>
       </div>
 
-      <div className="relative flex-1 p-6">
+      <div className="relative flex-1 p-6 flex flex-col justify-between h-full">
         {activeTab === 'student' && (
-          <div className="animate-in fade-in slide-in-from-bottom-2 space-y-6 duration-500">
+          <div className="animate-in fade-in slide-in-from-bottom-2 flex-1 flex flex-col justify-center space-y-8 duration-500">
             <div className="flex items-start gap-4">
               <div className="mt-1 flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50">
                 <Target weight="duotone" className="h-6 w-6 text-blue-600" />
@@ -76,7 +76,7 @@ export function ProcessExplanation() {
         )}
 
         {activeTab === 'alumni' && (
-          <div className="animate-in fade-in slide-in-from-bottom-2 space-y-6 duration-500">
+          <div className="animate-in fade-in slide-in-from-bottom-2 flex-1 flex flex-col justify-center space-y-8 duration-500">
             <div className="flex items-start gap-4">
               <div className="mt-1 flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl border border-emerald-100 bg-emerald-50">
                 <GraduationCap weight="duotone" className="h-6 w-6 text-emerald-600" />

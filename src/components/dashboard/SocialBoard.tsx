@@ -58,7 +58,7 @@ export function SocialBoard() {
 
   return (
     <aside
-      className="group sticky top-24 relative flex max-h-[28rem] flex-col overflow-hidden rounded-2xl border border-surface-200/80 bg-white/95 p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04),0_18px_42px_-36px_rgba(17,17,17,0.28)]"
+      className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-surface-200/80 bg-white/95 p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04),0_18px_42px_-36px_rgba(17,17,17,0.28)]"
       aria-label="Sosyal board"
     >
       <div className="flex items-center justify-between gap-3 relative z-10">
@@ -111,7 +111,7 @@ export function SocialBoard() {
                       Öğrenci
                     </span>
                   )}
-                  {user.role === 'admin' && (
+                  {user.is_admin && (
                     <span className="shrink-0 rounded-md bg-purple-50 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
                       Yönetici
                     </span>
@@ -156,7 +156,7 @@ export function SocialBoard() {
                         Öğrenci
                       </span>
                     )}
-                    {user.role === 'admin' && (
+                    {user.is_admin && (
                       <span className="shrink-0 rounded-md bg-purple-50 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
                         Yönetici
                       </span>

@@ -6,7 +6,7 @@ import type { Profile } from '@/types/database';
 import { createClient } from '@/lib/supabase/client';
 
 type Toast = { id: string; title: string; message: string; href: string };
-type RealtimeProfile = Pick<Profile, 'id' | 'full_name' | 'nickname' | 'role'>;
+type RealtimeProfile = Pick<Profile, 'id' | 'full_name' | 'nickname' | 'role'> & { is_admin?: boolean };
 type RealtimeContextValue = {
   profile: RealtimeProfile | null;
   loading: boolean;
@@ -127,7 +127,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
               id: id,
               full_name: presence.full_name || 'Bilinmeyen Kullanıcı',
               role: presence.role || 'student',
-              nickname: presence.nickname || ''
+              nickname: presence.nickname || '',
+              is_admin: presence.is_admin || false
             });
           }
         });
@@ -151,7 +152,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
                  id: profile.id,
                  full_name: profile.full_name,
                  nickname: profile.nickname,
-                 role: profile.role
+                 role: profile.role,
+                 is_admin: isPlatformAdmin
                });
                console.log('[Realtime] Track response:', res);
              }
@@ -167,7 +169,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       void channel.untrack(); 
       void supabase.removeChannel(channel); 
     };
-  }, [profile, supabase]);
+  }, [profile, isPlatformAdmin, supabase]);
 
   useEffect(() => {
     if (!profile) return;
