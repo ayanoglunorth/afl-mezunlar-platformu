@@ -316,7 +316,8 @@ export function studentEncouragementHtml(
             </tr>
           </table>
 
-          <p style="font-size: 16px; font-weight: 600; color: #18181b; margin-top: 32px; line-height: 1.5;">Tercih süresi daralıyor! Platforma gir, aklındaki üniversite veya bölümde okuyan mezunumuzu bul ve eşleşme isteği yolla. Merak etme, hepsi sorularını seve seve yanıtlamaya hazır. :)</p>
+          <p style="font-size: 16px; font-weight: 600; color: #18181b; margin-top: 32px; line-height: 1.5;">Tercih süresi daralıyor! Platforma gir, aklındaki üniversite veya bölümde okuyan mezunumuzu bul ve hemen eşleşme isteği yolla.</p>
+          <p style="font-size: 15px; color: #3f3f46; text-align: left; line-height: 1.6; margin-top: 12px; padding: 16px; background-color: #f4f4f5; border-radius: 12px; border-left: 4px solid #1c6033;"><em>"Acaba rahatsız eder miyim?"</em> diye hiç çekinme; biz de tam olarak senin geçtiğin o sıralardan geçtik ve aklındaki o karmaşayı çok iyi biliyoruz. Bütün mezunlarımız sana seve seve yardımcı olmaya hazır! 😊</p>
 
           <div class="button-container">
             <a href="${escapeHtml(platformUrl)}" class="button" style="padding: 16px 32px; font-size: 16px; border-radius: 12px; display: inline-block;">👉 Mezunları İncele ve Soru Sor</a>
