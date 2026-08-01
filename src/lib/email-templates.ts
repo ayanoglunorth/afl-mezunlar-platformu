@@ -274,3 +274,60 @@ export function mentorshipUnreadReminderHtml(
 
   return layout('Okunmamış Mesajların Var', body);
 }
+
+/**
+ * Mail sent to students to encourage them to send mentorship requests
+ */
+export function studentEncouragementHtml(
+  studentName: string,
+  platformUrl: string,
+): string {
+  const body = `
+          <div style="background-color: #f0fdf4; border: 2px dashed #bbf7d0; border-radius: 16px; padding: 24px; margin-bottom: 32px;">
+            <h1 style="color: #166534; font-size: 22px; margin: 0 0 8px 0; font-weight: 800; letter-spacing: -0.02em;">🌟 YKS Tercihleri İçin Harekete Geç!</h1>
+            <p style="color: #15803d; font-size: 15px; margin: 0; line-height: 1.5; font-weight: 500;">Bölümleri ve üniversiteleri, bizzat orada okuyan AFL mezunlarından dinlemek için en doğru zaman.</p>
+          </div>
+
+          <p style="font-size: 16px; color: #3f3f46; text-align: left;">Merhaba <strong>${escapeHtml(studentName)}</strong>,</p>
+          <p style="font-size: 16px; color: #3f3f46; text-align: left; line-height: 1.6;">Zorlu bir YKS maratonunu geride bıraktın, geçmiş olsun! Şimdi önünde belki de en kritik aşama var: <strong>Tercih Dönemi</strong>.</p>
+          <p style="font-size: 16px; color: #3f3f46; text-align: left; line-height: 1.6;">Yazmayı düşündüğün o üniversite ortamı gerçekten hayallerindeki gibi mi? Bölümün zorlukları veya fırsatları neler? Tercih listene eklemeyi düşündüğün o yerler hakkında en şeffaf, en samimi cevaplar şu an o yollardan geçmiş olan mezunlarımızda saklı.</p>
+
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 28px 0;">
+            <tr>
+              <td width="36" valign="top" style="font-size: 22px; padding-bottom: 20px;">🎓</td>
+              <td valign="top" style="padding-bottom: 20px; text-align: left;">
+                <strong style="color: #18181b; display: block; font-size: 16px; margin-bottom: 4px;">Öğrencisinden Dinle</strong>
+                <span style="color: #52525b; font-size: 14px; line-height: 1.5;">Katalog bilgileriyle yetinme; kampüsün atmosferini hedeflediğin bölümde okuyanlardan öğren.</span>
+              </td>
+            </tr>
+            <tr>
+              <td width="36" valign="top" style="font-size: 22px; padding-bottom: 20px;">💡</td>
+              <td valign="top" style="padding-bottom: 20px; text-align: left;">
+                <strong style="color: #18181b; display: block; font-size: 16px; margin-bottom: 4px;">Soru İşaretlerini Sil</strong>
+                <span style="color: #52525b; font-size: 14px; line-height: 1.5;">"Acaba bu bölüm bana göre mi?" diyorsan, seninle aynı sıralardan geçmiş AFL'lilerle sohbet et.</span>
+              </td>
+            </tr>
+            <tr>
+              <td width="36" valign="top" style="font-size: 22px;">🚀</td>
+              <td valign="top" style="text-align: left;">
+                <strong style="color: #18181b; display: block; font-size: 16px; margin-bottom: 4px;">Emin Adımlarla Tercih Yap</strong>
+                <span style="color: #52525b; font-size: 14px; line-height: 1.5;">Aklındaki tüm senaryoları mezunlarımızla değerlendir, listeni oluştururken sürprizlere yer bırakma.</span>
+              </td>
+            </tr>
+          </table>
+
+          <p style="font-size: 16px; font-weight: 600; color: #18181b; margin-top: 32px; line-height: 1.5;">Tercih süresi daralıyor! Platforma gir, aklındaki üniversite veya bölümde okuyan mezunumuzu bul ve eşleşme isteği yolla. Merak etme, hepsi sorularını seve seve yanıtlamaya hazır. :)</p>
+
+          <div class="button-container">
+            <a href="${escapeHtml(platformUrl)}" class="button" style="padding: 16px 32px; font-size: 16px; border-radius: 12px; display: inline-block;">👉 Mezunları İncele ve Soru Sor</a>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="footer">
+            <p>AFL Mezunlar Platformu her zaman yanında.<br>
+            &copy; 2026 AFL Mezunlar Platformu.</p>
+          </div>`;
+
+  return layout('Harekete Geç: Mentorunu Bul!', body);
+}
