@@ -229,8 +229,13 @@ function AuthDashboard({ profile }: { profile: DashboardProfile }) {
           <SocialBoardComingSoon />
         </section>
 
-        <section className="-mx-6">
-          <YksTimeline />
+        <section className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          <div className="lg:col-span-7 xl:col-span-7 -mx-6 lg:mx-0">
+            <YksTimeline />
+          </div>
+          <div className="lg:col-span-5 xl:col-span-5 relative z-10 pt-4 lg:pt-0">
+            <ProcessExplanation />
+          </div>
         </section>
 
         <DashboardContactBox />
