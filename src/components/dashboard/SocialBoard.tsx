@@ -8,10 +8,12 @@ import Link from 'next/link';
 export function SocialBoard() {
   const { onlineUsers, profile } = useRealtime();
 
-  // Filter out the current user and sort (maybe admins first, then by name)
-  const otherUsers = onlineUsers
-    .filter((u) => u.id !== profile?.id)
-    .sort((a, b) => a.full_name.localeCompare(b.full_name));
+  // Sort users: current user first, then alphabetically
+  const displayUsers = [...onlineUsers].sort((a, b) => {
+    if (a.id === profile?.id) return -1;
+    if (b.id === profile?.id) return 1;
+    return a.full_name.localeCompare(b.full_name);
+  });
 
   return (
     <aside
@@ -31,16 +33,15 @@ export function SocialBoard() {
       </div>
 
       <div className="mt-4 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 relative z-10">
-        {otherUsers.length === 0 ? (
+        {displayUsers.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center opacity-70">
             <UserCircle className="h-12 w-12 text-surface-300 mb-2" weight="duotone" />
-            <p className="text-sm font-medium text-surface-600">Şu an başka kimse yok</p>
-            <p className="text-xs text-surface-500 mt-1">İlk gelen sen oldun!</p>
+            <p className="text-sm font-medium text-surface-600">Bağlanıyor...</p>
           </div>
         ) : (
-          otherUsers.map((user) => (
+          displayUsers.map((user) => (
             <Link
-              href={`/profil`}
+              href={user.id === profile?.id ? '/profil' : `/profil`}
               key={user.id}
               className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-50 transition-colors"
             >
@@ -56,7 +57,9 @@ export function SocialBoard() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-2">
-                  <p className="truncate text-sm font-semibold text-surface-900">{user.full_name}</p>
+                  <p className="truncate text-sm font-semibold text-surface-900">
+                    {user.full_name} {user.id === profile?.id && <span className="text-surface-400 font-normal">(Sen)</span>}
+                  </p>
                   {user.role === 'alumni' && (
                     <span className="shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
                       Mezun
