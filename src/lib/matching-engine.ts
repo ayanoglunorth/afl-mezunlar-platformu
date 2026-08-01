@@ -97,7 +97,7 @@ export function calculateMentorshipRecommendation(
 
   if (isSameDepartmentFamily(mentor.department, student.target_departments)) {
     score += 16;
-    reasons.push('Alan/bölüm ailesi hedeflerinle yakın');
+    reasons.push('Bölüm ailesi hedeflerinle yakın');
   }
 
   if (hasAnyTopicMatch(mentor.mentorship_topics, student.mentorship_expectations)) {

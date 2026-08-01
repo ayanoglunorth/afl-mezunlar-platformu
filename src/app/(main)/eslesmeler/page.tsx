@@ -82,7 +82,6 @@ export default function MatchingPage() {
   const [selectedMentor, setSelectedMentor] = useState<MentorshipRecommendation | null>(null);
   const [requestMessage, setRequestMessage] = useState('');
   const [submittingRequest, setSubmittingRequest] = useState(false);
-  const [targetField, setTargetField] = useState('');
   const [targetDepartments, setTargetDepartments] = useState<string[]>([]);
   const [targetUniversities, setTargetUniversities] = useState<string[]>([]);
   const [expectations, setExpectations] = useState<string[]>([]);
@@ -113,7 +112,6 @@ export default function MatchingPage() {
 
     const currentProfile = sanitizeProfile(profileData as Profile, PROFILE_CATALOGS);
     setProfile(currentProfile);
-    setTargetField(currentProfile.target_field || currentProfile.field_of_study || '');
     setTargetDepartments(currentProfile.target_departments || []);
     setTargetUniversities(currentProfile.target_universities || []);
     setExpectations(currentProfile.mentorship_expectations || []);
@@ -227,8 +225,6 @@ export default function MatchingPage() {
     if (!profile) return;
     setSavingTargets(true);
     const updates = sanitizeProfileUpdate({
-      target_field: targetField || null,
-      field_of_study: targetField || null,
       target_departments: targetDepartments,
       target_universities: targetUniversities,
       mentorship_expectations: expectations,
@@ -414,7 +410,11 @@ export default function MatchingPage() {
                       <span className="text-sm font-bold text-brand-500">{getInitials(request.student_profile?.full_name || 'Öğrenci')}</span>
                     </div>
                     <div>
-                      <h2 className="text-base font-semibold text-surface-900">{request.student_profile?.full_name || 'Öğrenci'}</h2>
+                      <h2 className="text-base font-semibold text-surface-900">
+                        <Link href={`/profil/${request.student_id}`} className="hover:underline">
+                          {request.student_profile?.full_name || 'Öğrenci'}
+                        </Link>
+                      </h2>
                       <p className="text-xs text-surface-500">{request.student_profile?.current_grade || 'Sınıf belirtilmemiş'} · {timeAgo(request.created_at)}</p>
                     </div>
                   </div>
@@ -422,7 +422,6 @@ export default function MatchingPage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                  <Info label="Hedef alan" value={request.student_profile?.target_field || request.student_profile?.field_of_study} />
                   <Info label="Hedef bölümler" value={(request.student_profile?.target_departments || []).join(', ')} />
                   <Info label="Hedef üniversiteler" value={(request.student_profile?.target_universities || []).join(', ')} />
                   <Info label="Beklentiler" value={(request.student_profile?.mentorship_expectations || []).join(', ')} />
@@ -473,24 +472,6 @@ export default function MatchingPage() {
           <p className="text-sm text-surface-500 mt-1">Değişiklikler eski istek ve sohbetlerini korur; yalnızca yeni öneri sıralamasını etkiler.</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="label">Hedef alan</label>
-            <div className="relative">
-              <select
-                value={targetField}
-                onChange={(event) => setTargetField(event.target.value)}
-                className="input appearance-none bg-white pr-11 cursor-pointer"
-              >
-                <option value="">Seçiniz</option>
-                {TARGET_FIELDS.map((field) => <option key={field} value={field}>{field}</option>)}
-              </select>
-              <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-surface-400">
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
-                </svg>
-              </div>
-            </div>
-          </div>
           <div>
             <label className="label">Beklentiler</label>
             <div className="relative">
@@ -555,7 +536,11 @@ export default function MatchingPage() {
                         <span className="text-sm font-bold text-brand-500">{getInitials(recommendation.mentor.full_name)}</span>
                       </div>
                       <div>
-                        <h3 className="text-base font-semibold text-surface-900">{recommendation.mentor.full_name}</h3>
+                        <h3 className="text-base font-semibold text-surface-900">
+                          <Link href={`/profil/${recommendation.mentor.id}`} className="hover:underline">
+                            {recommendation.mentor.full_name}
+                          </Link>
+                        </h3>
                         <p className="text-xs text-surface-500">{recommendation.mentor.university || 'Üniversite belirtilmemiş'}</p>
                       </div>
                     </div>
