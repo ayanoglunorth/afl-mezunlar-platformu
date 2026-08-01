@@ -14,7 +14,7 @@ interface TimeLeft {
   seconds: number;
 }
 
-export function YksTimeline() {
+export function YksTimeline({ layout = 'default' }: { layout?: 'default' | 'stacked' }) {
   const [timeLeft, setTimeLeft] = useState<TimeLeft>({ days: 0, hours: 0, minutes: 0, seconds: 0 });
   const [phase, setPhase] = useState<'upcoming' | 'active' | 'ended'>('upcoming');
   const [mounted, setMounted] = useState(false);
@@ -75,14 +75,14 @@ export function YksTimeline() {
   }
 
   return (
-    <div className="w-full max-w-5xl mx-auto px-6 py-16">
-      <div className="flex flex-col md:flex-row items-center gap-10 bg-white border border-surface-200/80 rounded-[2rem] p-8 sm:p-12 shadow-xl shadow-surface-900/5 backdrop-blur-sm relative overflow-hidden">
+    <div className={`w-full max-w-5xl mx-auto ${layout === 'stacked' ? 'py-8' : 'px-6 py-16'}`}>
+      <div className={`flex flex-col ${layout === 'stacked' ? '' : 'md:flex-row'} items-center gap-10 bg-white border border-surface-200/80 rounded-[2rem] p-8 sm:p-12 shadow-xl shadow-surface-900/5 backdrop-blur-sm relative overflow-hidden`}>
 
         {/* Decorative background element */}
         <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-brand-50 rounded-full blur-3xl opacity-60 pointer-events-none"></div>
 
         {/* Countdown Section */}
-        <div className="flex-1 w-full text-center md:text-left relative z-10">
+        <div className={`flex-1 w-full text-center ${layout === 'stacked' ? '' : 'md:text-left'} relative z-10`}>
           <div className="inline-flex items-center gap-2 rounded-full border border-surface-200 px-3 py-1.5 shadow-sm bg-surface-50 text-brand-700 mb-6">
             <CalendarBlank weight="fill" className="text-brand-500 w-3.5 h-3.5" />
             <span className="text-[10px] font-bold tracking-widest uppercase">2026 YKS Tercih Dönemi</span>
@@ -94,12 +94,12 @@ export function YksTimeline() {
             {phase === 'ended' && 'Tercih Süreci Sona Erdi'}
           </h2>
 
-          <p className="text-surface-500 text-sm md:text-base max-w-md mx-auto md:mx-0 mb-8">
+          <p className={`text-surface-500 text-sm md:text-base max-w-md mx-auto ${layout === 'stacked' ? '' : 'md:mx-0'} mb-8`}>
             Hayalindeki üniversiteye giden yolda en önemli dönemeç. Mentörlerinden destek almayı unutma.
           </p>
 
           {phase !== 'ended' && (
-            <div className="flex items-center justify-center md:justify-start gap-4 sm:gap-6">
+            <div className={`flex items-center justify-center ${layout === 'stacked' ? '' : 'md:justify-start'} gap-4 sm:gap-6`}>
               <TimeUnit value={timeLeft.days} label="GÜN" />
               <div className="text-2xl font-light text-surface-300 pb-6">:</div>
               <TimeUnit value={timeLeft.hours} label="SAAT" />
