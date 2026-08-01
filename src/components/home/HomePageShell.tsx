@@ -16,6 +16,7 @@ import { YksTimeline } from '@/components/home/YksTimeline';
 import { ProcessExplanation } from '@/components/home/ProcessExplanation';
 import { DashboardContactBox } from '@/components/dashboard/DashboardContactBox';
 import { SocialBoard } from '@/components/dashboard/SocialBoard';
+import { AboutUs } from '@/components/home/AboutUs';
 
 type DashboardProfile = Pick<Profile, 'full_name' | 'role'>;
 
@@ -158,8 +159,11 @@ function LandingHero({ heroSerifClassName }: { heroSerifClassName: string }) {
 
       <div className="bg-surface-0 border-t border-surface-200">
         <YksTimeline />
-        <div className="pb-16">
+        <div className="pb-8">
           <DashboardContactBox mode="registration" />
+        </div>
+        <div className="pb-16 max-w-7xl mx-auto px-6">
+          <AboutUs />
         </div>
       </div>
     </>
@@ -239,6 +243,10 @@ function AuthDashboard({ profile }: { profile: DashboardProfile }) {
         </section>
 
         <DashboardContactBox />
+        
+        <div className="pb-8">
+          <AboutUs />
+        </div>
       </div>
     </main>
   );
