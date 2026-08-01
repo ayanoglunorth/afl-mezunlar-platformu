@@ -110,6 +110,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     
     const sync = () => {
       const state = channel.presenceState();
+      console.log('[Realtime] Presence sync state:', state);
       
       // Extract unique user profiles from the presence state
       const uniqueUsers = new Map<string, RealtimeProfile>();
@@ -128,21 +129,24 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         });
       });
       
+      console.log('[Realtime] Extracted online users:', Array.from(uniqueUsers.values()));
       setOnlineIds(new Set(Object.keys(state)));
       setOnlineUsers(Array.from(uniqueUsers.values()));
     };
 
     channel.on('presence', { event: 'sync' }, sync)
-           .on('presence', { event: 'join' }, sync)
-           .on('presence', { event: 'leave' }, sync)
-           .subscribe((status: string) => { 
+           .on('presence', { event: 'join' }, (params: any) => { console.log('[Realtime] Join:', params); sync(); })
+           .on('presence', { event: 'leave' }, (params: any) => { console.log('[Realtime] Leave:', params); sync(); })
+           .subscribe(async (status: string, err?: any) => { 
+             console.log('[Realtime] Channel status:', status, err);
              if (status === 'SUBSCRIBED') {
-               void channel.track({ 
+               const res = await channel.track({ 
                  id: profile.id,
                  full_name: profile.full_name,
                  nickname: profile.nickname,
                  role: profile.role
                });
+               console.log('[Realtime] Track response:', res);
              }
            });
            
