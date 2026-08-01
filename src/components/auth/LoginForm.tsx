@@ -12,6 +12,8 @@ export function LoginForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showResend, setShowResend] = useState(false);
+  const [resendStatus, setResendStatus] = useState<'idle' | 'loading' | 'success'>('idle');
   const router = useRouter();
   const searchParams = useSearchParams();
   const successMessage = searchParams.get('message');
@@ -20,6 +22,8 @@ export function LoginForm() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setShowResend(false);
+    setResendStatus('idle');
     setLoading(true);
 
     const { error: authError } = await supabase.auth.signInWithPassword({
@@ -29,7 +33,8 @@ export function LoginForm() {
 
     if (authError) {
       if (authError.message.includes('Email not confirmed')) {
-        setError('E-posta adresiniz henüz doğrulanmamış. Lütfen e-posta kutunuzu kontrol edin.');
+        setError('E-posta adresiniz henüz doğrulanmamış. Doğrulama linkinin süresi dolmuş olabilir.');
+        setShowResend(true);
       } else if (authError.message.includes('Invalid login credentials')) {
         setError('E-posta veya şifre hatalı.');
       } else {
@@ -41,6 +46,27 @@ export function LoginForm() {
 
     router.push('/');
     router.refresh();
+  }
+
+  async function handleResendVerification() {
+    setResendStatus('loading');
+    setError('');
+    
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email,
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+
+    if (error) {
+      setError(error.message);
+      setResendStatus('idle');
+    } else {
+      setResendStatus('success');
+      setShowResend(false);
+    }
   }
 
   return (
@@ -63,6 +89,26 @@ export function LoginForm() {
 
           {successMessage && (
             <SiteNotice type="success" message={successMessage} />
+          )}
+          
+          {resendStatus === 'success' && (
+            <SiteNotice type="success" message="Doğrulama maili yeniden gönderildi! Lütfen e-posta kutunuzu (ve spam/gereksiz klasörünü) kontrol edin." onDismiss={() => setResendStatus('idle')} />
+          )}
+
+          {showResend && resendStatus !== 'success' && (
+            <div className="bg-brand-50 border border-brand-100 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in">
+              <p className="text-sm text-brand-800">
+                Yeni bir doğrulama maili almak ister misiniz?
+              </p>
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                disabled={resendStatus === 'loading'}
+                className="shrink-0 btn-secondary py-1.5 px-3 text-xs w-full sm:w-auto"
+              >
+                {resendStatus === 'loading' ? 'Gönderiliyor...' : 'Tekrar Gönder'}
+              </button>
+            </div>
           )}
 
           <div>
