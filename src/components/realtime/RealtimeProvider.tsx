@@ -12,6 +12,7 @@ type RealtimeContextValue = {
   loading: boolean;
   isPlatformAdmin: boolean;
   onlineIds: Set<string>;
+  onlineUsers: RealtimeProfile[];
   unreadMessages: number;
   toast: Toast | null;
   dismissToast: () => void;
@@ -31,6 +32,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
+  const [onlineUsers, setOnlineUsers] = useState<RealtimeProfile[]>([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -75,6 +77,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           setProfile(null);
           setIsPlatformAdmin(false);
           setOnlineIds(new Set());
+          setOnlineUsers([]);
           setUnreadMessages(0);
           setLoading(false);
         }
@@ -104,9 +107,39 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!profile) return;
     const channel = supabase.channel('platform-presence', { config: { presence: { key: profile.id } } });
-    const sync = () => setOnlineIds(new Set(Object.keys(channel.presenceState())));
-    channel.on('presence', { event: 'sync' }, sync).on('presence', { event: 'join' }, sync).on('presence', { event: 'leave' }, sync)
-      .subscribe((status: string) => { if (status === 'SUBSCRIBED') void channel.track({ user_id: profile.id }); });
+    
+    const sync = () => {
+      const state = channel.presenceState();
+      
+      // Extract unique user profiles from the presence state
+      const uniqueUsers = new Map<string, RealtimeProfile>();
+      
+      Object.values(state).forEach((presences) => {
+        (presences as any[]).forEach((presence: RealtimeProfile) => {
+          if (presence && presence.id && !uniqueUsers.has(presence.id)) {
+            uniqueUsers.set(presence.id, presence);
+          }
+        });
+      });
+      
+      setOnlineIds(new Set(Object.keys(state)));
+      setOnlineUsers(Array.from(uniqueUsers.values()));
+    };
+
+    channel.on('presence', { event: 'sync' }, sync)
+           .on('presence', { event: 'join' }, sync)
+           .on('presence', { event: 'leave' }, sync)
+           .subscribe((status: string) => { 
+             if (status === 'SUBSCRIBED') {
+               void channel.track({ 
+                 id: profile.id,
+                 full_name: profile.full_name,
+                 nickname: profile.nickname,
+                 role: profile.role
+               });
+             }
+           });
+           
     return () => { void channel.untrack(); void supabase.removeChannel(channel); };
   }, [profile, supabase]);
 
@@ -142,7 +175,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => () => { if (toastTimer.current) window.clearTimeout(toastTimer.current); }, []);
 
-  return <RealtimeContext.Provider value={{ profile, loading, isPlatformAdmin, onlineIds, unreadMessages, toast, dismissToast, refreshInbox }}>{children}</RealtimeContext.Provider>;
+  return <RealtimeContext.Provider value={{ profile, loading, isPlatformAdmin, onlineIds, onlineUsers, unreadMessages, toast, dismissToast, refreshInbox }}>{children}</RealtimeContext.Provider>;
 }
 
 export function useRealtime() {

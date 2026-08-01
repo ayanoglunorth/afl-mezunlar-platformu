@@ -1,0 +1,83 @@
+'use client';
+
+import { UserCircle } from '@phosphor-icons/react/dist/ssr';
+import { useRealtime } from '@/components/realtime/RealtimeProvider';
+import { getInitials } from '@/lib/utils';
+import Link from 'next/link';
+
+export function SocialBoard() {
+  const { onlineUsers, profile } = useRealtime();
+
+  // Filter out the current user and sort (maybe admins first, then by name)
+  const otherUsers = onlineUsers
+    .filter((u) => u.id !== profile?.id)
+    .sort((a, b) => a.full_name.localeCompare(b.full_name));
+
+  return (
+    <aside
+      className="group relative flex h-full min-h-[30rem] flex-col overflow-hidden rounded-2xl border border-surface-200/80 bg-white/95 p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04),0_18px_42px_-36px_rgba(17,17,17,0.28)]"
+      aria-label="Sosyal board"
+    >
+      <div className="flex items-center justify-between gap-3 relative z-10">
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-surface-900">Sosyal</h2>
+          <p className="mt-0.5 truncate text-xs leading-5 text-surface-500">Platformdaki aktif kullanıcılar</p>
+        </div>
+        <span className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-surface-200 bg-surface-50 px-2.5 text-[11px] font-semibold text-surface-700">
+          <span className="h-2 w-2 rounded-full bg-brand-500 shadow-[0_0_0_3px_rgba(31,122,77,0.12)]" />
+          {onlineUsers.length}
+          <span className="text-surface-400">online</span>
+        </span>
+      </div>
+
+      <div className="mt-4 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 relative z-10">
+        {otherUsers.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center text-center opacity-70">
+            <UserCircle className="h-12 w-12 text-surface-300 mb-2" weight="duotone" />
+            <p className="text-sm font-medium text-surface-600">Şu an başka kimse yok</p>
+            <p className="text-xs text-surface-500 mt-1">İlk gelen sen oldun!</p>
+          </div>
+        ) : (
+          otherUsers.map((user) => (
+            <Link
+              href={`/profil`}
+              key={user.id}
+              className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-50 transition-colors"
+            >
+              <div className="relative shrink-0">
+                <div className={`flex h-10 w-10 items-center justify-center rounded-xl border font-bold text-xs ${
+                  user.role === 'student' ? 'border-blue-100 bg-blue-50 text-blue-700' :
+                  user.role === 'alumni' ? 'border-emerald-100 bg-emerald-50 text-emerald-700' :
+                  'border-surface-200 bg-surface-50 text-surface-800'
+                }`}>
+                  {getInitials(user.full_name)}
+                </div>
+                <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-brand-500" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <p className="truncate text-sm font-semibold text-surface-900">{user.full_name}</p>
+                  {user.role === 'alumni' && (
+                    <span className="shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                      Mezun
+                    </span>
+                  )}
+                  {user.role === 'student' && (
+                    <span className="shrink-0 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                      Öğrenci
+                    </span>
+                  )}
+                </div>
+                {user.nickname && (
+                  <p className="truncate text-xs text-surface-500">@{user.nickname}</p>
+                )}
+              </div>
+            </Link>
+          ))
+        )}
+      </div>
+
+      <UserCircle className="pointer-events-none absolute -bottom-8 -left-8 h-32 w-32 text-surface-100 opacity-50 z-0" weight="duotone" />
+    </aside>
+  );
+}

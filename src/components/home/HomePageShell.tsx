@@ -15,7 +15,7 @@ import { useRealtime } from '@/components/realtime/RealtimeProvider';
 import { YksTimeline } from '@/components/home/YksTimeline';
 import { ProcessExplanation } from '@/components/home/ProcessExplanation';
 import { DashboardContactBox } from '@/components/dashboard/DashboardContactBox';
-import { SocialBoardComingSoon } from '@/components/dashboard/SocialBoardComingSoon';
+import { SocialBoard } from '@/components/dashboard/SocialBoard';
 
 type DashboardProfile = Pick<Profile, 'full_name' | 'role'>;
 
@@ -226,7 +226,7 @@ function AuthDashboard({ profile }: { profile: DashboardProfile }) {
             </section>
           </div>
 
-          <SocialBoardComingSoon />
+          <SocialBoard />
         </section>
 
         <section className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
