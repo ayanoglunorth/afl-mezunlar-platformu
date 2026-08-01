@@ -50,7 +50,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     if (isMessageRoute(pathname)) return;
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     setToast({ ...next, id: crypto.randomUUID() });
-    toastTimer.current = window.setTimeout(() => setToast(null), 5000);
+    toastTimer.current = window.setTimeout(() => setToast(null), 10000);
   }, [pathname]);
 
   const refreshInbox = useCallback(async () => {
@@ -181,13 +181,21 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       window.setTimeout(() => void refreshInbox(), 150);
     };
     const channel = supabase.channel(`inbox-events:${profile.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload: { new: { id: string; room_id: string; sender_id: string; content?: string } }) => {
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload: { new: { id: string; room_id: string; sender_id: string; content?: string } }) => {
         const message = payload.new;
-        if (message.sender_id !== profile.id) handleEvent(`social:${message.id}`, () => showToast({ title: 'Yeni mesaj', message: message.content || 'Sana yeni bir mesaj geldi.', href: `/sohbet/genel/${message.room_id}` }));
+        if (message.sender_id !== profile.id) {
+          const { data: sender } = await supabase.from('profiles').select('full_name').eq('id', message.sender_id).single();
+          const title = sender?.full_name ? `${sender.full_name}'den yeni mesaj` : 'Yeni mesaj';
+          handleEvent(`social:${message.id}`, () => showToast({ title, message: message.content || 'Sana yeni bir mesaj geldi.', href: `/sohbet/genel/${message.room_id}` }));
+        }
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mentorship_messages' }, (payload: { new: { id: string; conversation_id: string; sender_id: string; content?: string } }) => {
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mentorship_messages' }, async (payload: { new: { id: string; conversation_id: string; sender_id: string; content?: string } }) => {
         const message = payload.new;
-        if (message.sender_id !== profile.id) handleEvent(`mentor:${message.id}`, () => showToast({ title: 'Yeni mentorluk mesajı', message: message.content || 'Sana yeni bir mentorluk mesajı geldi.', href: `/sohbet/${message.conversation_id}` }));
+        if (message.sender_id !== profile.id) {
+          const { data: sender } = await supabase.from('profiles').select('full_name').eq('id', message.sender_id).single();
+          const title = sender?.full_name ? `${sender.full_name}'den mentorluk mesajı` : 'Yeni mentorluk mesajı';
+          handleEvent(`mentor:${message.id}`, () => showToast({ title, message: message.content || 'Sana yeni bir mentorluk mesajı geldi.', href: `/sohbet/${message.conversation_id}` }));
+        }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => void refreshInbox())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_requests' }, () => void refreshInbox())
