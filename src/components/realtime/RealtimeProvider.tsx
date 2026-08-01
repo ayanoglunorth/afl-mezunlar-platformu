@@ -14,6 +14,7 @@ type RealtimeContextValue = {
   onlineIds: Set<string>;
   onlineUsers: RealtimeProfile[];
   unreadMessages: number;
+  pendingMatches: number;
   toast: Toast | null;
   dismissToast: () => void;
   refreshInbox: () => Promise<void>;
@@ -34,6 +35,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [onlineUsers, setOnlineUsers] = useState<RealtimeProfile[]>([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [pendingMatches, setPendingMatches] = useState(0);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<number | null>(null);
   const seenEventIds = useRef(new Set<string>());
@@ -65,7 +67,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       socialIds.length ? supabase.from('messages').select('id', { count: 'exact', head: true }).in('room_id', socialIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
       mentorIds.length ? supabase.from('mentorship_messages').select('id', { count: 'exact', head: true }).in('conversation_id', mentorIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
     ]);
-    setUnreadMessages((socialUnread || 0) + (mentorUnread || 0) + (socialRequests || 0) + (mentorshipRequests || 0));
+    setUnreadMessages((socialUnread || 0) + (mentorUnread || 0));
+    setPendingMatches((socialRequests || 0) + (mentorshipRequests || 0));
   }, [profile, supabase]);
 
   useEffect(() => {
@@ -79,6 +82,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           setOnlineIds(new Set());
           setOnlineUsers([]);
           setUnreadMessages(0);
+          setPendingMatches(0);
           setLoading(false);
         }
         return;
@@ -197,7 +201,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => () => { if (toastTimer.current) window.clearTimeout(toastTimer.current); }, []);
 
-  return <RealtimeContext.Provider value={{ profile, loading, isPlatformAdmin, onlineIds, onlineUsers, unreadMessages, toast, dismissToast, refreshInbox }}>{children}</RealtimeContext.Provider>;
+  return <RealtimeContext.Provider value={{ profile, loading, isPlatformAdmin, onlineIds, onlineUsers, unreadMessages, pendingMatches, toast, dismissToast, refreshInbox }}>{children}</RealtimeContext.Provider>;
 }
 
 export function useRealtime() {

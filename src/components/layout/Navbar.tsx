@@ -36,7 +36,7 @@ const disabledFeatureMessage =
 export function Navbar() {
   const pathname = usePathname();
   const supabase = useMemo(() => createClient(), []);
-  const { profile, loading, unreadMessages, isPlatformAdmin } = useRealtime();
+  const { profile, loading, isPlatformAdmin, unreadMessages, pendingMatches } = useRealtime();
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -154,6 +154,11 @@ export function Navbar() {
                     {item.href === '/mesajlar' && unreadMessages > 0 && (
                       <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
                         {unreadMessages}
+                      </span>
+                    )}
+                    {item.href === '/eslesmeler' && pendingMatches > 0 && (
+                      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
+                        {pendingMatches}
                       </span>
                     )}
                     {item.disabled && (
@@ -327,6 +332,11 @@ export function Navbar() {
                       {item.href === '/mesajlar' && unreadMessages > 0 && (
                         <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
                           {unreadMessages}
+                        </span>
+                      )}
+                      {item.href === '/eslesmeler' && pendingMatches > 0 && (
+                        <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
+                          {pendingMatches}
                         </span>
                       )}
                     </Link>
