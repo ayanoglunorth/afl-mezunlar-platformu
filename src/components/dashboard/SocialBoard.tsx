@@ -15,6 +15,7 @@ type RecentUser = {
   role: string;
   nickname: string;
   last_seen_at: string;
+  is_admin?: boolean;
 };
 
 export function SocialBoard() {
@@ -29,7 +30,7 @@ export function SocialBoard() {
       
       const query = supabase
         .from('profiles')
-        .select('id, full_name, role, nickname, last_seen_at')
+        .select('id, full_name, role, nickname, last_seen_at, admin_privileges(user_id)')
         .not('last_seen_at', 'is', null)
         .order('last_seen_at', { ascending: false });
         
@@ -40,7 +41,11 @@ export function SocialBoard() {
       const { data } = await query.limit(10);
       
       if (data) {
-        setRecentUsers(data as RecentUser[]);
+        const mappedRecent = data.map((u: any) => ({
+          ...u,
+          is_admin: u.role === 'admin' || (u.admin_privileges && u.admin_privileges.length > 0) || u.admin_privileges !== null
+        }));
+        setRecentUsers(mappedRecent as RecentUser[]);
       }
     }
     
