@@ -136,6 +136,10 @@ export default function PublicProfilePage() {
         {/* Header Section */}
         <div className="relative h-32 bg-gradient-to-r from-brand-500 to-brand-600 sm:h-48">
           <div className="absolute inset-0 bg-[url('/noise.png')] opacity-10 mix-blend-overlay"></div>
+          <div className="absolute left-[15rem] right-10 top-[9rem] hidden min-w-0 -translate-y-1/2 sm:block">
+            <h1 className="truncate text-[2rem] font-black leading-tight tracking-tight text-white drop-shadow-sm">{profile.full_name}</h1>
+            {profile.nickname && <p className="mt-1 truncate text-base font-semibold leading-snug text-white/80">@{profile.nickname}</p>}
+          </div>
         </div>
         
         <div className="relative px-6 pb-8 sm:px-10">
@@ -160,8 +164,6 @@ export default function PublicProfilePage() {
               </div>
               
               <div className="mb-2 hidden sm:block">
-                <h1 className="text-3xl font-black tracking-tight text-white drop-shadow-sm">{profile.full_name}</h1>
-                {profile.nickname && <p className="mt-1 text-lg font-medium text-white/80">@{profile.nickname}</p>}
                 {profile.linkedin_url && (
                   <a href={profile.linkedin_url} target="_blank" rel="noopener noreferrer" className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-bold text-[#0A66C2] hover:text-[#004182] transition-colors bg-[#0A66C2]/5 px-3 py-1.5 rounded-lg border border-[#0A66C2]/10">
                     <LinkedinLogo weight="fill" className="h-4 w-4" />
@@ -176,7 +178,7 @@ export default function PublicProfilePage() {
                 <button
                   onClick={handleSendRequest}
                   disabled={sendingRequest}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500/30 active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed sm:w-auto"
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500/30 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
                 >
                   {sendingRequest ? (
                     <svg className="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none">

@@ -268,17 +268,27 @@ function DashboardLoading() {
 
 export function HomePageShell({ heroSerifClassName }: { heroSerifClassName: string }) {
   const { profile, loading } = useRealtime();
-  const [showTransitionLoader] = useState(
+  const [showTransitionLoader, setShowTransitionLoader] = useState(
     () => typeof window !== 'undefined' && window.sessionStorage.getItem('show-dashboard-loading') === '1',
   );
 
   useEffect(() => {
-    if (showTransitionLoader) {
-      window.sessionStorage.removeItem('show-dashboard-loading');
-    }
-  }, [showTransitionLoader]);
+    if (!showTransitionLoader || !profile) return;
+    window.sessionStorage.removeItem('show-dashboard-loading');
+    const timer = window.setTimeout(() => setShowTransitionLoader(false), 0);
+    return () => window.clearTimeout(timer);
+  }, [profile, showTransitionLoader]);
 
-  if (loading) {
+  useEffect(() => {
+    if (!showTransitionLoader || loading || profile) return;
+    const timer = window.setTimeout(() => {
+      window.sessionStorage.removeItem('show-dashboard-loading');
+      setShowTransitionLoader(false);
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [loading, profile, showTransitionLoader]);
+
+  if (loading || (showTransitionLoader && !profile)) {
     return showTransitionLoader ? <DashboardLoading /> : null;
   }
 

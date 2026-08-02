@@ -20,7 +20,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] bg-surface-0">
       <nav className="border-b border-surface-200 bg-surface-50">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
+        <div className="mx-auto flex h-14 max-w-[88rem] items-center justify-between px-6">
           <div className="flex items-center gap-4">
             <Link href="/" className="flex items-center gap-2">
               <Image src="/afl-logo.svg" alt="AFL Logo" width={841} height={493} className="h-8 w-auto" />
@@ -34,7 +34,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           <AdminNavActions />
         </div>
       </nav>
-      <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
+      <main className="mx-auto max-w-[88rem] px-6 py-8">{children}</main>
     </div>
   );
 }

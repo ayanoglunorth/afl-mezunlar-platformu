@@ -102,7 +102,10 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       }
     }
     void load();
-    const { data: listener } = supabase.auth.onAuthStateChange(() => void load());
+    const { data: listener } = supabase.auth.onAuthStateChange(() => {
+      if (active) setLoading(true);
+      void load();
+    });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, [supabase]);
 

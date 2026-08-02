@@ -271,14 +271,21 @@ export default function AdminUsersPage() {
           </div>
         ) : (
           <div className="max-h-[42rem] overflow-auto rounded-xl border border-surface-100">
-            <table className="w-full min-w-[1040px] text-sm">
+            <table className="w-full min-w-[1240px] table-fixed text-sm">
+              <colgroup>
+                <col className="w-[27%]" />
+                <col className="w-[10%]" />
+                <col className="w-[15%]" />
+                <col className="w-[9%]" />
+                <col className="w-[39%]" />
+              </colgroup>
               <thead className="sticky top-0 z-10 bg-white">
                 <tr className="border-b border-surface-200 text-left text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">
-                  <th className="pb-3 pr-4">Kullanıcı</th>
-                  <th className="pb-3 pr-4">Rol</th>
-                  <th className="pb-3 pr-4">Admin</th>
-                  <th className="pb-3 pr-4">Profil</th>
-                  <th className="pb-3 text-right">İşlem</th>
+                  <th className="px-4 pb-3 pt-1">Kullanıcı</th>
+                  <th className="px-3 pb-3 pt-1">Rol</th>
+                  <th className="px-3 pb-3 pt-1">Admin</th>
+                  <th className="px-3 pb-3 pt-1">Profil</th>
+                  <th className="px-4 pb-3 pt-1 text-right">İşlem</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-100">
@@ -290,7 +297,7 @@ export default function AdminUsersPage() {
 
                   return (
                     <tr key={user.id} className="align-top">
-                      <td className="py-4 pr-4">
+                      <td className="px-4 py-4">
                         <Link
                           href={`/profil/${user.id}`}
                           className="font-semibold text-surface-900 transition-colors hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30"
@@ -304,10 +311,10 @@ export default function AdminUsersPage() {
                         </div>
                         <RegistrationReviewBadges user={user} />
                       </td>
-                      <td className="py-4 pr-4">
+                      <td className="px-3 py-4">
                         <span className="badge badge-neutral">{ROLE_LABELS[user.role]}</span>
                       </td>
-                      <td className="py-4 pr-4">
+                      <td className="px-3 py-4">
                         <div className="flex flex-col gap-2">
                           <span className={user.is_platform_admin ? 'badge badge-brand w-fit' : 'badge badge-neutral w-fit'}>
                             {user.is_platform_admin ? 'Admin' : 'Normal kullanıcı'}
@@ -320,19 +327,19 @@ export default function AdminUsersPage() {
                           )}
                         </div>
                       </td>
-                      <td className="py-4 pr-4">
+                      <td className="px-3 py-4">
                         <span className={user.is_profile_complete ? 'badge badge-brand' : 'badge badge-neutral'}>
                           {user.is_profile_complete ? 'Tamam' : 'Eksik'}
                         </span>
                         <div className="mt-1 text-xs text-surface-400">{formatDate(user.created_at)}</div>
                       </td>
-                      <td className="py-4 text-right">
-                        <div className="flex justify-end gap-2">
+                      <td className="px-4 py-4 text-right">
+                        <div className="flex flex-nowrap justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => user.is_platform_admin ? handleRevokeAdmin(user) : handleGrantAdmin(user)}
                             disabled={!canAct || pendingAction === adminActionKey}
-                            className={user.is_platform_admin ? 'btn-secondary h-9 px-3 text-xs' : 'btn-primary h-9 px-3 text-xs'}
+                            className={`${user.is_platform_admin ? 'btn-secondary' : 'btn-primary'} h-9 shrink-0 px-3 text-xs whitespace-nowrap`}
                           >
                             {pendingAction === adminActionKey ? (
                               <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" />
@@ -348,7 +355,7 @@ export default function AdminUsersPage() {
                             type="button"
                             onClick={() => handleManagerToggle(user)}
                             disabled={!canAct || !user.is_platform_admin || pendingAction === managerActionKey}
-                            className="btn-secondary h-9 px-3 text-xs"
+                            className="btn-secondary h-9 shrink-0 px-3 text-xs whitespace-nowrap"
                           >
                             {pendingAction === managerActionKey ? (
                               <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" />
@@ -362,7 +369,7 @@ export default function AdminUsersPage() {
                             type="button"
                             onClick={() => handleDeleteUser(user)}
                             disabled={!canAct || pendingAction === deleteActionKey}
-                            className="btn-secondary h-9 px-3 text-xs text-red-700 hover:border-red-200 hover:bg-red-50"
+                            className="btn-secondary h-9 shrink-0 px-3 text-xs whitespace-nowrap text-red-700 hover:border-red-200 hover:bg-red-50"
                           >
                             {pendingAction === deleteActionKey ? (
                               <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" />
