@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CaretRight,
@@ -162,7 +163,7 @@ function LandingHero({ heroSerifClassName }: { heroSerifClassName: string }) {
         <div className="pb-8">
           <DashboardContactBox mode="registration" />
         </div>
-        <div className="pb-16 max-w-7xl mx-auto px-6">
+        <div className="pb-10 max-w-7xl mx-auto px-6">
           <AboutUs />
         </div>
       </div>
@@ -174,7 +175,7 @@ function AuthDashboard({ profile }: { profile: DashboardProfile }) {
   const cards = getDashboardCards(profile);
 
   return (
-    <main className="flex-1 pt-28 pb-16">
+    <main className="flex-1 pt-28 pb-8">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-6">
         <section className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,1fr)_25rem]">
           <div className="space-y-6">
@@ -233,19 +234,32 @@ function AuthDashboard({ profile }: { profile: DashboardProfile }) {
           <SocialBoard />
         </section>
 
-        <section className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-          <div className="lg:col-span-7 xl:col-span-7 -mx-6 lg:mx-0 flex flex-col">
-            <YksTimeline layout="stacked" />
+        <section className="grid items-stretch gap-8 lg:grid-cols-12 lg:gap-12">
+          <div className="flex h-[27rem] lg:col-span-7 xl:col-span-7 -mx-6 lg:mx-0">
+            <YksTimeline layout="compact" />
           </div>
-          <div className="lg:col-span-5 xl:col-span-5 relative z-10 pt-4 lg:pt-0 flex flex-col">
-            <ProcessExplanation />
+          <div className="relative z-10 flex h-[27rem] pt-4 lg:col-span-5 lg:pt-0 xl:col-span-5">
+            <ProcessExplanation variant="compact" />
           </div>
         </section>
 
         <DashboardContactBox />
         
-        <div className="pb-8">
+        <div className="pb-2">
           <AboutUs />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function DashboardLoading() {
+  return (
+    <main className="flex min-h-[calc(100dvh-72px)] flex-1 items-center justify-center bg-surface-0 px-6 pt-24" aria-label="Dashboard yükleniyor">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-brand-100 bg-white text-brand-600 shadow-[0_18px_42px_-32px_rgba(17,17,17,0.3)]">
+        <div className="relative h-6 w-6">
+          <span className="absolute inset-0 rounded-full border-2 border-brand-100" />
+          <span className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-brand-600" />
         </div>
       </div>
     </main>
@@ -254,9 +268,18 @@ function AuthDashboard({ profile }: { profile: DashboardProfile }) {
 
 export function HomePageShell({ heroSerifClassName }: { heroSerifClassName: string }) {
   const { profile, loading } = useRealtime();
+  const [showTransitionLoader] = useState(
+    () => typeof window !== 'undefined' && window.sessionStorage.getItem('show-dashboard-loading') === '1',
+  );
+
+  useEffect(() => {
+    if (showTransitionLoader) {
+      window.sessionStorage.removeItem('show-dashboard-loading');
+    }
+  }, [showTransitionLoader]);
 
   if (loading) {
-    return <div className="min-h-[calc(100dvh-72px)] bg-surface-0" />;
+    return showTransitionLoader ? <DashboardLoading /> : null;
   }
 
   return profile ? <AuthDashboard profile={profile} /> : <LandingHero heroSerifClassName={heroSerifClassName} />;

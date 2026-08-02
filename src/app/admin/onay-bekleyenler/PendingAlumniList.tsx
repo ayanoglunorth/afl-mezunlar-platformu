@@ -4,8 +4,35 @@ import { useState, useTransition } from 'react';
 import type { Profile } from '@/types/database';
 import { approveAlumni, rejectAlumni } from './actions';
 import Image from 'next/image';
+import Link from 'next/link';
 import { SiteNotice } from '@/components/ui/SiteNotice';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+
+function RegistrationReviewBadges({ alumni }: { alumni: Profile }) {
+  if (!alumni.registration_review_reason) return null;
+
+  const reasonLabel = alumni.registration_review_reason === 'transferred_from_school'
+    ? 'Nakil ile ayrıldı'
+    : 'Okul numarasını hatırlamıyor';
+  const registryLabel = alumni.registration_review_reason === 'forgot_school_number'
+    ? alumni.registration_registry_entry_id
+      ? 'Veritabanında isim bulundu'
+      : 'Doğrulanmış eşleşme yok'
+    : null;
+
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      <span className="inline-flex rounded-lg bg-orange-50 px-2 py-1 text-[11px] font-semibold text-orange-700">
+        {reasonLabel}
+      </span>
+      {registryLabel && (
+        <span className={`inline-flex rounded-lg px-2 py-1 text-[11px] font-semibold ${alumni.registration_registry_entry_id ? 'bg-brand-50 text-brand-700' : 'bg-surface-100 text-surface-600'}`}>
+          {registryLabel}
+        </span>
+      )}
+    </div>
+  );
+}
 
 export function PendingAlumniList({ initialAlumni }: { initialAlumni: Profile[] }) {
   const [alumniList, setAlumniList] = useState<Profile[]>(initialAlumni);
@@ -80,8 +107,14 @@ export function PendingAlumniList({ initialAlumni }: { initialAlumni: Profile[] 
                       )}
                     </div>
                     <div>
-                      <p className="font-medium text-surface-900">{alumni.full_name}</p>
+                      <Link
+                        href={`/profil/${alumni.id}`}
+                        className="font-medium text-surface-900 transition-colors hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                      >
+                        {alumni.full_name}
+                      </Link>
                       <p className="text-xs text-surface-500">{alumni.nickname ? `@${alumni.nickname}` : 'Nickname yok'}</p>
+                      <RegistrationReviewBadges alumni={alumni} />
                     </div>
                   </div>
                 </td>

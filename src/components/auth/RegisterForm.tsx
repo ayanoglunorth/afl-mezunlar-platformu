@@ -338,6 +338,11 @@ export function RegisterForm() {
       if (role === 'alumni') {
         let registryEntry: RegistryEntry | null = null;
         let isVerified = true;
+        const registrationReviewReason = transferredFromSchool
+          ? 'transferred_from_school'
+          : forgotSchoolNumber
+            ? 'forgot_school_number'
+            : null;
 
         if (transferredFromSchool) {
           registryEntry = null;
@@ -386,6 +391,8 @@ export function RegisterForm() {
               nickname: cleanedNickname,
               role: 'alumni',
               registry_entry_id: registryEntry?.id || null,
+              registration_review_reason: registrationReviewReason,
+              registration_registry_entry_id: registrationReviewReason === 'forgot_school_number' ? registryEntry?.id || null : null,
               student_number: registryEntry?.student_number || null,
               graduation_year: registryEntry?.graduation_year || parseInt(graduationYear, 10),
               field_of_study: registryEntry?.field_of_study ? repairTurkishText(registryEntry.field_of_study) : null,

@@ -451,15 +451,15 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
 
       {profilePerson && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-surface-200 bg-white p-5 shadow-[0_30px_80px_-40px_rgba(17,17,17,0.5)]">
-            <div className="flex items-start justify-between gap-4">
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-[0_30px_80px_-40px_rgba(17,17,17,0.5)]">
+            <div className="flex items-start justify-between gap-4 bg-brand-600 p-5">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 text-sm font-bold text-brand-700">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/30 bg-white/95 text-sm font-bold text-brand-700">
                   {getInitials(profilePerson.full_name || 'Kullanıcı')}
                 </div>
                 <div className="min-w-0">
-                  <h3 className="truncate text-lg font-bold text-surface-900">{profilePerson.full_name || 'İsimsiz kullanıcı'}</h3>
-                  <p className="mt-0.5 text-sm text-surface-500">
+                  <h3 className="truncate text-lg font-bold text-white">{profilePerson.full_name || 'İsimsiz kullanıcı'}</h3>
+                  <p className="mt-0.5 text-sm text-white/75">
                     {ROLE_LABELS[profilePerson.role]} · {onlineIds.has(profilePerson.id) ? 'online' : timeAgo(profilePerson.updated_at)}
                   </p>
                 </div>
@@ -467,14 +467,14 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
               <button
                 type="button"
                 onClick={() => setProfilePerson(null)}
-                className="rounded-lg p-2 text-surface-400 transition hover:bg-surface-100 hover:text-surface-700"
+                className="cursor-pointer rounded-lg p-2 text-white/75 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
                 aria-label="Profili kapat"
               >
                 <X className="h-4 w-4" weight="bold" />
               </button>
             </div>
 
-            <dl className="mt-5 grid gap-3 rounded-xl border border-surface-100 bg-surface-50 p-4 text-sm">
+            <dl className="m-5 grid gap-3 rounded-xl border border-surface-100 bg-surface-50 p-4 text-sm">
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-surface-400">Profil</dt>
                 <dd className="mt-1 font-medium text-surface-900">{getProfileLine(profilePerson) || 'AFL Mezunlar Platformu'}</dd>
@@ -501,7 +501,7 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
               )}
             </dl>
 
-            <div className="mt-5 flex justify-end">
+            <div className="flex justify-end px-5 pb-5">
               <button type="button" onClick={() => setProfilePerson(null)} className="btn-secondary">
                 Kapat
               </button>

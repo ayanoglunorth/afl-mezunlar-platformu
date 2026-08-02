@@ -122,7 +122,11 @@ export default function PublicProfilePage() {
       )}
       
       <div className="mb-6 flex items-center">
-        <button onClick={() => router.back()} className="inline-flex items-center gap-2 text-sm font-medium text-surface-500 hover:text-surface-900 transition-colors">
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="inline-flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-sm font-medium text-surface-500 transition-colors hover:bg-surface-100 hover:text-surface-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30"
+        >
           <ArrowLeft weight="bold" className="h-4 w-4" />
           Geri Dön
         </button>
@@ -156,8 +160,8 @@ export default function PublicProfilePage() {
               </div>
               
               <div className="mb-2 hidden sm:block">
-                <h1 className="text-3xl font-black text-surface-900 tracking-tight">{profile.full_name}</h1>
-                {profile.nickname && <p className="text-lg font-medium text-surface-500 mt-1">@{profile.nickname}</p>}
+                <h1 className="text-3xl font-black tracking-tight text-white drop-shadow-sm">{profile.full_name}</h1>
+                {profile.nickname && <p className="mt-1 text-lg font-medium text-white/80">@{profile.nickname}</p>}
                 {profile.linkedin_url && (
                   <a href={profile.linkedin_url} target="_blank" rel="noopener noreferrer" className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-bold text-[#0A66C2] hover:text-[#004182] transition-colors bg-[#0A66C2]/5 px-3 py-1.5 rounded-lg border border-[#0A66C2]/10">
                     <LinkedinLogo weight="fill" className="h-4 w-4" />
@@ -230,6 +234,15 @@ export default function PublicProfilePage() {
             <div className="rounded-2xl border border-surface-100 p-6">
               <h3 className="text-sm font-bold text-surface-400 uppercase tracking-wider mb-5">Eğitim Bilgileri</h3>
               <ul className="space-y-4">
+                {profile.graduation_year && (
+                  <li className="flex items-start gap-3">
+                    <GraduationCap className="h-5 w-5 text-brand-500 shrink-0 mt-0.5" weight="duotone" />
+                    <div>
+                      <p className="text-sm font-medium text-surface-900">{profile.graduation_year}</p>
+                      <p className="text-xs text-surface-500 mt-0.5">Mezuniyet yılı</p>
+                    </div>
+                  </li>
+                )}
                 {profile.university && (
                   <li className="flex items-start gap-3">
                     <GraduationCap className="h-5 w-5 text-brand-500 shrink-0 mt-0.5" weight="duotone" />
@@ -267,10 +280,40 @@ export default function PublicProfilePage() {
                   </li>
                 )}
               </ul>
-              {(!profile.university && !profile.department && !profile.education_status && !profile.target_field) && (
+              {(!profile.graduation_year && !profile.university && !profile.department && !profile.education_status && !profile.target_field) && (
                 <p className="text-sm text-surface-500 italic">Eğitim bilgisi girilmemiş.</p>
               )}
             </div>
+
+            {profile.role === 'alumni' && (
+              <div className="rounded-2xl border border-surface-100 p-6">
+                <h3 className="text-sm font-bold text-surface-400 uppercase tracking-wider mb-5">Kariyer Bilgileri</h3>
+                {(profile.company_name || profile.work_title) ? (
+                  <ul className="space-y-4">
+                    {profile.company_name && (
+                      <li className="flex items-start gap-3">
+                        <Briefcase className="h-5 w-5 text-brand-500 shrink-0 mt-0.5" weight="duotone" />
+                        <div>
+                          <p className="text-sm font-medium text-surface-900">{profile.company_name}</p>
+                          <p className="text-xs text-surface-500 mt-0.5">Çalıştığı yer</p>
+                        </div>
+                      </li>
+                    )}
+                    {profile.work_title && (
+                      <li className="flex items-start gap-3">
+                        <MapPin className="h-5 w-5 text-brand-500 shrink-0 mt-0.5" weight="duotone" />
+                        <div>
+                          <p className="text-sm font-medium text-surface-900">{profile.work_title}</p>
+                          <p className="text-xs text-surface-500 mt-0.5">Çalışma düzeyi</p>
+                        </div>
+                      </li>
+                    )}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-surface-500 italic">Kariyer bilgisi girilmemiş.</p>
+                )}
+              </div>
+            )}
 
             {/* Interests & Topics */}
             <div className="rounded-2xl border border-surface-100 p-6">

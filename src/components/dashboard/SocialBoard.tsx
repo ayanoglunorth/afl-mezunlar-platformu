@@ -18,6 +18,14 @@ type RecentUser = {
   is_admin?: boolean;
 };
 
+type RecentUserRow = RecentUser & {
+  admin_privileges?: { user_id: string }[] | { user_id: string } | null;
+};
+
+function hasAdminPrivilege(value: RecentUserRow['admin_privileges']) {
+  return Array.isArray(value) ? value.length > 0 : Boolean(value);
+}
+
 export function SocialBoard() {
   const { onlineUsers, profile, onlineIds } = useRealtime();
   const [recentUsers, setRecentUsers] = useState<RecentUser[]>([]);
@@ -38,12 +46,12 @@ export function SocialBoard() {
         query.not('id', 'in', `(${Array.from(onlineIds).join(',')})`);
       }
       
-      const { data } = await query.limit(10);
+      const { data } = await query.limit(50);
       
       if (data) {
-        const mappedRecent = data.map((u: any) => ({
+        const mappedRecent = (data as RecentUserRow[]).map((u) => ({
           ...u,
-          is_admin: u.role === 'admin' || (u.admin_privileges && u.admin_privileges.length > 0) || u.admin_privileges !== null
+          is_admin: u.role === 'admin' || hasAdminPrivilege(u.admin_privileges)
         }));
         setRecentUsers(mappedRecent as RecentUser[]);
       }
@@ -63,7 +71,7 @@ export function SocialBoard() {
 
   return (
     <aside
-      className="group sticky top-24 relative flex max-h-[32rem] flex-col overflow-hidden rounded-2xl border border-surface-200/80 bg-white/95 p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04),0_18px_42px_-36px_rgba(17,17,17,0.28)]"
+      className="group flex h-[34rem] max-h-[calc(100dvh-6rem)] self-start flex-col overflow-hidden rounded-2xl border border-surface-200/80 bg-white/95 p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04),0_18px_42px_-36px_rgba(17,17,17,0.28)]"
       aria-label="Sosyal board"
     >
       <div className="flex items-center justify-between gap-3 relative z-10">

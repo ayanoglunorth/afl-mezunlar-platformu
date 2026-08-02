@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowClockwise,
   CrownSimple,
@@ -12,7 +13,7 @@ import {
   UserGear,
 } from '@phosphor-icons/react';
 import { getAdminActionLabel } from '@/lib/admin-audit';
-import type { AdminAuditLog, AdminPrivilege, Profile, UserRole } from '@/types/database';
+import type { AdminAuditLog, AdminPrivilege, Profile, RegistrationReviewReason, UserRole } from '@/types/database';
 import { SiteNotice } from '@/components/ui/SiteNotice';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
@@ -28,6 +29,8 @@ type AdminUser = Pick<
   | 'is_profile_complete'
   | 'created_at'
 > & {
+  registration_review_reason?: RegistrationReviewReason | null;
+  registration_registry_entry_id?: number | null;
   admin_privilege: AdminPrivilege | null;
   is_platform_admin: boolean;
   can_manage_admins: boolean;
@@ -65,6 +68,32 @@ function formatDate(value: string) {
     hour: '2-digit',
     minute: '2-digit',
   }).format(new Date(value));
+}
+
+function RegistrationReviewBadges({ user }: { user: AdminUser }) {
+  if (!user.registration_review_reason) return null;
+
+  const reasonLabel = user.registration_review_reason === 'transferred_from_school'
+    ? 'Nakil ile ayrıldı'
+    : 'Okul numarasını hatırlamıyor';
+  const registryLabel = user.registration_review_reason === 'forgot_school_number'
+    ? user.registration_registry_entry_id
+      ? 'Veritabanında isim bulundu'
+      : 'Doğrulanmış eşleşme yok'
+    : null;
+
+  return (
+    <div className="mt-2 flex max-w-[280px] flex-wrap gap-1.5">
+      <span className="inline-flex rounded-lg bg-orange-50 px-2 py-1 text-[11px] font-semibold text-orange-700">
+        {reasonLabel}
+      </span>
+      {registryLabel && (
+        <span className={`inline-flex rounded-lg px-2 py-1 text-[11px] font-semibold ${user.registration_registry_entry_id ? 'bg-brand-50 text-brand-700' : 'bg-surface-100 text-surface-600'}`}>
+          {registryLabel}
+        </span>
+      )}
+    </div>
+  );
 }
 
 export default function AdminUsersPage() {
@@ -262,12 +291,18 @@ export default function AdminUsersPage() {
                   return (
                     <tr key={user.id} className="align-top">
                       <td className="py-4 pr-4">
-                        <div className="font-semibold text-surface-900">{user.full_name || 'İsimsiz kullanıcı'}</div>
+                        <Link
+                          href={`/profil/${user.id}`}
+                          className="font-semibold text-surface-900 transition-colors hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                        >
+                          {user.full_name || 'İsimsiz kullanıcı'}
+                        </Link>
                         <div className="mt-1 text-xs text-surface-500">{user.email || user.student_number || user.id}</div>
 
                         <div className="mt-1 max-w-[280px] truncate text-xs text-surface-400">
                           {[user.university, user.department].filter(Boolean).join(' · ') || 'Ek bilgi yok'}
                         </div>
+                        <RegistrationReviewBadges user={user} />
                       </td>
                       <td className="py-4 pr-4">
                         <span className="badge badge-neutral">{ROLE_LABELS[user.role]}</span>

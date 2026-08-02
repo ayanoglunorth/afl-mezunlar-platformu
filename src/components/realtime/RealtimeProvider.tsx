@@ -7,6 +7,9 @@ import { createClient } from '@/lib/supabase/client';
 
 type Toast = { id: string; title: string; message: string; href: string };
 type RealtimeProfile = Pick<Profile, 'id' | 'full_name' | 'nickname' | 'role'> & { is_admin?: boolean };
+type PresencePayload = Partial<RealtimeProfile> & {
+  user_id?: string;
+};
 type RealtimeContextValue = {
   profile: RealtimeProfile | null;
   loading: boolean;
@@ -120,7 +123,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       const uniqueUsers = new Map<string, RealtimeProfile>();
       
       Object.values(state).forEach((presences) => {
-        (presences as any[]).forEach((presence: any) => {
+        (presences as PresencePayload[]).forEach((presence) => {
           const id = presence.id || presence.user_id;
           if (id && !uniqueUsers.has(id)) {
             uniqueUsers.set(id, {
@@ -140,9 +143,9 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     };
 
     channel.on('presence', { event: 'sync' }, sync)
-           .on('presence', { event: 'join' }, (params: any) => { console.log('[Realtime] Join:', params); sync(); })
-           .on('presence', { event: 'leave' }, (params: any) => { console.log('[Realtime] Leave:', params); sync(); })
-           .subscribe(async (status: string, err?: any) => { 
+           .on('presence', { event: 'join' }, (params: unknown) => { console.log('[Realtime] Join:', params); sync(); })
+           .on('presence', { event: 'leave' }, (params: unknown) => { console.log('[Realtime] Leave:', params); sync(); })
+           .subscribe(async (status: string, err?: unknown) => { 
              console.log('[Realtime] Channel status:', status, err);
              if (status === 'SUBSCRIBED') {
                // Update last_seen_at in DB

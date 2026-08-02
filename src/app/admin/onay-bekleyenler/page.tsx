@@ -6,7 +6,6 @@ import { SiteNotice } from '@/components/ui/SiteNotice';
 export default async function OnayBekleyenlerPage() {
   const supabase = await createClient();
 
-  // Get pending alumni
   const { data: pendingAlumni, error } = await supabase
     .from('profiles')
     .select('*')
@@ -30,7 +29,7 @@ export default async function OnayBekleyenlerPage() {
         </Link>
         <div>
           <h1 className="text-2xl font-bold text-surface-900">Onay Bekleyen Mezunlar</h1>
-          <p className="mt-1 text-surface-500">Okul numarasını unuttuğu için manuel onay gerektiren mezun kayıtları.</p>
+          <p className="mt-1 text-surface-500">Okul numarasını hatırlamadığı veya nakil ile ayrıldığı için manuel onay gerektiren mezun kayıtları.</p>
         </div>
       </div>
 

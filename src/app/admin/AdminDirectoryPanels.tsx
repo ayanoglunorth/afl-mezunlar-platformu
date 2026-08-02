@@ -1,13 +1,17 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import type { AlumniRegistryEntry, Profile } from '@/types/database';
+import Link from 'next/link';
+import type { AlumniRegistryEntry, Profile, RegistrationReviewReason } from '@/types/database';
 import { ROLE_LABELS } from '@/lib/utils';
 
 export type AdminDirectoryUser = Pick<
   Profile,
   'id' | 'full_name' | 'role' | 'student_number' | 'university' | 'department' | 'graduation_year'
->;
+> & {
+  registration_review_reason?: RegistrationReviewReason | null;
+  registration_registry_entry_id?: number | null;
+};
 
 export type AdminRegistryEntry = AlumniRegistryEntry & {
   has_account: boolean;
@@ -20,6 +24,32 @@ function normalizeSearch(value: string) {
 function includesSearch(value: unknown, query: string) {
   if (!query || value === null || value === undefined) return false;
   return String(value).toLocaleLowerCase('tr-TR').includes(query);
+}
+
+function ReviewBadges({ user }: { user: AdminDirectoryUser }) {
+  if (!user.registration_review_reason) return null;
+
+  const reasonLabel = user.registration_review_reason === 'transferred_from_school'
+    ? 'Nakil ile ayrıldı'
+    : 'Okul numarasını hatırlamıyor';
+  const registryLabel = user.registration_review_reason === 'forgot_school_number'
+    ? user.registration_registry_entry_id
+      ? 'Veritabanında isim bulundu'
+      : 'Doğrulanmış eşleşme yok'
+    : null;
+
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      <span className="inline-flex rounded-lg bg-orange-50 px-2 py-1 text-[11px] font-semibold text-orange-700">
+        {reasonLabel}
+      </span>
+      {registryLabel && (
+        <span className={`inline-flex rounded-lg px-2 py-1 text-[11px] font-semibold ${user.registration_registry_entry_id ? 'bg-brand-50 text-brand-700' : 'bg-surface-100 text-surface-600'}`}>
+          {registryLabel}
+        </span>
+      )}
+    </div>
+  );
 }
 
 export function AdminDirectoryPanels({
@@ -80,10 +110,16 @@ export function AdminDirectoryPanels({
               {filteredUsers.map((user) => (
                 <div key={user.id} className="grid min-h-16 grid-cols-[1fr_auto] items-center gap-4 px-4 py-3">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-surface-900">{user.full_name || 'İsimsiz kullanıcı'}</p>
+                    <Link
+                      href={`/profil/${user.id}`}
+                      className="block truncate text-sm font-semibold text-surface-900 transition-colors hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                    >
+                      {user.full_name || 'İsimsiz kullanıcı'}
+                    </Link>
                     <p className="mt-0.5 truncate text-xs text-surface-500">
                       {[user.student_number, user.department].filter(Boolean).join(' · ') || user.id}
                     </p>
+                    <ReviewBadges user={user} />
                   </div>
                   <span className="badge badge-neutral shrink-0 text-xs">{ROLE_LABELS[user.role] || user.role}</span>
                 </div>

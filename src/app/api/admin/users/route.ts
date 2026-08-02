@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdminManager, requirePlatformAdmin } from '@/lib/admin-auth';
-import type { AdminPrivilege, Profile, UserRole } from '@/types/database';
+import type { AdminPrivilege, Profile, RegistrationReviewReason, UserRole } from '@/types/database';
 
 type AdminAction = 'grant_admin' | 'revoke_admin' | 'grant_manager' | 'revoke_manager' | 'delete_user';
 
@@ -17,6 +17,8 @@ type AdminUserRow = Pick<
   | 'is_profile_complete'
   | 'created_at'
 > & {
+  registration_review_reason?: RegistrationReviewReason | null;
+  registration_registry_entry_id?: number | null;
   admin_privilege: AdminPrivilege | null;
   is_platform_admin: boolean;
   can_manage_admins: boolean;
@@ -35,10 +37,10 @@ export async function GET(request: NextRequest) {
   const query = searchParams.get('q')?.trim().toLocaleLowerCase('tr-TR') || '';
 
   const supabase = await createClient();
-  const [{ data: profilesData }, { data: privilegesData }, { data: logsData }] = await Promise.all([
+  const [{ data: profilesWithReviewData, error: profilesWithReviewError }, { data: privilegesData }, { data: logsData }] = await Promise.all([
     supabase
       .from('profiles')
-      .select('id, full_name, role, student_number, university, department, graduation_year, is_profile_complete, created_at')
+      .select('id, full_name, role, student_number, university, department, graduation_year, is_profile_complete, registration_review_reason, registration_registry_entry_id, created_at')
       .order('created_at', { ascending: false })
       .limit(1000),
     supabase.from('admin_privileges').select('*'),
@@ -48,6 +50,16 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false })
       .limit(20),
   ]);
+  let profilesData = (profilesWithReviewData || null) as AdminUserRow[] | null;
+
+  if (profilesWithReviewError) {
+    const { data: fallbackProfilesData } = await supabase
+      .from('profiles')
+      .select('id, full_name, role, student_number, university, department, graduation_year, is_profile_complete, created_at')
+      .order('created_at', { ascending: false })
+      .limit(1000);
+    profilesData = (fallbackProfilesData || null) as AdminUserRow[] | null;
+  }
 
   const privilegeByUserId = new Map(
     ((privilegesData || []) as AdminPrivilege[]).map((privilege) => [privilege.user_id, privilege]),
@@ -73,6 +85,7 @@ export async function GET(request: NextRequest) {
         user.university,
         user.department,
         user.role,
+        user.registration_review_reason,
       ]
         .filter(Boolean)
         .some((value) => String(value).toLocaleLowerCase('tr-TR').includes(query));

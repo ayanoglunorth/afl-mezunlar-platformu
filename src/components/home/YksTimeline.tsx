@@ -14,10 +14,12 @@ interface TimeLeft {
   seconds: number;
 }
 
-export function YksTimeline({ layout = 'default' }: { layout?: 'default' | 'stacked' }) {
+export function YksTimeline({ layout = 'default' }: { layout?: 'default' | 'stacked' | 'compact' }) {
   const [timeLeft, setTimeLeft] = useState<TimeLeft>({ days: 0, hours: 0, minutes: 0, seconds: 0 });
   const [phase, setPhase] = useState<'upcoming' | 'active' | 'ended'>('upcoming');
   const [mounted, setMounted] = useState(false);
+  const isStacked = layout === 'stacked' || layout === 'compact';
+  const isCompact = layout === 'compact';
 
   useEffect(() => {
     const calculateTimeLeft = () => {
@@ -75,75 +77,74 @@ export function YksTimeline({ layout = 'default' }: { layout?: 'default' | 'stac
   }
 
   return (
-    <div className={`w-full h-full max-w-5xl mx-auto ${layout === 'stacked' ? '' : 'px-6 py-16'}`}>
-      <div className={`flex flex-col h-full ${layout === 'stacked' ? 'justify-center' : 'md:flex-row'} items-center gap-10 bg-white border border-surface-200/80 rounded-[2rem] p-8 sm:p-12 shadow-xl shadow-surface-900/5 backdrop-blur-sm relative overflow-hidden`}>
+    <div className={`w-full h-full max-w-5xl mx-auto ${isStacked ? '' : 'px-6 py-16'}`}>
+      <div className={`flex flex-col h-full ${isCompact ? 'justify-between' : isStacked ? 'justify-center' : 'md:flex-row'} items-center ${isCompact ? 'gap-5 rounded-[2rem] p-7 sm:p-8 shadow-xl shadow-surface-900/5' : 'gap-10 rounded-[2rem] p-8 sm:p-12 shadow-xl shadow-surface-900/5'} bg-white border border-surface-200/80 backdrop-blur-sm relative overflow-hidden`}>
 
         {/* Decorative background element */}
         <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-brand-50 rounded-full blur-3xl opacity-60 pointer-events-none"></div>
 
         {/* Countdown Section */}
-        <div className={`flex-1 w-full text-center ${layout === 'stacked' ? '' : 'md:text-left'} relative z-10`}>
-          <div className="inline-flex items-center gap-2 rounded-full border border-surface-200 px-3 py-1.5 shadow-sm bg-surface-50 text-brand-700 mb-6">
+        <div className={`${isCompact ? 'flex-none' : 'flex-1'} w-full text-center ${isStacked ? '' : 'md:text-left'} relative z-10`}>
+          <div className={`inline-flex items-center gap-2 rounded-full border border-surface-200 px-3 py-1.5 shadow-sm bg-surface-50 text-brand-700 ${isCompact ? 'mb-3' : 'mb-6'}`}>
             <CalendarBlank weight="fill" className="text-brand-500 w-3.5 h-3.5" />
             <span className="text-[10px] font-bold tracking-widest uppercase">2026 YKS Tercih Dönemi</span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl font-semibold text-surface-900 leading-tight mb-3">
+          <h2 className={`${isCompact ? 'text-2xl sm:text-[1.7rem]' : 'text-3xl sm:text-4xl'} font-semibold text-surface-900 leading-tight ${isCompact ? 'mb-2' : 'mb-3'}`}>
             {phase === 'upcoming' && 'Tercih Sürecinin Başlamasına'}
             {phase === 'active' && 'Tercih Sürecinin Bitmesine'}
             {phase === 'ended' && 'Tercih Süreci Sona Erdi'}
           </h2>
 
-          <p className={`text-surface-500 text-sm md:text-base max-w-md mx-auto ${layout === 'stacked' ? '' : 'md:mx-0'} mb-8`}>
+          <p className={`text-surface-500 ${isCompact ? 'text-sm leading-6' : 'text-sm md:text-base'} max-w-md mx-auto ${isStacked ? '' : 'md:mx-0'} ${isCompact ? 'mb-5' : 'mb-8'}`}>
             Hayalindeki üniversiteye giden yolda en önemli dönemeç. Mentörlerinden destek almayı unutma.
           </p>
 
           {phase !== 'ended' && (
-            <div className={`flex items-center justify-center ${layout === 'stacked' ? '' : 'md:justify-start'} gap-4 sm:gap-6`}>
-              <TimeUnit value={timeLeft.days} label="GÜN" />
+            <div className={`flex items-center justify-center ${isStacked ? '' : 'md:justify-start'} ${isCompact ? 'gap-2.5 sm:gap-4' : 'gap-4 sm:gap-6'}`}>
+              <TimeUnit value={timeLeft.days} label="GÜN" compact={isCompact} />
               <div className="text-2xl font-light text-surface-300 pb-6">:</div>
-              <TimeUnit value={timeLeft.hours} label="SAAT" />
+              <TimeUnit value={timeLeft.hours} label="SAAT" compact={isCompact} />
               <div className="text-2xl font-light text-surface-300 pb-6">:</div>
-              <TimeUnit value={timeLeft.minutes} label="DAKİKA" />
+              <TimeUnit value={timeLeft.minutes} label="DAKİKA" compact={isCompact} />
               <div className="hidden sm:block text-2xl font-light text-surface-300 pb-6">:</div>
-              <div className="hidden sm:block"><TimeUnit value={timeLeft.seconds} label="SANİYE" /></div>
+              <div className="hidden sm:block"><TimeUnit value={timeLeft.seconds} label="SANİYE" compact={isCompact} /></div>
             </div>
           )}
         </div>
 
         {/* Timeline Visual Section */}
-        <div className="flex-1 w-full relative z-10">
-          <div className="relative pt-6 pb-2">
+        <div className={`${isCompact ? 'flex-none' : 'flex-1'} w-full relative z-10`}>
+          <div className={`relative ${isCompact ? 'pt-3 pb-0' : 'pt-6 pb-2'}`}>
             {/* Background Line */}
-            <div className="absolute top-1/2 left-0 w-full h-1.5 bg-surface-100 rounded-full -translate-y-1/2"></div>
+            <div className={`absolute rounded-full bg-surface-100 ${isCompact ? 'left-4 right-4 top-[1.875rem] h-1 sm:left-6 sm:right-6' : 'left-6 right-6 top-[2.75rem] h-1.5 sm:left-8 sm:right-8'}`}>
+              <div
+                className="h-full rounded-full bg-brand-500 transition-all duration-1000 ease-in-out"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
 
-            {/* Active Progress Line */}
-            <div
-              className="absolute top-1/2 left-0 h-1.5 bg-brand-500 rounded-full -translate-y-1/2 transition-all duration-1000 ease-in-out"
-              style={{ width: `${progress}%` }}
-            ></div>
-
-            <div className="relative flex justify-between">
+            <div className={`relative flex justify-between ${isCompact ? 'px-4 sm:px-6' : 'px-6 sm:px-8'}`}>
 
               {/* Start Point */}
               <div className="flex flex-col items-center">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center border-4 border-white shadow-sm z-10 transition-colors ${phase === 'upcoming' ? 'bg-surface-200 text-surface-500' : 'bg-brand-500 text-white'}`}>
-                  <Flag weight="bold" className="w-4 h-4" />
+                <div className={`${isCompact ? 'h-9 w-9 border-[3px]' : 'h-10 w-10 border-4'} z-10 flex items-center justify-center rounded-full border-white shadow-sm transition-colors ${phase === 'upcoming' ? 'bg-surface-200 text-surface-500' : 'bg-brand-500 text-white'}`}>
+                  <Flag weight="bold" className={isCompact ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
                 </div>
-                <div className="text-center mt-4">
-                  <div className="text-sm font-bold text-surface-900">29 Tem</div>
-                  <div className="text-xs text-surface-500 font-medium">Başlangıç</div>
+                <div className={`text-center ${isCompact ? 'mt-2.5' : 'mt-4'}`}>
+                  <div className={`${isCompact ? 'text-[13px]' : 'text-sm'} font-bold text-surface-900`}>29 Tem</div>
+                  <div className={`${isCompact ? 'text-[11px]' : 'text-xs'} font-medium text-surface-500`}>Başlangıç</div>
                 </div>
               </div>
 
               {/* End Point */}
               <div className="flex flex-col items-center">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center border-4 border-white shadow-sm z-10 transition-colors ${phase === 'ended' ? 'bg-brand-500 text-white' : phase === 'active' ? 'bg-white border-brand-200 text-brand-500 shadow-brand-500/20' : 'bg-white border-surface-200 text-surface-400'}`}>
-                  <FlagCheckered weight="bold" className="w-4 h-4" />
+                <div className={`${isCompact ? 'h-9 w-9 border-[3px]' : 'h-10 w-10 border-4'} z-10 flex items-center justify-center rounded-full border-white shadow-sm transition-colors ${phase === 'ended' ? 'bg-brand-500 text-white' : phase === 'active' ? 'bg-white border-brand-200 text-brand-500 shadow-brand-500/20' : 'bg-white border-surface-200 text-surface-400'}`}>
+                  <FlagCheckered weight="bold" className={isCompact ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
                 </div>
-                <div className="text-center mt-4">
-                  <div className="text-sm font-bold text-surface-900">10 Ağu</div>
-                  <div className="text-xs text-surface-500 font-medium">Bitiş</div>
+                <div className={`text-center ${isCompact ? 'mt-2.5' : 'mt-4'}`}>
+                  <div className={`${isCompact ? 'text-[13px]' : 'text-sm'} font-bold text-surface-900`}>10 Ağu</div>
+                  <div className={`${isCompact ? 'text-[11px]' : 'text-xs'} font-medium text-surface-500`}>Bitiş</div>
                 </div>
               </div>
 
@@ -156,12 +157,12 @@ export function YksTimeline({ layout = 'default' }: { layout?: 'default' | 'stac
   );
 }
 
-function TimeUnit({ value, label }: { value: number, label: string }) {
+function TimeUnit({ value, label, compact = false }: { value: number, label: string, compact?: boolean }) {
   return (
-    <div className="flex flex-col items-center min-w-[70px]">
-      <div className="w-16 h-16 sm:w-20 sm:h-20 bg-surface-50 rounded-2xl border border-surface-200/60 flex items-center justify-center shadow-sm relative overflow-hidden">
+    <div className={`flex flex-col items-center ${compact ? 'min-w-[56px]' : 'min-w-[70px]'}`}>
+      <div className={`${compact ? 'h-14 w-14 sm:h-16 sm:w-16' : 'w-16 h-16 sm:w-20 sm:h-20'} bg-surface-50 rounded-2xl border border-surface-200/60 flex items-center justify-center shadow-sm relative overflow-hidden`}>
         <div className="absolute top-0 w-full h-1/2 bg-white/40"></div>
-        <span className="text-3xl sm:text-4xl font-bold text-surface-900 z-10 tabular-nums tracking-tighter">
+        <span className={`${compact ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'} font-bold text-surface-900 z-10 tabular-nums tracking-tighter`}>
           {value.toString().padStart(2, '0')}
         </span>
       </div>

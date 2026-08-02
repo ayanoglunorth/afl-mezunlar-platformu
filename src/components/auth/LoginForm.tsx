@@ -44,6 +44,7 @@ export function LoginForm() {
       return;
     }
 
+    window.sessionStorage.setItem('show-dashboard-loading', '1');
     router.push('/');
     router.refresh();
   }

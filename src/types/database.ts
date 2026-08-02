@@ -4,6 +4,7 @@ export type UserRole = 'student' | 'alumni' | 'teacher' | 'admin';
 export type MatchStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
 export type MentorshipRequestStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'completed';
 export type MentorshipAvailability = 'active' | 'unavailable';
+export type RegistrationReviewReason = 'forgot_school_number' | 'transferred_from_school';
 
 export interface Profile {
   id: string;
@@ -34,6 +35,8 @@ export interface Profile {
   mentorship_availability: MentorshipAvailability;
   is_verified: boolean;
   is_profile_complete: boolean;
+  registration_review_reason: RegistrationReviewReason | null;
+  registration_registry_entry_id: number | null;
   created_at: string;
   updated_at: string;
 }

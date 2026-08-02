@@ -59,7 +59,6 @@ export default async function AdminDashboard() {
   const totalUsers = results[0]?.count ?? 0;
   const students = results[1]?.count ?? 0;
   const alumni = results[2]?.count ?? 0;
-  const teachers = results[3]?.count ?? 0;
   const registryCount = Number(results[4]?.data ?? 0);
   const pendingAlumni = results[5]?.count ?? 0;
   const mentorshipStats = Array.isArray(results[6]?.data) ? results[6]?.data?.[0] : null;
@@ -72,14 +71,24 @@ export default async function AdminDashboard() {
   const pendingSocialMatches = results[10]?.count ?? 0;
   const verifiedEmailsCount = Number(results[11]?.data ?? 0);
 
-  const [{ data: directoryProfiles }, { data: registryData }] = await Promise.all([
+  const [{ data: directoryProfilesWithReview, error: directoryProfilesWithReviewError }, { data: registryData }] = await Promise.all([
     supabase
       .from('profiles')
-      .select('id, full_name, role, student_number, university, department, graduation_year')
+      .select('id, full_name, role, student_number, university, department, graduation_year, registration_review_reason, registration_registry_entry_id')
       .order('full_name', { ascending: true })
       .limit(1000),
     supabase.rpc('admin_list_alumni_registry', { p_limit: 1000 }),
   ]);
+  let directoryProfiles = (directoryProfilesWithReview || null) as AdminDirectoryUser[] | null;
+
+  if (directoryProfilesWithReviewError) {
+    const { data: fallbackProfiles } = await supabase
+      .from('profiles')
+      .select('id, full_name, role, student_number, university, department, graduation_year')
+      .order('full_name', { ascending: true })
+      .limit(1000);
+    directoryProfiles = (fallbackProfiles || null) as AdminDirectoryUser[] | null;
+  }
   const registryEntries = (registryData || []) as AdminRegistryEntry[];
   const claimedCount = Math.max(alumni, registryEntries.filter((entry) => entry.has_account).length);
 
