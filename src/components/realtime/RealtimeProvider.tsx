@@ -18,6 +18,7 @@ type RealtimeContextValue = {
   onlineUsers: RealtimeProfile[];
   unreadMessages: number;
   pendingMatches: number;
+  unreadNotifications: number;
   toast: Toast | null;
   dismissToast: () => void;
   refreshInbox: () => Promise<void>;
@@ -39,6 +40,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const [onlineUsers, setOnlineUsers] = useState<RealtimeProfile[]>([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [pendingMatches, setPendingMatches] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<number | null>(null);
   const seenEventIds = useRef(new Set<string>());
@@ -66,13 +68,15 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     ]);
     const socialIds = (socialRooms || []).map((item: { id: string }) => item.id);
     const mentorIds = (mentorRooms || []).map((item: { id: string }) => item.id);
-    const [{ count: socialUnread }, { count: mentorUnread }] = await Promise.all([
+    const [{ count: socialUnread }, { count: mentorUnread }, { count: forumUnread }] = await Promise.all([
       socialIds.length ? supabase.from('messages').select('id', { count: 'exact', head: true }).in('room_id', socialIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
       mentorIds.length ? supabase.from('mentorship_messages').select('id', { count: 'exact', head: true }).in('conversation_id', mentorIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
+      supabase.from('forum_notifications').select('id', { count: 'exact', head: true }).eq('recipient_id', profile.id).eq('is_read', false),
     ]);
     const socialRequestCount = socialRequests || 0;
     setUnreadMessages((socialUnread || 0) + (mentorUnread || 0) + socialRequestCount);
     setPendingMatches(socialRequestCount + (mentorshipRequests || 0));
+    setUnreadNotifications(forumUnread || 0);
   }, [profile, supabase]);
 
   useEffect(() => {
@@ -87,6 +91,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           setOnlineUsers([]);
           setUnreadMessages(0);
           setPendingMatches(0);
+          setUnreadNotifications(0);
           setLoading(false);
         }
         return;
@@ -114,6 +119,16 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     const timer = window.setTimeout(() => void refreshInbox(), 0);
     return () => window.clearTimeout(timer);
   }, [refreshInbox]);
+
+  useEffect(() => {
+    if (!profile || !pathname.startsWith('/topluluk')) return;
+    void supabase
+      .from('forum_notifications')
+      .update({ is_read: true })
+      .eq('recipient_id', profile.id)
+      .eq('is_read', false)
+      .then(() => void refreshInbox());
+  }, [pathname, profile, refreshInbox, supabase]);
 
   useEffect(() => {
     if (!profile) return;
@@ -208,6 +223,13 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_requests' }, () => void refreshInbox())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, () => void refreshInbox())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_conversations' }, () => void refreshInbox())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'forum_notifications', filter: `recipient_id=eq.${profile.id}` }, async (payload: { new: { id: string; thread_id: string; actor_id: string } }) => {
+        const [{ data: actor }, { data: thread }] = await Promise.all([
+          supabase.from('profiles').select('full_name').eq('id', payload.new.actor_id).maybeSingle(),
+          supabase.from('forum_threads').select('title').eq('id', payload.new.thread_id).maybeSingle(),
+        ]);
+        handleEvent(`forum:${payload.new.id}`, () => showToast({ title: actor?.full_name ? `${actor.full_name} seni etiketledi` : 'Yeni topluluk bildirimi', message: thread?.title || 'Bir topluluk konusunda etiketlendin.', href: `/topluluk/konu/${payload.new.thread_id}` }));
+      })
       .subscribe((status: string) => { if (status === 'SUBSCRIBED') void refreshInbox(); });
     const catchUp = () => { if (document.visibilityState === 'visible') void refreshInbox(); };
     document.addEventListener('visibilitychange', catchUp);
@@ -218,7 +240,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => () => { if (toastTimer.current) window.clearTimeout(toastTimer.current); }, []);
 
-  return <RealtimeContext.Provider value={{ profile, loading, isPlatformAdmin, onlineIds, onlineUsers, unreadMessages, pendingMatches, toast, dismissToast, refreshInbox }}>{children}</RealtimeContext.Provider>;
+  return <RealtimeContext.Provider value={{ profile, loading, isPlatformAdmin, onlineIds, onlineUsers, unreadMessages, pendingMatches, unreadNotifications, toast, dismissToast, refreshInbox }}>{children}</RealtimeContext.Provider>;
 }
 
 export function useRealtime() {

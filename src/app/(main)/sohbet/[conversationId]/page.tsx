@@ -163,8 +163,10 @@ export default function ChatRoomPage() {
       is_read: false,
     }).select('*').single();
 
+    let sent = false;
     if (!error) {
       setNewMessage('');
+      sent = true;
       if (sentMessage) {
         setMessages((current) => current.some((item) => item.id === sentMessage.id) ? current : [...current, sentMessage as MentorshipMessage]);
         setTimeout(() => scrollToBottom('smooth'), 100);
@@ -172,7 +174,7 @@ export default function ChatRoomPage() {
     }
     else setNotice({ type: 'error', message: error.message });
     setSending(false);
-    window.setTimeout(() => messageInputRef.current?.focus(), 0);
+    if (sent) window.setTimeout(() => messageInputRef.current?.focus(), 0);
   }
 
   async function markCompleted() {
@@ -275,18 +277,24 @@ export default function ChatRoomPage() {
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
         </Link>
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-500/15 bg-brand-50">
-          <span className="text-sm font-bold text-brand-500">{getInitials(otherProfile.full_name)}</span>
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <h2 className="truncate text-base font-bold text-surface-900">{otherProfile.full_name}</h2>
-            {!isCompleted && <span className="h-2 w-2 flex-shrink-0 rounded-full bg-emerald-500" />}
+        <Link
+          href={`/profil/${otherProfile.id}`}
+          className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          aria-label={`${otherProfile.full_name} profilini aç`}
+        >
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-brand-500/15 bg-brand-50">
+            <span className="text-sm font-bold text-brand-500">{getInitials(otherProfile.full_name)}</span>
           </div>
-          <p className="mt-0.5 truncate text-xs font-medium text-surface-500">
-            {otherProfile.university || otherProfile.field_of_study || 'AFL tercih mentoru'}
-          </p>
-        </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="truncate text-base font-bold text-surface-900 transition-colors group-hover:text-brand-700">{otherProfile.full_name}</h2>
+              {!isCompleted && <span className="h-2 w-2 flex-shrink-0 rounded-full bg-emerald-500" />}
+            </div>
+            <p className="mt-0.5 truncate text-xs font-medium text-surface-500">
+              {otherProfile.university || otherProfile.field_of_study || 'AFL tercih mentoru'}
+            </p>
+          </div>
+        </Link>
         <ChatModerationActions
           kind="mentorship"
           conversationId={conversation.id}
@@ -355,6 +363,7 @@ export default function ChatRoomPage() {
           placeholder={isCompleted ? 'Tamamlanmış mentorluk' : 'Mesaj yaz...'}
           disabled={isCompleted}
           className="input h-12 flex-1 rounded-xl"
+          autoFocus
         />
         <button
           type="submit"

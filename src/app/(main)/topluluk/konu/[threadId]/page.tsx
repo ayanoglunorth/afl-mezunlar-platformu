@@ -56,12 +56,13 @@ function AdminThreadControls({ thread, isAdmin }: { thread: ForumThread; isAdmin
   if (!isAdmin) return null;
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2" aria-label="Konu moderasyon işlemleri">
       <AdminModerationButton
         targetType="thread"
         targetId={thread.id}
         action="toggle_pin"
         currentValue={thread.is_pinned}
+        groupId={thread.id}
         label={thread.is_pinned ? 'Sabiti kaldır' : 'Sabitle'}
         confirmTitle={thread.is_pinned ? 'Sabiti kaldır?' : 'Konuyu sabitle?'}
         confirmDescription={thread.is_pinned ? 'Bu konu artık toplulukta sabitlenenler arasında görünmeyecek.' : 'Bu konu toplulukta sabitlenenler arasında öne çıkarılacak.'}
@@ -71,6 +72,7 @@ function AdminThreadControls({ thread, isAdmin }: { thread: ForumThread; isAdmin
         targetId={thread.id}
         action="toggle_lock"
         currentValue={thread.is_locked}
+        groupId={thread.id}
         label={thread.is_locked ? 'Kilidi aç' : 'Kilitle'}
         confirmTitle={thread.is_locked ? 'Konu kilidini aç?' : 'Konuyu kilitle?'}
         confirmDescription={thread.is_locked ? 'Kullanıcılar bu konuya yeniden yanıt yazabilecek.' : 'Kullanıcılar bu konuya yeni yanıt yazamayacak.'}
@@ -78,10 +80,21 @@ function AdminThreadControls({ thread, isAdmin }: { thread: ForumThread; isAdmin
       <AdminModerationButton
         targetType="thread"
         targetId={thread.id}
-        action="hide"
-        label="Gizle"
-        confirmTitle="Konuyu gizle?"
-        confirmDescription="Bu konu normal kullanıcılar için görünmez hale gelecek. İşlem admin yetkisi gerektirir."
+        action={thread.status === 'archived' ? 'restore_archive' : 'archive'}
+        groupId={thread.id}
+        label={thread.status === 'archived' ? 'Arşivden çıkar' : 'Arşivle'}
+        confirmTitle={thread.status === 'archived' ? 'Konuyu arşivden çıkar?' : 'Konuyu arşivle?'}
+        confirmDescription={thread.status === 'archived' ? 'Konu topluluk akışında yeniden görünecek.' : 'Konu normal kullanıcı akışından kaldırılacak; adminler geri alabilir.'}
+        tone="danger"
+      />
+      <AdminModerationButton
+        targetType="thread"
+        targetId={thread.id}
+        action="delete"
+        label="Sil"
+        confirmTitle="Konuyu kalıcı olarak sil?"
+        confirmDescription="Konu, yanıtları, reaksiyonları ve etiketleri geri alınamayacak şekilde silinecek."
+        groupId={thread.id}
         tone="danger"
       />
     </div>
@@ -89,16 +102,17 @@ function AdminThreadControls({ thread, isAdmin }: { thread: ForumThread; isAdmin
 }
 
 function AdminPostControls({ post, isAdmin }: { post: ForumPost; isAdmin: boolean }) {
-  if (!isAdmin || post.is_hidden) return null;
+  if (!isAdmin) return null;
 
   return (
     <AdminModerationButton
       targetType="post"
       targetId={post.id}
-      action="hide"
-      label="Gizle"
-      confirmTitle="Yanıtı gizle?"
-      confirmDescription="Bu yanıt normal kullanıcılar için görünmez hale gelecek."
+      action={post.status === 'archived' ? 'restore_archive' : 'archive'}
+      groupId={post.thread_id}
+      label={post.status === 'archived' ? 'Arşivden çıkar' : 'Arşivle'}
+      confirmTitle={post.status === 'archived' ? 'Yanıtı arşivden çıkar?' : 'Yanıtı arşivle?'}
+      confirmDescription={post.status === 'archived' ? 'Yanıt yeniden görünür olacak.' : 'Yanıt normal kullanıcılar için akıştan kaldırılacak.'}
       tone="danger"
     />
   );
@@ -159,13 +173,13 @@ function PostCard({
   locked: boolean;
 }) {
   return (
-    <article className={post.is_hidden ? 'border-b border-red-100 bg-red-50/50' : 'border-b border-surface-100 bg-white last:border-b-0'}>
+    <article className={post.status === 'archived' ? 'border-b border-amber-100 bg-amber-50/50' : 'border-b border-surface-100 bg-white last:border-b-0'}>
       <div className="grid gap-4 p-5 md:grid-cols-[10rem_minmax(0,1fr)]">
         <AuthorPanel author={post.author} createdAt={post.created_at} currentUserId={userId} label="Yanıt" />
 
         <div className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {post.is_hidden ? (
+            {post.status === 'archived' ? (
               <span className="inline-flex items-center gap-1 rounded-lg bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700">
                 <WarningCircle className="h-3.5 w-3.5" weight="bold" />
                 Gizli içerik
@@ -187,7 +201,7 @@ function PostCard({
               activeReactions={getActiveReactions(reactions, 'post', post.id, userId)}
               compact
             />
-            {!locked && !post.is_hidden && <ForumReplyForm threadId={threadId} parentPostId={post.id} compact />}
+            {!locked && post.status !== 'archived' && <ForumReplyForm threadId={threadId} parentPostId={post.id} compact />}
           </div>
 
           {replies.length > 0 && (
@@ -267,7 +281,8 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
       : Promise.resolve({ data: [] }),
   ]);
 
-  const posts = (postsData || []) as ForumPost[];
+  const allPosts = (postsData || []) as ForumPost[];
+  const posts = (isAdmin ? allPosts : allPosts.filter((post) => post.status !== 'archived' && !post.is_hidden)) as ForumPost[];
   const postAuthorIds = Array.from(new Set(posts.map((post) => post.author_id)));
   const { data: postAuthorsData } = postAuthorIds.length
     ? await supabase.from('profiles').select('id, full_name, role').in('id', postAuthorIds)

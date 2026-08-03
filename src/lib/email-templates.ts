@@ -275,6 +275,28 @@ export function mentorshipUnreadReminderHtml(
   return layout('Okunmamış Mesajların Var', body);
 }
 
+export function forumMentionHtml(
+  recipientName: string,
+  actorName: string,
+  threadTitle: string,
+  forumUrl: string,
+): string {
+  const body = `
+          <h1>Toplulukta etiketlendin</h1>
+          <p>Merhaba <strong>${escapeHtml(recipientName)}</strong>,</p>
+          <p><strong>${escapeHtml(actorName)}</strong> seni bir topluluk konusunda etiketledi.</p>
+          <div class="quote-box">
+            <p class="label">Konu</p>
+            <p class="text">${escapeHtml(truncate(threadTitle, 300))}</p>
+          </div>
+          <div class="button-container">
+            <a href="${escapeHtml(forumUrl)}" class="button">Konuyu görüntüle</a>
+          </div>
+          <div class="divider"></div>
+          <div class="footer"><p>Bu bildirim AFL Mezun Platformu üzerinden gönderildi.<br>&copy; 2026 AFL Mezun Platformu.</p></div>`;
+  return layout('Toplulukta etiketlendin', body);
+}
+
 /**
  * Mail sent to students to encourage them to send mentorship requests
  */

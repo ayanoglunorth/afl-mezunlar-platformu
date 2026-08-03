@@ -18,7 +18,7 @@ export function MessageToast() {
           <Link href={toast.href} onClick={dismissToast} className="min-w-0 flex-1">
             <p className="text-sm font-bold text-surface-900">{toast.title}</p>
             <p className="mt-1 line-clamp-2 text-sm text-surface-600">{toast.message}</p>
-            <p className="mt-3 text-xs font-semibold text-brand-700">Sohbeti aç →</p>
+            <p className="mt-3 text-xs font-semibold text-brand-700">{toast.href.startsWith('/topluluk/') ? 'Konuyu aç' : 'Sohbeti aç'} →</p>
           </Link>
           <button type="button" onClick={dismissToast} className="h-8 w-8 rounded-lg text-surface-500 hover:bg-surface-100" aria-label="Bildirimi kapat">
             <X className="m-auto h-4 w-4" />

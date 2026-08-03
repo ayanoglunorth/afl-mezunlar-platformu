@@ -219,6 +219,7 @@ export interface ForumPost {
   reply_count: number;
   reaction_count: number;
   is_hidden: boolean;
+  status: 'open' | 'archived';
   edited_at: string | null;
   created_at: string;
   updated_at: string;
@@ -260,6 +261,17 @@ export interface ForumReport {
   status: ForumReportStatus;
   reviewed_by: string | null;
   reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface ForumNotification {
+  id: string;
+  recipient_id: string;
+  actor_id: string;
+  thread_id: string;
+  post_id: string | null;
+  kind: 'mention';
+  is_read: boolean;
   created_at: string;
 }
 

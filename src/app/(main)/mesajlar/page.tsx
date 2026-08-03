@@ -162,7 +162,7 @@ export default function MessagesPage() {
     });
     const socialRequestProfileById = new Map(((socialRequestProfilesData || []) as Profile[]).map((item) => [item.id, item]));
 
-    setConversations(mentorshipConversations.map((conversation) => {
+    const nextConversations = mentorshipConversations.map((conversation) => {
       const otherId = conversation.student_id === user.id ? conversation.mentor_id : conversation.student_id;
 
       return {
@@ -172,9 +172,15 @@ export default function MessagesPage() {
         last_message: lastMentorshipMessageByConversation.get(conversation.id),
         unread_count: mentorshipUnreadByConversation.get(conversation.id) || 0,
       };
-    }).filter((item) => item.other_profile && item.request));
+    }).filter((item) => item.other_profile && item.request);
+    nextConversations.sort((left, right) => {
+      const leftTime = left.last_message?.created_at || left.last_message_at || left.created_at;
+      const rightTime = right.last_message?.created_at || right.last_message_at || right.created_at;
+      return new Date(rightTime).getTime() - new Date(leftTime).getTime();
+    });
+    setConversations(nextConversations);
 
-    setGeneralRooms(generalConversations.map((room) => {
+    const nextGeneralRooms = generalConversations.map((room) => {
       const otherId = room.user_a === user.id ? room.user_b : room.user_a;
 
       return {
@@ -183,7 +189,13 @@ export default function MessagesPage() {
         last_message: lastGeneralMessageByRoom.get(room.id),
         unread_count: generalUnreadByRoom.get(room.id) || 0,
       };
-    }).filter((item) => item.other_profile));
+    }).filter((item) => item.other_profile);
+    nextGeneralRooms.sort((left, right) => {
+      const leftTime = left.last_message?.created_at || left.created_at;
+      const rightTime = right.last_message?.created_at || right.created_at;
+      return new Date(rightTime).getTime() - new Date(leftTime).getTime();
+    });
+    setGeneralRooms(nextGeneralRooms);
 
     setSocialRequests(pendingSocialRequests.map((request) => {
       const otherId = request.user_a === user.id ? request.user_b : request.user_a;

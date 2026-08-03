@@ -1,6 +1,6 @@
 import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { sendEmail } from '@/lib/ses';
-import { mentorshipFirstMessageHtml, mentorshipUnreadReminderHtml } from '@/lib/email-templates';
+import { forumMentionHtml, mentorshipFirstMessageHtml, mentorshipUnreadReminderHtml } from '@/lib/email-templates';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,8 +8,9 @@ export const dynamic = 'force-dynamic';
 type Job = {
   id: string;
   recipient_id: string;
-  conversation_kind: 'social' | 'mentorship';
+  conversation_kind: 'social' | 'mentorship' | 'forum_mention';
   conversation_id: string;
+  first_message_id: string;
   attempt_count: number;
 };
 
@@ -42,6 +43,39 @@ export async function POST(request: Request) {
 
   let sent = 0;
   for (const job of (jobs || []) as Job[]) {
+    if (job.conversation_kind === 'forum_mention') {
+      const [{ data: recipient }, { data: mention }, { data: recipientProfile }] = await Promise.all([
+        supabase.auth.admin.getUserById(job.recipient_id),
+        supabase.from('forum_mentions').select('mentioned_by, thread_id').eq('id', job.first_message_id).maybeSingle(),
+        supabase.from('profiles').select('full_name').eq('id', job.recipient_id).maybeSingle(),
+      ]);
+      if (!mention) {
+        await supabase.from('notification_jobs').update({ status: 'cancelled', cancelled_at: new Date().toISOString() }).eq('id', job.id);
+        continue;
+      }
+      const [{ data: actor }, { data: thread }] = await Promise.all([
+        supabase.from('profiles').select('full_name').eq('id', mention.mentioned_by).maybeSingle(),
+        supabase.from('forum_threads').select('title').eq('id', mention.thread_id).maybeSingle(),
+      ]);
+      const email = recipient.user?.email;
+      if (!email || !thread) {
+        await supabase.from('notification_jobs').update({ status: 'cancelled', cancelled_at: new Date().toISOString(), last_error: !email ? 'Recipient email is missing.' : 'Forum thread is missing.' }).eq('id', job.id);
+        continue;
+      }
+      const forumUrl = `${siteUrl()}/topluluk/konu/${mention.thread_id}`;
+      const result = await sendEmail({
+        to: email,
+        subject: 'AFL Mezun Platformu: Toplulukta etiketlendin',
+        html: forumMentionHtml(recipientProfile?.full_name || 'Kullanıcı', actor?.full_name || 'Bir kullanıcı', thread.title, forumUrl),
+      });
+      if (result.success) {
+        await supabase.from('notification_jobs').update({ status: 'sent', sent_at: new Date().toISOString(), locked_at: null, last_error: null }).eq('id', job.id).eq('status', 'processing');
+        sent += 1;
+      } else {
+        await supabase.from('notification_jobs').update({ status: 'failed', locked_at: null, scheduled_for: new Date(Date.now() + 5 * 60_000).toISOString(), last_error: (result.error || 'Unknown error').slice(0, 2000) }).eq('id', job.id).eq('status', 'processing');
+      }
+      continue;
+    }
     const table = job.conversation_kind === 'social' ? 'messages' : 'mentorship_messages';
     const foreignKey = job.conversation_kind === 'social' ? 'room_id' : 'conversation_id';
     const [{ data: recipient }, { data: unread }, { data: recipientProfile }] = await Promise.all([

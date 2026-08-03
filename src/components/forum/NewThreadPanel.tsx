@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, useTransition } from 'react';
 import { Plus, X } from '@phosphor-icons/react';
 import { createForumThread } from '@/app/(main)/topluluk/actions';
 import { ForumComposer } from '@/components/forum/ForumComposer';
@@ -16,24 +16,45 @@ type NewThreadPanelProps = {
 export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 'card' }: NewThreadPanelProps) {
   const titleId = useId();
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const [isPending, startTransition] = useTransition();
   const [selectedCategoryId, setSelectedCategoryId] = useState(defaultCategoryId || categories[0]?.id || '');
 
   const visibleTags = tags.filter((tag) => !tag.category_id || tag.category_id === selectedCategoryId);
 
   useEffect(() => {
     if (!open) return;
+    document.body.style.overflow = 'hidden';
     function handleEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') setOpen(false);
     }
     document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('keydown', handleEscape);
+      document.body.style.overflow = '';
+    };
   }, [open]);
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    const formData = new FormData(event.currentTarget);
+    startTransition(async () => {
+      try {
+        await createForumThread(formData);
+        setOpen(false);
+      } catch (reason) {
+        const message = reason instanceof Error ? reason.message : 'Konu oluşturulamadı.';
+        if (!message.includes('NEXT_REDIRECT')) setError(message);
+      }
+    });
+  }
 
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => { setError(''); setOpen(true); }}
         className={
           variant === 'button'
             ? 'btn-primary px-5 py-3 text-sm'
@@ -59,7 +80,7 @@ export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-surface-950/35 px-4 py-5 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-surface-950/45 px-4 py-5" role="dialog" aria-modal="true" aria-labelledby={titleId}>
           <div className="flex max-h-[calc(100dvh-5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-[0_28px_80px_-38px_rgba(17,17,17,0.55)]">
             <div className="flex shrink-0 items-start justify-between gap-4 border-b border-surface-200 px-5 py-4">
               <div>
@@ -76,7 +97,7 @@ export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 
               </button>
             </div>
 
-            <form action={createForumThread} className="flex min-h-0 flex-1 flex-col">
+            <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
                   <div>
@@ -129,12 +150,13 @@ export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 
                 </div>
               </div>
 
+              {error && <p role="alert" className="mx-5 mb-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold leading-6 text-red-700">{error}</p>}
               <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-surface-200 bg-white px-5 py-4 sm:flex-row sm:justify-end">
                 <button type="button" onClick={() => setOpen(false)} className="btn-secondary px-4 py-2.5">
                   Vazgeç
                 </button>
-                <button type="submit" className="btn-primary px-5 py-2.5">
-                  Konuyu paylaş
+                <button type="submit" disabled={isPending} className="btn-primary px-5 py-2.5 disabled:cursor-wait disabled:opacity-60">
+                  {isPending ? 'Paylaşılıyor…' : 'Konuyu paylaş'}
                 </button>
               </div>
             </form>

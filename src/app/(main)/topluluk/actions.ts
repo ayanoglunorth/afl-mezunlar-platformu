@@ -97,16 +97,17 @@ export async function createForumThread(formData: FormData) {
   }
 
   if (tagIds.length > 0) {
-    await supabase.from('forum_thread_tags').insert(
+    const { error: tagError } = await supabase.from('forum_thread_tags').insert(
       tagIds.map((tagId) => ({
         thread_id: thread.id,
         tag_id: tagId,
       })),
     );
+    if (tagError) throw new Error('Etiketler kaydedilemedi.');
   }
 
   if (mentionIds.length > 0) {
-    await supabase.from('forum_mentions').insert(
+    const { error: mentionError } = await supabase.from('forum_mentions').insert(
       mentionIds.map((mentionedUserId) => ({
         thread_id: thread.id,
         post_id: null,
@@ -114,6 +115,7 @@ export async function createForumThread(formData: FormData) {
         mentioned_by: user.id,
       })),
     );
+    if (mentionError) throw new Error('Etiketlenen kişiler bildirilemedi.');
   }
 
   revalidatePath('/topluluk');
@@ -159,7 +161,7 @@ export async function createForumPost(formData: FormData) {
   }
 
   if (mentionIds.length > 0) {
-    await supabase.from('forum_mentions').insert(
+    const { error: mentionError } = await supabase.from('forum_mentions').insert(
       mentionIds.map((mentionedUserId) => ({
         thread_id: threadId,
         post_id: post.id,
@@ -167,6 +169,7 @@ export async function createForumPost(formData: FormData) {
         mentioned_by: user.id,
       })),
     );
+    if (mentionError) throw new Error('Etiketlenen kişiler bildirilemedi.');
   }
 
   revalidatePath(`/topluluk/konu/${threadId}`);
@@ -193,15 +196,17 @@ export async function toggleForumReaction(input: {
     .maybeSingle();
 
   if (existing) {
-    await supabase.from('forum_reactions').delete().eq('id', existing.id);
+    const { error } = await supabase.from('forum_reactions').delete().eq('id', existing.id);
+    if (error) throw new Error('İfade kaldırılamadı.');
   } else {
-    await supabase.from('forum_reactions').insert({
+    const { error } = await supabase.from('forum_reactions').insert({
       user_id: user.id,
       target_type: input.targetType,
       target_thread_id: input.targetType === 'thread' ? input.targetId : null,
       target_post_id: input.targetType === 'post' ? input.targetId : null,
       reaction_type: input.reactionType,
     });
+    if (error) throw new Error('İfade bırakılamadı.');
   }
 
   const { count } = await supabase
@@ -236,8 +241,11 @@ export async function reportForumContent(formData: FormData) {
     status: 'open',
   });
 
-  if (error && !error.message.includes('duplicate')) {
-    throw new Error(error.message);
+  if (error) {
+    if (error.message.includes('duplicate') || error.code === '23505') {
+      throw new Error('Bu içeriği zaten raporladın.');
+    }
+    throw new Error('Rapor gönderilemedi.');
   }
 
   revalidatePath('/admin');
@@ -251,36 +259,73 @@ export async function moderateForumContent(formData: FormData) {
   const targetType = readString(formData, 'targetType', 16);
   const targetId = readString(formData, 'targetId', 64);
   const action = readString(formData, 'action', 24);
+  if (!['thread', 'post'].includes(targetType) || !targetId || !['toggle_pin', 'toggle_lock', 'archive', 'restore_archive', 'delete'].includes(action)) {
+    throw new Error('Geçersiz moderasyon işlemi.');
+  }
   let threadIdToRevalidate = targetType === 'thread' ? targetId : '';
 
   if (targetType === 'thread') {
     if (action === 'toggle_pin') {
       const pinned = String(formData.get('currentValue')) !== 'true';
-      await supabase.from('forum_threads').update({ is_pinned: pinned }).eq('id', targetId);
+      const { error } = await supabase.from('forum_threads').update({ is_pinned: pinned }).eq('id', targetId);
+      if (error) throw new Error('Sabitleme durumu güncellenemedi.');
     }
     if (action === 'toggle_lock') {
       const locked = String(formData.get('currentValue')) !== 'true';
-      await supabase.from('forum_threads').update({ is_locked: locked }).eq('id', targetId);
+      const { error } = await supabase.from('forum_threads').update({ is_locked: locked }).eq('id', targetId);
+      if (error) throw new Error('Kilit durumu güncellenemedi.');
     }
-    if (action === 'hide') {
-      await supabase.from('forum_threads').update({ is_hidden: true, status: 'hidden' }).eq('id', targetId);
+    if (action === 'archive' || action === 'restore_archive') {
+      const archived = action === 'archive';
+      const { error } = await supabase.from('forum_threads').update({ is_hidden: archived, status: archived ? 'archived' : 'open' }).eq('id', targetId);
+      if (error) throw new Error(archived ? 'Konu arşivlenemedi.' : 'Konu arşivden çıkarılamadı.');
+    }
+    if (action === 'delete') {
+      const { error } = await supabase.from('forum_threads').delete().eq('id', targetId);
+      if (error) throw new Error('Konu silinemedi.');
     }
   }
 
-  if (targetType === 'post' && action === 'hide') {
+  if (targetType === 'post' && (action === 'archive' || action === 'restore_archive')) {
     const { data: post } = await supabase
       .from('forum_posts')
       .select('thread_id')
       .eq('id', targetId)
       .single();
     threadIdToRevalidate = post?.thread_id || '';
-    await supabase.from('forum_posts').update({ is_hidden: true }).eq('id', targetId);
+    const archived = action === 'archive';
+    const { error } = await supabase.from('forum_posts').update({ is_hidden: archived, status: archived ? 'archived' : 'open' }).eq('id', targetId);
+    if (error) throw new Error(archived ? 'Yanıt arşivlenemedi.' : 'Yanıt arşivden çıkarılamadı.');
+  }
+
+  if (targetType === 'post' && action === 'delete') {
+    const { data: post } = await supabase.from('forum_posts').select('thread_id').eq('id', targetId).single();
+    threadIdToRevalidate = post?.thread_id || '';
+    const { error } = await supabase.from('forum_posts').delete().eq('id', targetId);
+    if (error) throw new Error('Yanıt silinemedi.');
   }
 
   revalidatePath('/topluluk');
   if (threadIdToRevalidate) {
     revalidatePath(`/topluluk/konu/${threadIdToRevalidate}`);
   }
+  return { ok: true };
+}
+
+export async function getForumReactionPeople(input: {
+  targetType: ForumReactionTargetType;
+  targetId: string;
+  reactionType: ForumReactionType;
+}) {
+  const { supabase } = await requireVerifiedForumUser();
+  const targetColumn = input.targetType === 'thread' ? 'target_thread_id' : 'target_post_id';
+  const { data, error } = await supabase
+    .from('forum_reactions')
+    .select('user_id, profiles:user_id(id, full_name, role)')
+    .eq(targetColumn, input.targetId)
+    .eq('reaction_type', input.reactionType);
+  if (error) throw new Error('İfadeyi bırakan kişiler alınamadı.');
+  return (data || []).flatMap((row: { profiles?: { id: string; full_name: string; role: Profile['role'] }[] | null }) => row.profiles || []);
 }
 
 export async function reviewForumReport(formData: FormData) {
@@ -294,7 +339,7 @@ export async function reviewForumReport(formData: FormData) {
     throw new Error('Geçerli bir rapor durumu seçmelisin.');
   }
 
-  await supabase
+  const { error } = await supabase
     .from('forum_reports')
     .update({
       status,
@@ -302,6 +347,7 @@ export async function reviewForumReport(formData: FormData) {
       reviewed_at: new Date().toISOString(),
     })
     .eq('id', reportId);
+  if (error) throw new Error('Rapor durumu güncellenemedi.');
 
   revalidatePath('/admin');
 }

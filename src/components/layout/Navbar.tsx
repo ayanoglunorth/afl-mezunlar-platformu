@@ -38,7 +38,7 @@ const disabledFeatureMessage =
 export function Navbar() {
   const pathname = usePathname();
   const supabase = useMemo(() => createClient(), []);
-  const { profile, loading, isPlatformAdmin, unreadMessages, pendingMatches } = useRealtime();
+  const { profile, loading, isPlatformAdmin, unreadMessages, pendingMatches, unreadNotifications } = useRealtime();
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -169,6 +169,9 @@ export function Navbar() {
                       <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
                         {pendingMatches}
                       </span>
+                    )}
+                    {item.href === '/topluluk' && unreadNotifications > 0 && (
+                      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-5 text-white">{unreadNotifications}</span>
                     )}
                     {item.disabled && (
                       <span className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-[17rem] rounded-xl border border-surface-200 bg-white px-3 py-2 text-left text-xs leading-5 text-surface-600 shadow-[0_16px_32px_-24px_rgba(17,17,17,0.45)] group-hover:block group-focus-visible:block">
@@ -352,6 +355,9 @@ export function Navbar() {
                         <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
                           {pendingMatches}
                         </span>
+                      )}
+                      {item.href === '/topluluk' && unreadNotifications > 0 && (
+                        <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-5 text-white">{unreadNotifications}</span>
                       )}
                     </Link>
                   );

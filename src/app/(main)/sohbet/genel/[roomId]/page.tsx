@@ -156,16 +156,18 @@ export default function GeneralChatPage() {
       .select()
       .single();
 
+    let sent = false;
     if (error) {
       setNotice({ type: 'error', message: error.message });
     } else if (data) {
       setMessages((current) => current.some((item) => item.id === data.id) ? current : [...current, data as ChatMessage]);
       setContent('');
+      sent = true;
       window.setTimeout(() => scrollToBottom('smooth'), 60);
     }
 
     setSending(false);
-    window.setTimeout(() => messageInputRef.current?.focus(), 0);
+    if (sent) window.setTimeout(() => messageInputRef.current?.focus(), 0);
   }
 
   if (loading) {
@@ -201,15 +203,21 @@ export default function GeneralChatPage() {
         >
           <ArrowLeft className="h-4 w-4" weight="bold" />
         </button>
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-sm font-bold text-brand-700">
-          {getInitials(otherProfile.full_name)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-base font-bold text-surface-900">{otherProfile.full_name}</h1>
-          <p className="truncate text-xs text-surface-500">
-            {[otherProfile.university, otherProfile.department || otherProfile.field_of_study].filter(Boolean).join(' · ') || 'AFL Mezunlar Platformu'}
-          </p>
-        </div>
+        <Link
+          href={`/profil/${otherProfile.id}`}
+          className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          aria-label={`${otherProfile.full_name} profilini aç`}
+        >
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-sm font-bold text-brand-700">
+            {getInitials(otherProfile.full_name)}
+          </div>
+          <div className="min-w-0">
+            <h1 className="truncate text-base font-bold text-surface-900 transition-colors group-hover:text-brand-700">{otherProfile.full_name}</h1>
+            <p className="truncate text-xs text-surface-500">
+              {[otherProfile.university, otherProfile.department || otherProfile.field_of_study].filter(Boolean).join(' · ') || 'AFL Mezunlar Platformu'}
+            </p>
+          </div>
+        </Link>
         <ChatModerationActions
           kind="social"
           conversationId={room.id}
@@ -272,6 +280,7 @@ export default function GeneralChatPage() {
           onChange={(event) => setContent(event.target.value)}
           placeholder="Mesaj yaz..."
           className="input h-12 flex-1 rounded-xl"
+          autoFocus
           disabled={sending || room.is_expired}
         />
         <button
