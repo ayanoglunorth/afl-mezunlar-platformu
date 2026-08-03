@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminActionLabel } from '@/lib/admin-audit';
 import { AdminDirectoryPanels, type AdminDirectoryUser, type AdminRegistryEntry } from './AdminDirectoryPanels';
-import type { AdminAuditLog, Profile } from '@/types/database';
+import { reviewForumReport } from '@/app/(main)/topluluk/actions';
+import type { AdminAuditLog, ForumPost, ForumReport, ForumThread, Profile } from '@/types/database';
 
 type AdminConversationReview = {
   id: string;
@@ -54,6 +55,7 @@ export default async function AdminDashboard() {
     supabase.from('matches').select('id', { count: 'exact', head: true }).eq('status', 'accepted'),
     supabase.from('matches').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     supabase.rpc('admin_count_verified_emails'),
+    supabase.from('forum_reports').select('id', { count: 'exact', head: true }).in('status', ['open', 'reviewing']),
   ]);
 
   const totalUsers = results[0]?.count ?? 0;
@@ -70,6 +72,7 @@ export default async function AdminDashboard() {
   const activeSocialMatches = results[9]?.count ?? 0;
   const pendingSocialMatches = results[10]?.count ?? 0;
   const verifiedEmailsCount = Number(results[11]?.data ?? 0);
+  const openForumReports = results[12]?.count ?? 0;
 
   const [{ data: directoryProfilesWithReview, error: directoryProfilesWithReviewError }, { data: registryData }] = await Promise.all([
     supabase
@@ -128,7 +131,7 @@ export default async function AdminDashboard() {
 
         <div>
           <h2 className="text-sm font-bold uppercase tracking-wider text-surface-500 mb-3">Platform Etkileşimi</h2>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
             <StatCard
               label="Aktif Mentorluk"
               value={mentorshipStatsError ? '-' : activeMentorships}
@@ -140,7 +143,8 @@ export default async function AdminDashboard() {
             />
             <StatCard label="Aktif Eşleşme" value={activeSocialMatches} detail="Sosyal sohbet" />
             <StatCard label="Bekleyen İstek" value={pendingSocialMatches} detail="Sosyal eşleşme isteği" />
-            <StatCard label="Forum Konuları" value={totalThreads} detail="Tüm kategoriler" />
+            <StatCard label="Topluluk Konuları" value={totalThreads} detail="Tüm kategoriler" />
+            <StatCard label="Topluluk Raporları" value={openForumReports} detail="Açık inceleme" />
             <StatCard label="Yöneticiler" value={privilegeAdmins} detail="Admin yetkisi olanlar" />
           </div>
         </div>
@@ -183,6 +187,14 @@ export default async function AdminDashboard() {
           </div>
           <MessageReports />
         </div>
+      </div>
+
+      <div className="card space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-surface-900">Topluluk Raporları</h2>
+          <p className="mt-1 text-sm text-surface-500">Konu ve yanıtlar için kullanıcıların gönderdiği moderasyon raporları.</p>
+        </div>
+        <ForumReports />
       </div>
 
     </div>
@@ -286,6 +298,95 @@ async function MessageReports() {
           </div>
         </article>
       ))}
+    </div>
+  );
+}
+
+async function ForumReports() {
+  const supabase = await createClient();
+  const { data: reports, error } = await supabase
+    .from('forum_reports')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(30);
+
+  if (error) return <p className="text-sm text-red-600">Topluluk raporları alınamadı: {error.message}</p>;
+  if (!reports?.length) return <p className="text-sm text-surface-500">Henüz topluluk raporu yok.</p>;
+
+  const typedReports = reports as ForumReport[];
+  const reporterIds = Array.from(new Set(typedReports.map((report) => report.reporter_id)));
+  const threadIds = typedReports.map((report) => report.target_thread_id).filter(Boolean) as string[];
+  const postIds = typedReports.map((report) => report.target_post_id).filter(Boolean) as string[];
+
+  const [{ data: reportersData }, { data: threadsData }, { data: postsData }] = await Promise.all([
+    reporterIds.length
+      ? supabase.from('profiles').select('id, full_name').in('id', reporterIds)
+      : Promise.resolve({ data: [] }),
+    threadIds.length
+      ? supabase.from('forum_threads').select('id, title, content').in('id', threadIds)
+      : Promise.resolve({ data: [] }),
+    postIds.length
+      ? supabase.from('forum_posts').select('id, thread_id, content').in('id', postIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const reporterById = new Map(((reportersData || []) as Pick<Profile, 'id' | 'full_name'>[]).map((profile) => [profile.id, profile.full_name]));
+  const threadById = new Map(((threadsData || []) as Pick<ForumThread, 'id' | 'title' | 'content'>[]).map((thread) => [thread.id, thread]));
+  const postById = new Map(((postsData || []) as Pick<ForumPost, 'id' | 'thread_id' | 'content'>[]).map((post) => [post.id, post]));
+
+  return (
+    <div className="max-h-[42rem] space-y-3 overflow-y-auto pr-1">
+      {typedReports.map((report) => {
+        const thread = report.target_thread_id ? threadById.get(report.target_thread_id) : null;
+        const post = report.target_post_id ? postById.get(report.target_post_id) : null;
+        const targetHref = thread
+          ? `/topluluk/konu/${thread.id}`
+          : post
+            ? `/topluluk/konu/${post.thread_id}`
+            : '/topluluk';
+
+        return (
+          <article key={report.id} className="rounded-xl border border-surface-200 bg-surface-50 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-surface-900">
+                  {report.target_type === 'thread' ? 'Konu raporu' : 'Yanıt raporu'}
+                </p>
+                <p className="mt-1 text-xs text-surface-500">
+                  {reporterById.get(report.reporter_id) || 'Kullanıcı'} · {report.reason} · {new Date(report.created_at).toLocaleString('tr-TR')}
+                </p>
+              </div>
+              <span className={report.status === 'open' ? 'badge bg-red-100 text-red-700' : 'badge badge-neutral'}>
+                {report.status}
+              </span>
+            </div>
+
+            <Link href={targetHref} className="mt-3 block rounded-lg border border-surface-200 bg-white px-3 py-2 text-sm text-surface-700 transition-colors hover:bg-surface-100">
+              {thread?.title || post?.content.slice(0, 180) || 'İçerik bulunamadı'}
+            </Link>
+
+            {report.note && <p className="mt-3 whitespace-pre-wrap text-sm text-surface-600">{report.note}</p>}
+
+            <div className="mt-3 flex flex-wrap justify-end gap-2">
+              <form action={reviewForumReport}>
+                <input type="hidden" name="reportId" value={report.id} />
+                <input type="hidden" name="status" value="reviewing" />
+                <button type="submit" className="btn-secondary px-3 py-2 text-xs">İncelemede</button>
+              </form>
+              <form action={reviewForumReport}>
+                <input type="hidden" name="reportId" value={report.id} />
+                <input type="hidden" name="status" value="dismissed" />
+                <button type="submit" className="btn-secondary px-3 py-2 text-xs">Reddet</button>
+              </form>
+              <form action={reviewForumReport}>
+                <input type="hidden" name="reportId" value={report.id} />
+                <input type="hidden" name="status" value="resolved" />
+                <button type="submit" className="btn-primary px-3 py-2 text-xs">Çözüldü</button>
+              </form>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }

@@ -23,6 +23,7 @@ export default function GeneralChatPage() {
   const roomId = params.roomId;
   const supabase = useMemo(() => createClient(), []);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messageInputRef = useRef<HTMLInputElement>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [room, setRoom] = useState<ChatRoom | null>(null);
   const [otherProfile, setOtherProfile] = useState<Profile | null>(null);
@@ -164,6 +165,7 @@ export default function GeneralChatPage() {
     }
 
     setSending(false);
+    window.setTimeout(() => messageInputRef.current?.focus(), 0);
   }
 
   if (loading) {
@@ -265,6 +267,7 @@ export default function GeneralChatPage() {
 
       <form onSubmit={handleSend} className="card flex items-center gap-3 rounded-t-none border-t p-3">
         <input
+          ref={messageInputRef}
           value={content}
           onChange={(event) => setContent(event.target.value)}
           placeholder="Mesaj yaz..."

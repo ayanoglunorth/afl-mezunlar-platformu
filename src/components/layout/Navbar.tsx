@@ -14,17 +14,19 @@ type NavItem = {
   label: string;
   href: string;
   disabled: boolean;
+  badge?: string;
   disabledMessage?: string;
 };
 
 const NAV_ITEMS: NavItem[] = [
   { label: 'Ana Sayfa', href: '/', disabled: false },
   {
-    label: 'Forum',
-    href: '/forum',
-    disabled: true,
+    label: 'Topluluk',
+    href: '/topluluk',
+    disabled: false,
+    badge: 'Yeni',
     disabledMessage:
-      'Öğrencilerimizin ve mezunlarımızın özgürce paylaşım yapabileceği, tavsiyeler ve kariyer fırsatları paylaşabileceği forum yakında.',
+      'Öğrencilerimizin ve mezunlarımızın özgürce paylaşım yapabileceği, tavsiyeler ve kariyer fırsatları paylaşabileceği topluluk alanı.',
   },
   { label: 'Eşleşmeler', href: '/eslesmeler', disabled: false },
   { label: 'Mesajlar', href: '/mesajlar', disabled: false },
@@ -115,8 +117,10 @@ export function Navbar() {
                 className="group/beta relative inline-flex shrink-0 cursor-help rounded-md border border-brand-100 bg-brand-50 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-[0.08em] text-brand-700"
               >
                 beta
-                <span className="pointer-events-none absolute left-1/2 top-full z-[80] mt-2 hidden w-[18rem] -translate-x-1/2 rounded-xl border border-surface-200 bg-white px-3 py-2 text-left text-xs font-medium normal-case leading-5 tracking-normal text-surface-600 shadow-[0_18px_40px_-24px_rgba(17,17,17,0.45)] group-hover/beta:block group-focus-visible/beta:block">
-                  Platformu geliştirmeye devam ediyoruz. Görüş, öneri ve geri bildirimlerinizle bize destek olabilirsiniz.
+                <span className="pointer-events-none absolute left-1/2 top-full z-[80] mt-2 hidden w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 whitespace-nowrap rounded-xl border border-surface-200 bg-white px-3 py-2 text-left text-xs font-medium normal-case leading-5 tracking-normal text-surface-600 shadow-[0_18px_40px_-24px_rgba(17,17,17,0.45)] group-hover/beta:block group-focus-visible/beta:block">
+                  Platformu geliştirmeye devam ediyoruz. <br />
+                  Görüş, öneri ve geri bildirimlerinizle bize <br />
+                  destek olabilirsiniz.
                 </span>
               </span>
             </span>
@@ -145,6 +149,11 @@ export function Navbar() {
                   >
                     <span className="inline-flex items-center gap-2">
                       <span>{item.label}</span>
+                      {item.badge && !item.disabled && (
+                        <span className="absolute -right-3 -top-0.5 inline-flex h-3.5 items-center rounded-[4px] border border-brand-100 bg-brand-50 px-1 text-[8px] font-bold uppercase leading-none tracking-[0.04em] text-brand-700 shadow-[0_4px_10px_-8px_rgba(17,17,17,0.45)]">
+                          {item.badge}
+                        </span>
+                      )}
                       {item.disabled && (
                         <span className="inline-flex h-5 items-center self-center rounded-md border border-surface-200 bg-surface-50 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-surface-500">
                           Yakında
@@ -323,6 +332,11 @@ export function Navbar() {
                     >
                       <span className="inline-flex items-center gap-2">
                         <span>{item.label}</span>
+                        {item.badge && !item.disabled && (
+                          <span className="absolute right-0.5 top-2.5 inline-flex h-3.5 shrink-0 items-center rounded-[4px] border border-brand-100 bg-brand-50 px-1 text-[8px] font-bold uppercase leading-none tracking-[0.04em] text-brand-700">
+                            {item.badge}
+                          </span>
+                        )}
                         {item.disabled && (
                           <span className="inline-flex h-5 shrink-0 items-center self-center rounded-md border border-surface-200 bg-surface-50 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-surface-500">
                             Yakında

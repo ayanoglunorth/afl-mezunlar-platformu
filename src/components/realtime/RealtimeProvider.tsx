@@ -70,8 +70,9 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       socialIds.length ? supabase.from('messages').select('id', { count: 'exact', head: true }).in('room_id', socialIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
       mentorIds.length ? supabase.from('mentorship_messages').select('id', { count: 'exact', head: true }).in('conversation_id', mentorIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
     ]);
-    setUnreadMessages((socialUnread || 0) + (mentorUnread || 0));
-    setPendingMatches((socialRequests || 0) + (mentorshipRequests || 0));
+    const socialRequestCount = socialRequests || 0;
+    setUnreadMessages((socialUnread || 0) + (mentorUnread || 0) + socialRequestCount);
+    setPendingMatches(socialRequestCount + (mentorshipRequests || 0));
   }, [profile, supabase]);
 
   useEffect(() => {

@@ -46,6 +46,13 @@
     text-rendering: optimizeLegibility;
   }
 
+  button:not(:disabled),
+  a,
+  label:has(input),
+  select {
+    cursor: pointer;
+  }
+
   h1, h2, h3, h4, h5, h6 {
     @apply tracking-tight font-sans text-surface-900;
   }

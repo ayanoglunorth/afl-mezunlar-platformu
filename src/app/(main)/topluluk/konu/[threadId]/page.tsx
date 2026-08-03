@@ -1,0 +1,393 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ArrowLeft, ChatCircleText, Eye, Lock, PushPin, Tag, WarningCircle } from '@phosphor-icons/react/dist/ssr';
+import { createClient } from '@/lib/supabase/server';
+import { ForumReactionBar } from '@/components/forum/ForumReactionBar';
+import { ForumReplyForm } from '@/components/forum/ForumReplyForm';
+import { ForumReportDialog } from '@/components/forum/ForumReportDialog';
+import { AdminModerationButton } from '@/components/forum/AdminModerationButton';
+import { getInitials, timeAgo } from '@/lib/utils';
+import type {
+  ForumCategory,
+  ForumPost,
+  ForumPostWithAuthor,
+  ForumReaction,
+  ForumReactionType,
+  ForumTag,
+  ForumThread,
+  Profile,
+} from '@/types/database';
+
+type ThreadPageProps = {
+  params: Promise<{ threadId: string }>;
+};
+
+type ThreadAuthor = Pick<Profile, 'id' | 'full_name' | 'role'>;
+
+const REACTION_TYPES: ForumReactionType[] = ['like', 'heart', 'insightful', 'celebrate', 'thanks'];
+
+const roleLabel = (role?: string) => {
+  if (role === 'admin') return 'Yönetici';
+  if (role === 'teacher') return 'Öğretmen';
+  if (role === 'alumni') return 'Mezun';
+  return 'Öğrenci';
+};
+
+function getReactionCounts(reactions: ForumReaction[], targetType: 'thread' | 'post', targetId: string) {
+  return REACTION_TYPES.reduce<Partial<Record<ForumReactionType, number>>>((counts, type) => {
+    counts[type] = reactions.filter((reaction) => (
+      reaction.reaction_type === type
+      && (targetType === 'thread' ? reaction.target_thread_id === targetId : reaction.target_post_id === targetId)
+    )).length;
+    return counts;
+  }, {});
+}
+
+function getActiveReactions(reactions: ForumReaction[], targetType: 'thread' | 'post', targetId: string, userId: string) {
+  return reactions
+    .filter((reaction) => (
+      reaction.user_id === userId
+      && (targetType === 'thread' ? reaction.target_thread_id === targetId : reaction.target_post_id === targetId)
+    ))
+    .map((reaction) => reaction.reaction_type);
+}
+
+function AdminThreadControls({ thread, isAdmin }: { thread: ForumThread; isAdmin: boolean }) {
+  if (!isAdmin) return null;
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      <AdminModerationButton
+        targetType="thread"
+        targetId={thread.id}
+        action="toggle_pin"
+        currentValue={thread.is_pinned}
+        label={thread.is_pinned ? 'Sabiti kaldır' : 'Sabitle'}
+        confirmTitle={thread.is_pinned ? 'Sabiti kaldır?' : 'Konuyu sabitle?'}
+        confirmDescription={thread.is_pinned ? 'Bu konu artık toplulukta sabitlenenler arasında görünmeyecek.' : 'Bu konu toplulukta sabitlenenler arasında öne çıkarılacak.'}
+      />
+      <AdminModerationButton
+        targetType="thread"
+        targetId={thread.id}
+        action="toggle_lock"
+        currentValue={thread.is_locked}
+        label={thread.is_locked ? 'Kilidi aç' : 'Kilitle'}
+        confirmTitle={thread.is_locked ? 'Konu kilidini aç?' : 'Konuyu kilitle?'}
+        confirmDescription={thread.is_locked ? 'Kullanıcılar bu konuya yeniden yanıt yazabilecek.' : 'Kullanıcılar bu konuya yeni yanıt yazamayacak.'}
+      />
+      <AdminModerationButton
+        targetType="thread"
+        targetId={thread.id}
+        action="hide"
+        label="Gizle"
+        confirmTitle="Konuyu gizle?"
+        confirmDescription="Bu konu normal kullanıcılar için görünmez hale gelecek. İşlem admin yetkisi gerektirir."
+        tone="danger"
+      />
+    </div>
+  );
+}
+
+function AdminPostControls({ post, isAdmin }: { post: ForumPost; isAdmin: boolean }) {
+  if (!isAdmin || post.is_hidden) return null;
+
+  return (
+    <AdminModerationButton
+      targetType="post"
+      targetId={post.id}
+      action="hide"
+      label="Gizle"
+      confirmTitle="Yanıtı gizle?"
+      confirmDescription="Bu yanıt normal kullanıcılar için görünmez hale gelecek."
+      tone="danger"
+    />
+  );
+}
+
+function AuthorPanel({
+  author,
+  createdAt,
+  currentUserId,
+  label = 'Yazar',
+}: {
+  author: ThreadAuthor | null;
+  createdAt: string;
+  currentUserId: string;
+  label?: string;
+}) {
+  const profileHref = author?.id === currentUserId ? '/profil' : author ? `/profil/${author.id}` : null;
+  const authorBlock = (
+    <>
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 text-sm font-bold text-brand-700 transition-colors group-hover:border-brand-200 group-hover:bg-brand-100 md:h-14 md:w-14">
+        {author ? getInitials(author.full_name) : '?'}
+      </span>
+      <div className="min-w-0 md:mt-3">
+        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-surface-400">{label}</p>
+        <p className="mt-1 truncate text-sm font-bold text-surface-900 group-hover:text-brand-700">{author?.full_name || 'Kullanıcı'}</p>
+        {author && <p className="mt-1 text-xs font-semibold text-surface-500">{roleLabel(author.role)}</p>}
+        <p className="mt-1 text-xs text-surface-500">{timeAgo(createdAt)}</p>
+      </div>
+    </>
+  );
+
+  return (
+    profileHref ? (
+      <Link href={profileHref} className="group flex gap-3 rounded-xl outline-none transition-colors hover:bg-white/70 focus-visible:ring-2 focus-visible:ring-brand-500/25 md:block md:p-1">
+        {authorBlock}
+      </Link>
+    ) : (
+      <div className="flex gap-3 md:block">{authorBlock}</div>
+    )
+  );
+}
+
+function PostCard({
+  post,
+  threadId,
+  reactions,
+  userId,
+  isAdmin,
+  replies = [],
+  locked,
+}: {
+  post: ForumPostWithAuthor;
+  threadId: string;
+  reactions: ForumReaction[];
+  userId: string;
+  isAdmin: boolean;
+  replies?: ForumPostWithAuthor[];
+  locked: boolean;
+}) {
+  return (
+    <article className={post.is_hidden ? 'border-b border-red-100 bg-red-50/50' : 'border-b border-surface-100 bg-white last:border-b-0'}>
+      <div className="grid gap-4 p-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+        <AuthorPanel author={post.author} createdAt={post.created_at} currentUserId={userId} label="Yanıt" />
+
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {post.is_hidden ? (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700">
+                <WarningCircle className="h-3.5 w-3.5" weight="bold" />
+                Gizli içerik
+              </span>
+            ) : <span />}
+            <div className="flex items-center gap-1">
+              <ForumReportDialog targetType="post" targetId={post.id} />
+              <AdminPostControls post={post} isAdmin={isAdmin} />
+            </div>
+          </div>
+
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-surface-700">{post.content}</p>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <ForumReactionBar
+              targetType="post"
+              targetId={post.id}
+              counts={getReactionCounts(reactions, 'post', post.id)}
+              activeReactions={getActiveReactions(reactions, 'post', post.id, userId)}
+              compact
+            />
+            {!locked && !post.is_hidden && <ForumReplyForm threadId={threadId} parentPostId={post.id} compact />}
+          </div>
+
+          {replies.length > 0 && (
+            <div className="mt-5 overflow-hidden rounded-xl border border-surface-200">
+              {replies.map((reply) => (
+                <PostCard
+                  key={reply.id}
+                  post={reply}
+                  threadId={threadId}
+                  reactions={reactions}
+                  userId={userId}
+                  isAdmin={isAdmin}
+                  locked={locked}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export default async function ThreadPage({ params }: ThreadPageProps) {
+  const { threadId } = await params;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) notFound();
+
+  const [
+    { data: threadData },
+    { data: isAdminData },
+  ] = await Promise.all([
+    supabase.from('forum_threads').select('*').eq('id', threadId).single(),
+    supabase.rpc('is_platform_admin', { p_user_id: user.id }),
+  ]);
+
+  if (!threadData) notFound();
+
+  let thread = threadData as ForumThread;
+  const isAdmin = Boolean(isAdminData);
+
+  const { data: nextViewCount } = await supabase.rpc('increment_forum_thread_view', { p_thread_id: thread.id });
+  if (typeof nextViewCount === 'number') {
+    thread = { ...thread, view_count: nextViewCount };
+  }
+
+  const [
+    { data: categoryData },
+    { data: authorData },
+    { data: threadTagsData },
+    { data: postsData },
+    { data: threadReactionsData },
+  ] = await Promise.all([
+    supabase.from('forum_categories').select('*').eq('id', thread.category_id).single(),
+    supabase.from('profiles').select('id, full_name, role').eq('id', thread.author_id).single(),
+    supabase.from('forum_thread_tags').select('tag_id').eq('thread_id', thread.id),
+    supabase.from('forum_posts').select('*').eq('thread_id', thread.id).order('created_at', { ascending: true }),
+    supabase
+      .from('forum_reactions')
+      .select('*')
+      .or(`target_thread_id.eq.${thread.id}`),
+  ]);
+
+  const category = categoryData as ForumCategory | null;
+  const author = authorData as ThreadAuthor | null;
+  const tagIds = (threadTagsData || []).map((row: { tag_id: string }) => row.tag_id);
+  const [{ data: tagsData }, { data: postReactionsData }] = await Promise.all([
+    tagIds.length
+      ? supabase.from('forum_tags').select('*').in('id', tagIds)
+      : Promise.resolve({ data: [] }),
+    postsData?.length
+      ? supabase.from('forum_reactions').select('*').in('target_post_id', postsData.map((post: ForumPost) => post.id))
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const posts = (postsData || []) as ForumPost[];
+  const postAuthorIds = Array.from(new Set(posts.map((post) => post.author_id)));
+  const { data: postAuthorsData } = postAuthorIds.length
+    ? await supabase.from('profiles').select('id, full_name, role').in('id', postAuthorIds)
+    : { data: [] };
+
+  const postAuthorById = new Map(((postAuthorsData || []) as ThreadAuthor[]).map((postAuthor) => [postAuthor.id, postAuthor]));
+  const enrichedPosts = posts.map((post) => ({
+    ...post,
+    author: postAuthorById.get(post.author_id) || null,
+  })) as ForumPostWithAuthor[];
+  const topLevelPosts = enrichedPosts.filter((post) => !post.parent_post_id);
+  const repliesByParent = new Map<string, ForumPostWithAuthor[]>();
+  enrichedPosts.filter((post) => post.parent_post_id).forEach((post) => {
+    const parentId = post.parent_post_id!;
+    repliesByParent.set(parentId, [...(repliesByParent.get(parentId) || []), post]);
+  });
+
+  const reactions = [
+    ...((threadReactionsData || []) as ForumReaction[]),
+    ...((postReactionsData || []) as ForumReaction[]),
+  ];
+  const tags = (tagsData || []) as ForumTag[];
+
+  return (
+    <div className="relative left-1/2 flex w-[calc(100vw-3rem)] max-w-7xl -translate-x-1/2 flex-col gap-5 pb-8 pt-4 fade-in lg:pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href={category ? `/topluluk/${category.slug}` : '/topluluk'} className="inline-flex items-center gap-2 text-sm font-bold text-surface-600 transition-colors hover:text-surface-950">
+          <ArrowLeft className="h-4 w-4" weight="bold" />
+          {category?.name || 'Topluluk'}
+        </Link>
+        <AdminThreadControls thread={thread} isAdmin={isAdmin} />
+      </div>
+
+      <article className={thread.is_hidden ? 'overflow-hidden rounded-2xl border border-red-100 bg-white shadow-[0_18px_58px_-50px_rgba(17,17,17,0.45)]' : 'overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-[0_18px_58px_-50px_rgba(17,17,17,0.45)]'}>
+        <div className="grid gap-0 lg:grid-cols-[13.5rem_minmax(0,1fr)]">
+          <aside className="border-b border-surface-200 bg-surface-50 p-5 lg:border-b-0 lg:border-r">
+            <AuthorPanel author={author} createdAt={thread.created_at} currentUserId={user.id} />
+            <div className="mt-5 grid grid-cols-2 gap-2 text-center md:grid-cols-1">
+              <span className="rounded-xl border border-surface-200 bg-white px-3 py-2 text-xs font-bold text-surface-700">
+                <ChatCircleText className="mx-auto mb-1 h-4 w-4 text-surface-400" weight="bold" />
+                {thread.comment_count} yanıt
+              </span>
+              <span className="rounded-xl border border-surface-200 bg-white px-3 py-2 text-xs font-bold text-surface-700">
+                <Eye className="mx-auto mb-1 h-4 w-4 text-surface-400" weight="bold" />
+                {thread.view_count} görüntülenme
+              </span>
+            </div>
+          </aside>
+
+          <main className="min-w-0 p-6 sm:p-8" style={{ borderTop: `6px solid ${category?.color || '#2b8950'}` }}>
+            <div className="flex flex-wrap items-center gap-2">
+              {category && (
+                <span className="rounded-md px-2.5 py-1 text-xs font-bold" style={{ color: category.color, backgroundColor: `${category.color}12` }}>
+                  {category.name}
+                </span>
+              )}
+              {thread.is_pinned && <span className="rounded-md bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700"><PushPin className="mr-1 inline h-3 w-3" weight="fill" />Sabit</span>}
+              {thread.is_locked && <span className="rounded-md bg-surface-100 px-2.5 py-1 text-xs font-bold text-surface-600"><Lock className="mr-1 inline h-3 w-3" weight="bold" />Kilitli</span>}
+              {thread.is_hidden && <span className="rounded-md bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700">Gizli</span>}
+              {tags.map((tagItem) => (
+                <span key={tagItem.id} className="rounded-md bg-surface-100 px-2.5 py-1 text-xs font-semibold text-surface-600">
+                  <Tag className="mr-1 inline h-3 w-3" weight="bold" />
+                  {tagItem.name}
+                </span>
+              ))}
+            </div>
+
+            <h1 className="mt-4 text-3xl font-bold tracking-tight text-surface-900 sm:text-4xl">{thread.title}</h1>
+            <p className="mt-5 whitespace-pre-wrap text-base leading-8 text-surface-700">{thread.content}</p>
+
+            <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-surface-200 pt-4">
+              <ForumReactionBar
+                targetType="thread"
+                targetId={thread.id}
+                counts={getReactionCounts(reactions, 'thread', thread.id)}
+                activeReactions={getActiveReactions(reactions, 'thread', thread.id, user.id)}
+              />
+              <ForumReportDialog targetType="thread" targetId={thread.id} />
+            </div>
+          </main>
+        </div>
+      </article>
+
+      <section className="overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-[0_18px_58px_-50px_rgba(17,17,17,0.45)]">
+        <div className="flex items-center justify-between border-b border-surface-200 bg-surface-50 px-5 py-4">
+          <h2 className="text-base font-bold text-surface-900">Yanıtlar</h2>
+          <span className="text-xs font-bold text-surface-500">{topLevelPosts.length} ana yanıt</span>
+        </div>
+
+        {topLevelPosts.length === 0 ? (
+          <div className="p-10 text-center">
+            <h3 className="text-base font-bold text-surface-900">Henüz yanıt yok</h3>
+            <p className="mt-2 text-sm text-surface-500">İlk yanıtı yazarak konuyu canlandırabilirsin.</p>
+          </div>
+        ) : (
+          <div>
+            {topLevelPosts.map((post) => (
+              <PostCard
+                key={post.id}
+                post={post}
+                threadId={thread.id}
+                reactions={reactions}
+                userId={user.id}
+                isAdmin={isAdmin}
+                replies={repliesByParent.get(post.id) || []}
+                locked={thread.is_locked}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {thread.is_locked ? (
+        <div className="rounded-2xl border border-surface-200 bg-surface-100 p-6 text-center">
+          <Lock className="mx-auto h-6 w-6 text-surface-500" weight="bold" />
+          <p className="mt-2 text-sm font-bold text-surface-700">Bu konu kilitli. Yeni yanıt yazılamaz.</p>
+        </div>
+      ) : (
+        <ForumReplyForm threadId={thread.id} />
+      )}
+    </div>
+  );
+}

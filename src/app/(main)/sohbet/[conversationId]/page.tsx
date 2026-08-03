@@ -18,6 +18,7 @@ export default function ChatRoomPage() {
   const conversationId = params.conversationId as string;
   const supabase = useMemo(() => createClient(), []);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messageInputRef = useRef<HTMLInputElement>(null);
 
   const [messages, setMessages] = useState<MentorshipMessage[]>([]);
   const [conversation, setConversation] = useState<MentorshipConversation | null>(null);
@@ -171,6 +172,7 @@ export default function ChatRoomPage() {
     }
     else setNotice({ type: 'error', message: error.message });
     setSending(false);
+    window.setTimeout(() => messageInputRef.current?.focus(), 0);
   }
 
   async function markCompleted() {
@@ -346,6 +348,7 @@ export default function ChatRoomPage() {
 
       <form onSubmit={handleSend} className="card rounded-t-none border-t flex items-center gap-3 p-3">
         <input
+          ref={messageInputRef}
           type="text"
           value={newMessage}
           onChange={(event) => setNewMessage(event.target.value)}

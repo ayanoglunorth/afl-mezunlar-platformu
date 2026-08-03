@@ -34,14 +34,6 @@ export async function updateSession(request: NextRequest) {
   ];
   const isPublicRoute = publicRoutes.some(route => pathname === route || pathname.startsWith('/auth/') || pathname.startsWith('/opengraph-image'));
 
-  // Temporarily keep the forum unavailable while mentorship flows are active.
-  const disabledRoutes = ['/forum'];
-  if (disabledRoutes.some(route => pathname === route || pathname.startsWith(`${route}/`))) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/';
-    return NextResponse.redirect(url);
-  }
-
   if (isPublicRoute && !isAuthRoute) {
     return supabaseResponse;
   }

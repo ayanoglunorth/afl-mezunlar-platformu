@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import type { MentorshipConversation, MentorshipRequest, Profile } from '@/types/database';
+import { SocialRequestRow } from '@/components/social/SocialRequestRow';
+import type { Match, MentorshipConversation, MentorshipRequest, Profile } from '@/types/database';
 import { generateMentorshipRecommendations, type MentorshipRecommendation } from '@/lib/matching-engine';
 import { getInitials, timeAgo } from '@/lib/utils';
 import { repairTurkishText, sanitizeProfile, sanitizeProfileUpdate } from '@/lib/turkish-text';
@@ -46,6 +47,11 @@ type RequestWithProfiles = MentorshipRequest & {
   conversation_id?: string;
 };
 
+type SocialRequestListItem = Match & {
+  other_profile: Profile;
+  request_note: string;
+};
+
 function statusLabel(status: MentorshipRequest['status']) {
   const labels = {
     pending: 'İstek gönderildi',
@@ -82,6 +88,8 @@ export default function MatchingPage() {
   const [selectedMentor, setSelectedMentor] = useState<MentorshipRecommendation | null>(null);
   const [requestMessage, setRequestMessage] = useState('');
   const [submittingRequest, setSubmittingRequest] = useState(false);
+  const [socialRequests, setSocialRequests] = useState<SocialRequestListItem[]>([]);
+  const [pendingSocialAction, setPendingSocialAction] = useState<string | null>(null);
   const [targetDepartments, setTargetDepartments] = useState<string[]>([]);
   const [targetUniversities, setTargetUniversities] = useState<string[]>([]);
   const [expectations, setExpectations] = useState<string[]>([]);
@@ -115,6 +123,39 @@ export default function MatchingPage() {
     setTargetDepartments(currentProfile.target_departments || []);
     setTargetUniversities(currentProfile.target_universities || []);
     setExpectations(currentProfile.mentorship_expectations || []);
+
+    const { data: socialRequestsData } = await supabase
+      .from('matches')
+      .select('id, user_a, user_b, status, match_score, match_reasons, requested_by, created_at, responded_at')
+      .or(`user_a.eq.${user.id},user_b.eq.${user.id}`)
+      .eq('status', 'pending')
+      .neq('requested_by', user.id)
+      .order('created_at', { ascending: false });
+
+    const pendingSocialRequests = (socialRequestsData || []) as Match[];
+    const socialRequestOtherIds = pendingSocialRequests.map((request) => (
+      request.user_a === user.id ? request.user_b : request.user_a
+    ));
+    const { data: socialRequestProfilesData } = socialRequestOtherIds.length > 0
+      ? await supabase.from('profiles').select('*').in('id', socialRequestOtherIds)
+      : { data: [] };
+    const socialRequestProfileById = new Map(
+      ((socialRequestProfilesData || []) as Profile[]).map((item) => [
+        item.id,
+        sanitizeProfile(item, PROFILE_CATALOGS),
+      ]),
+    );
+    setSocialRequests(pendingSocialRequests.map((request) => {
+      const otherId = request.user_a === user.id ? request.user_b : request.user_a;
+      const requestNote = request.match_reasons.find((reason) => reason.startsWith('Mesaj:'))?.replace(/^Mesaj:\s*/, '').trim()
+        || 'Seninle iletişime geçmek istiyor.';
+
+      return {
+        ...request,
+        other_profile: socialRequestProfileById.get(otherId) as Profile,
+        request_note: requestNote,
+      };
+    }).filter((item) => item.other_profile));
 
     if (isMentorSeeker(currentProfile)) {
       const [{ data: mentorsData }, { data: requestData }, { data: activeData }, { data: conversationsData }] = await Promise.all([
@@ -202,6 +243,7 @@ export default function MatchingPage() {
     };
     const channel = supabase
       .channel('matching-live-updates')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_requests' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_conversations' }, scheduleRefresh)
       .subscribe((status: string) => {
@@ -310,6 +352,28 @@ export default function MatchingPage() {
     await loadData();
   }
 
+  async function respondToSocialRequest(matchId: string, action: 'accepted' | 'rejected') {
+    setPendingSocialAction(`${action}:${matchId}`);
+    void fetch('/api/notifications/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceIds: [matchId] }),
+    });
+
+    const { error } = await supabase
+      .from('matches')
+      .update({ status: action, responded_at: new Date().toISOString() })
+      .eq('id', matchId);
+
+    setPendingSocialAction(null);
+    if (error) {
+      setNotice({ type: 'error', message: error.message });
+      return;
+    }
+
+    await loadData(false);
+  }
+
   async function setAvailability(value: Profile['mentorship_availability']) {
     if (!profile) return;
     const { error } = await supabase
@@ -347,10 +411,31 @@ export default function MatchingPage() {
 
   if (!profile) return null;
 
+  const socialRequestsSection = socialRequests.length > 0 ? (
+    <section className="space-y-3">
+      <div>
+        <h2 className="text-base font-bold text-surface-900">Sosyal mesaj istekleri</h2>
+        <p className="mt-1 text-sm text-surface-500">Sosyal panelden gelen tanışma isteklerini buradan da yönetebilirsin.</p>
+      </div>
+      <div className="space-y-2">
+        {socialRequests.map((request) => (
+          <SocialRequestRow
+            key={request.id}
+            request={request}
+            actionLoading={pendingSocialAction === `accepted:${request.id}` || pendingSocialAction === `rejected:${request.id}`}
+            onAccept={() => { void respondToSocialRequest(request.id, 'accepted'); }}
+            onReject={() => { void respondToSocialRequest(request.id, 'rejected'); }}
+          />
+        ))}
+      </div>
+    </section>
+  ) : null;
+
   if (profile.role === 'teacher' || profile.role === 'admin') {
     return (
       <div className="space-y-6 fade-in">
         {notice && <SiteNotice type={notice.type} message={notice.message} onDismiss={() => setNotice(null)} />}
+        {socialRequestsSection}
         <div className="card py-10 text-center">
           <h1 className="text-xl font-bold text-surface-900">Tercih mentorluğu öğrenci ve mezun hesaplarına açıktır</h1>
           <p className="mx-auto mt-2 max-w-[54ch] text-sm leading-6 text-surface-500">
@@ -369,6 +454,7 @@ export default function MatchingPage() {
     return (
       <div className="space-y-8 fade-in">
         {notice && <SiteNotice type={notice.type} message={notice.message} onDismiss={() => setNotice(null)} />}
+        {socialRequestsSection}
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-surface-900">Tercih Mentorluğu İstekleri</h1>
@@ -461,6 +547,7 @@ export default function MatchingPage() {
   return (
     <div className="space-y-8 fade-in">
       {notice && <SiteNotice type={notice.type} message={notice.message} onDismiss={() => setNotice(null)} />}
+      {socialRequestsSection}
       <div>
         <h1 className="text-2xl font-bold text-surface-900">YKS 2026 Tercih Mentorluğu</h1>
         <p className="text-surface-500 mt-1">Hedeflerini güncelle; mentor önerileri her açılışta canlı profil kriterlerine göre yeniden hesaplansın.</p>

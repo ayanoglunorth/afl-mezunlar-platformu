@@ -5,6 +5,11 @@ export type MatchStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
 export type MentorshipRequestStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'completed';
 export type MentorshipAvailability = 'active' | 'unavailable';
 export type RegistrationReviewReason = 'forgot_school_number' | 'transferred_from_school';
+export type ForumThreadStatus = 'open' | 'hidden' | 'archived';
+export type ForumReactionType = 'like' | 'heart' | 'insightful' | 'celebrate' | 'thanks';
+export type ForumReactionTargetType = 'thread' | 'post';
+export type ForumReportReason = 'spam' | 'abuse' | 'privacy' | 'off_topic' | 'other';
+export type ForumReportStatus = 'open' | 'reviewing' | 'resolved' | 'dismissed';
 
 export interface Profile {
   id: string;
@@ -161,7 +166,21 @@ export interface ForumCategory {
   name: string;
   description: string | null;
   icon: string | null;
+  icon_key: string;
+  color: string;
   sort_order: number;
+  is_active: boolean;
+}
+
+export interface ForumTag {
+  id: string;
+  slug: string;
+  name: string;
+  color: string;
+  category_id: string | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
 }
 
 export interface ForumThread {
@@ -170,34 +189,78 @@ export interface ForumThread {
   author_id: string;
   title: string;
   content: string;
+  status: ForumThreadStatus;
   is_pinned: boolean;
   is_locked: boolean;
+  is_hidden: boolean;
   upvote_count: number;
   comment_count: number;
+  view_count: number;
+  reaction_count: number;
+  last_activity_at: string;
   created_at: string;
   updated_at: string;
+  edited_at: string | null;
 }
 
 export interface ForumThreadWithAuthor extends ForumThread {
   author: Profile;
   category: ForumCategory;
-  user_has_upvoted?: boolean;
+  tags?: ForumTag[];
+  user_reactions?: ForumReactionType[];
 }
 
-export interface ForumComment {
+export interface ForumPost {
   id: string;
   thread_id: string;
   author_id: string;
   content: string;
-  parent_comment_id: string | null;
-  upvote_count: number;
+  parent_post_id: string | null;
+  reply_count: number;
+  reaction_count: number;
+  is_hidden: boolean;
+  edited_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ForumPostWithAuthor extends ForumPost {
+  author: Profile;
+  user_reactions?: ForumReactionType[];
+  replies?: ForumPostWithAuthor[];
+}
+
+export interface ForumReaction {
+  id: string;
+  user_id: string;
+  target_type: ForumReactionTargetType;
+  target_thread_id: string | null;
+  target_post_id: string | null;
+  reaction_type: ForumReactionType;
   created_at: string;
 }
 
-export interface ForumCommentWithAuthor extends ForumComment {
-  author: Profile;
-  user_has_upvoted?: boolean;
-  replies?: ForumCommentWithAuthor[];
+export interface ForumMention {
+  id: string;
+  thread_id: string;
+  post_id: string | null;
+  mentioned_user_id: string;
+  mentioned_by: string;
+  created_at: string;
+}
+
+export interface ForumReport {
+  id: string;
+  reporter_id: string;
+  target_type: ForumReactionTargetType;
+  target_thread_id: string | null;
+  target_post_id: string | null;
+  reason: ForumReportReason;
+  note: string | null;
+  status: ForumReportStatus;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
 }
 
 export interface Upvote {
@@ -310,16 +373,65 @@ export type Database = {
         Update: Partial<Omit<ForumCategory, 'id'>>;
         Relationships: [];
       };
+      forum_tags: {
+        Row: ForumTag;
+        Insert: Omit<ForumTag, 'id' | 'created_at'>;
+        Update: Partial<Omit<ForumTag, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
       forum_threads: {
         Row: ForumThread;
-        Insert: Omit<ForumThread, 'id' | 'created_at' | 'updated_at' | 'upvote_count' | 'comment_count'>;
+        Insert: Omit<ForumThread, 'id' | 'created_at' | 'updated_at' | 'upvote_count' | 'comment_count' | 'view_count' | 'reaction_count' | 'last_activity_at' | 'edited_at'>;
         Update: Partial<Omit<ForumThread, 'id' | 'created_at'>>;
         Relationships: [];
       };
+      forum_thread_tags: {
+        Row: { thread_id: string; tag_id: string; created_at: string };
+        Insert: { thread_id: string; tag_id: string };
+        Update: never;
+        Relationships: [];
+      };
+      forum_posts: {
+        Row: ForumPost;
+        Insert: Omit<ForumPost, 'id' | 'created_at' | 'updated_at' | 'reply_count' | 'reaction_count' | 'edited_at'>;
+        Update: Partial<Omit<ForumPost, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      forum_reactions: {
+        Row: ForumReaction;
+        Insert: Omit<ForumReaction, 'id' | 'created_at'>;
+        Update: never;
+        Relationships: [];
+      };
+      forum_mentions: {
+        Row: ForumMention;
+        Insert: Omit<ForumMention, 'id' | 'created_at'>;
+        Update: never;
+        Relationships: [];
+      };
+      forum_reports: {
+        Row: ForumReport;
+        Insert: Omit<ForumReport, 'id' | 'created_at' | 'reviewed_by' | 'reviewed_at'>;
+        Update: Partial<Omit<ForumReport, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
       forum_comments: {
-        Row: ForumComment;
-        Insert: Omit<ForumComment, 'id' | 'created_at' | 'upvote_count'>;
-        Update: Partial<Omit<ForumComment, 'id' | 'created_at'>>;
+        Row: {
+          id: string;
+          thread_id: string;
+          author_id: string;
+          content: string;
+          parent_comment_id: string | null;
+          upvote_count: number;
+          created_at: string;
+        };
+        Insert: {
+          thread_id: string;
+          author_id: string;
+          content: string;
+          parent_comment_id?: string | null;
+        };
+        Update: Record<string, unknown>;
         Relationships: [];
       };
       upvotes: {
@@ -363,6 +475,18 @@ export type Database = {
       is_platform_admin: {
         Args: { p_user_id?: string };
         Returns: boolean;
+      };
+      forum_is_verified_user: {
+        Args: { p_user_id?: string };
+        Returns: boolean;
+      };
+      forum_is_admin: {
+        Args: { p_user_id?: string };
+        Returns: boolean;
+      };
+      increment_forum_thread_view: {
+        Args: { p_thread_id: string };
+        Returns: number;
       };
       can_manage_admins: {
         Args: { p_user_id?: string };

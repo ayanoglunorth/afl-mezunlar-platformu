@@ -9,7 +9,9 @@ import {
   GraduationCap,
   Student,
   Target,
+  UserCircle,
   UserCircleGear,
+  UserPlus,
 } from '@phosphor-icons/react/dist/ssr';
 import type { Profile } from '@/types/database';
 import { useRealtime } from '@/components/realtime/RealtimeProvider';
@@ -102,15 +104,15 @@ function getDashboardCards(profile: DashboardProfile): DashboardCard[] {
       description: 'Öğrencilerden gelen mentorluk taleplerini incele, kabul et veya beklemeye al.',
       href: '/eslesmeler',
       cta: 'İstekleri aç',
-      icon: <GraduationCap className="h-5 w-5" weight="duotone" />,
+      icon: <UserPlus className="h-5 w-5" weight="duotone" />,
       accent: 'bg-brand-50 text-brand-700 border-brand-100',
     },
     {
-      title: 'Mentor profilini güncelle',
-      description: 'Üniversite, bölüm, iş deneyimi ve mentorluk konularını görünür tut.',
-      href: '/profil',
-      cta: 'Profili güncelle',
-      icon: <UserCircleGear className="h-5 w-5" weight="duotone" />,
+      title: 'Topluluğu aç',
+      description: 'Mezunlar ve öğrencilerle konuları takip et, deneyim paylaş ve yeni sorulara yanıt ver.',
+      href: '/topluluk',
+      cta: 'Topluluğa git',
+      icon: <UserCircle className="h-5 w-5" weight="duotone" />,
       accent: 'bg-blue-50 text-blue-700 border-blue-100',
     },
     {
@@ -200,8 +202,8 @@ function AuthDashboard({ profile }: { profile: DashboardProfile }) {
                 </p>
 
                 <div className="flex flex-wrap gap-3 pt-2">
-                  <Link href={profile.role === 'student' ? '/eslesmeler' : '/profil'} className="btn-primary px-5 py-3 text-sm">
-                    {profile.role === 'student' ? 'Mentor önerilerini aç' : profile.role === 'teacher' ? 'Profilini aç' : 'Mentor profilini aç'}
+                  <Link href={profile.role === 'student' ? '/eslesmeler' : profile.role === 'teacher' ? '/profil' : '/topluluk'} className="btn-primary px-5 py-3 text-sm">
+                    {profile.role === 'student' ? 'Mentor önerilerini aç' : profile.role === 'teacher' ? 'Profilini aç' : 'Topluluğu aç'}
                   </Link>
                   <Link href="/mesajlar" className="btn-secondary px-5 py-3 text-sm">
                     Mesajlara git
