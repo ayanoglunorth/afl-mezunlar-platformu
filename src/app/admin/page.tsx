@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getAdminActionLabel } from '@/lib/admin-audit';
 import { AdminDirectoryPanels, type AdminDirectoryUser, type AdminRegistryEntry } from './AdminDirectoryPanels';
 import { reviewForumReport } from '@/app/(main)/topluluk/actions';
+import { createForumThreadPreview } from '@/lib/forum';
 import type { AdminAuditLog, ForumPost, ForumReport, ForumThread, Profile } from '@/types/database';
 
 type AdminConversationReview = {
@@ -98,22 +99,22 @@ export default async function AdminDashboard() {
   return (
     <div className="space-y-8 fade-in">
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold text-surface-900">YÃ¶netim Paneli</h1>
+        <h1 className="text-2xl font-bold text-surface-900">Yönetim Paneli</h1>
         <p className="max-w-[78ch] text-sm leading-6 text-surface-500">
-          KullanÄ±cÄ±, mezun veri tabanÄ±, onay ve denetim kayÄ±tlarÄ±nÄ± tek ekrandan izle.
-          Kritik iÅŸlemler yalnÄ±zca admin yÃ¶neticilerine aÃ§Ä±ktÄ±r.
+          Kullanıcı, mezun veri tabanı, onay ve denetim kayıtlarını tek ekrandan izle.
+          Kritik işlemler yalnızca admin yöneticilerine açıktır.
         </p>
       </div>
 
       <div className="space-y-6">
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-wider text-surface-500 mb-3">KullanÄ±cÄ± DaÄŸÄ±lÄ±mÄ±</h2>
+          <h2 className="text-sm font-bold uppercase tracking-wider text-surface-500 mb-3">Kullanıcı Dağılımı</h2>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-            <StatCard label="Toplam KullanÄ±cÄ±" value={totalUsers} detail="KayÄ±tlÄ± hesaplar" />
-            <StatCard label="Ã–ÄŸrenci" value={students} detail={`%${Math.round((students / (totalUsers || 1)) * 100)}`} />
+            <StatCard label="Toplam Kullanıcı" value={totalUsers} detail="Kayıtlı hesaplar" />
+            <StatCard label="Öğrenci" value={students} detail={`%${Math.round((students / (totalUsers || 1)) * 100)}`} />
             <StatCard label="Mezun" value={alumni} detail={`%${Math.round((alumni / (totalUsers || 1)) * 100)}`} />
-            <StatCard label="E-posta OnaylÄ±" value={verifiedEmailsCount} detail={`%${Math.round((verifiedEmailsCount / (totalUsers || 1)) * 100)}`} />
-            <StatCard label="Mezun KaydÄ±" value={registryCount} detail={`${claimedCount} eÅŸleÅŸmiÅŸ`} />
+            <StatCard label="E-posta Onaylı" value={verifiedEmailsCount} detail={`%${Math.round((verifiedEmailsCount / (totalUsers || 1)) * 100)}`} />
+            <StatCard label="Mezun Kaydı" value={registryCount} detail={`${claimedCount} eşleşmiş`} />
             <Link
               href="/admin/onay-bekleyenler"
               className={
@@ -124,13 +125,13 @@ export default async function AdminDashboard() {
             >
               <p className={pendingAlumni > 0 ? 'text-xs font-semibold uppercase tracking-[0.08em] text-orange-50' : 'text-xs font-semibold uppercase tracking-[0.08em] text-surface-500'}>Onay Bekleyen</p>
               <p className={pendingAlumni > 0 ? 'mt-2 text-3xl font-bold text-white' : 'mt-2 text-3xl font-bold text-surface-900'}>{pendingAlumni}</p>
-              <p className={pendingAlumni > 0 ? 'mt-3 text-xs font-semibold text-orange-50' : 'mt-3 text-xs font-medium text-brand-600'}>Ä°ncele ve onayla</p>
+              <p className={pendingAlumni > 0 ? 'mt-3 text-xs font-semibold text-orange-50' : 'mt-3 text-xs font-medium text-brand-600'}>İncele ve onayla</p>
             </Link>
           </div>
         </div>
 
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-wider text-surface-500 mb-3">Platform EtkileÅŸimi</h2>
+          <h2 className="text-sm font-bold uppercase tracking-wider text-surface-500 mb-3">Platform Etkileşimi</h2>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
             <StatCard
               label="Aktif Mentorluk"
@@ -138,14 +139,14 @@ export default async function AdminDashboard() {
               detail={
                 mentorshipStatsError
                   ? `Hata: ${mentorshipStatsError}`
-                  : `${totalMentorshipRequests} aÃ§Ä±k istek`
+                  : `${totalMentorshipRequests} açık istek`
               }
             />
-            <StatCard label="Aktif EÅŸleÅŸme" value={activeSocialMatches} detail="Sosyal sohbet" />
-            <StatCard label="Bekleyen Ä°stek" value={pendingSocialMatches} detail="Sosyal eÅŸleÅŸme isteÄŸi" />
-            <StatCard label="Topluluk KonularÄ±" value={totalThreads} detail="TÃ¼m kategoriler" />
-            <StatCard label="Topluluk RaporlarÄ±" value={openForumReports} detail="AÃ§Ä±k inceleme" />
-            <StatCard label="YÃ¶neticiler" value={privilegeAdmins} detail="Admin yetkisi olanlar" />
+            <StatCard label="Aktif Eşleşme" value={activeSocialMatches} detail="Sosyal sohbet" />
+            <StatCard label="Bekleyen İstek" value={pendingSocialMatches} detail="Sosyal eşleşme isteği" />
+            <StatCard label="Topluluk Konuları" value={totalThreads} detail="Tüm kategoriler" />
+            <StatCard label="Topluluk Raporları" value={openForumReports} detail="Açık inceleme" />
+            <StatCard label="Yöneticiler" value={privilegeAdmins} detail="Admin yetkisi olanlar" />
           </div>
         </div>
       </div>
@@ -158,7 +159,7 @@ export default async function AdminDashboard() {
       <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
         <div className="card space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-surface-900">Son Admin Ä°ÅŸlemleri</h2>
+            <h2 className="text-base font-semibold text-surface-900">Son Admin İşlemleri</h2>
           </div>
           <RecentAdminActions />
         </div>
@@ -166,7 +167,7 @@ export default async function AdminDashboard() {
         <div className="card space-y-4">
           <div>
             <h2 className="text-base font-semibold text-surface-900">Dashboard Geri Bildirimleri</h2>
-            <p className="mt-1 text-sm text-surface-500">Dashboard ve kayÄ±t ekranÄ±ndaki iletiÅŸim kutusundan iletilen gÃ¶rÃ¼ÅŸ, Ã¶neri ve geri bildirimler.</p>
+            <p className="mt-1 text-sm text-surface-500">Dashboard ve kayıt ekranındaki iletişim kutusundan iletilen görüş, öneri ve geri bildirimler.</p>
           </div>
           <DashboardFeedbacks />
         </div>
@@ -175,15 +176,15 @@ export default async function AdminDashboard() {
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card space-y-4">
           <div>
-            <h2 className="text-base font-semibold text-surface-900">Sohbet DeÄŸerlendirmeleri</h2>
-            <p className="mt-1 text-sm text-surface-500">Her iki tarafÄ±n sohbet ekranÄ±ndan bÄ±raktÄ±ÄŸÄ± Ã¶zel puan ve notlar.</p>
+            <h2 className="text-base font-semibold text-surface-900">Sohbet Değerlendirmeleri</h2>
+            <p className="mt-1 text-sm text-surface-500">Her iki tarafın sohbet ekranından bıraktığı özel puan ve notlar.</p>
           </div>
           <ConversationReviews />
         </div>
         <div className="card space-y-4">
           <div>
-            <h2 className="text-base font-semibold text-surface-900">Mesaj ÅžikÃ¢yetleri</h2>
-            <p className="mt-1 text-sm text-surface-500">SeÃ§ilen mesajlarÄ±n olay anÄ±ndaki kopyalarÄ±yla birlikte.</p>
+            <h2 className="text-base font-semibold text-surface-900">Mesaj Şikâyetleri</h2>
+            <p className="mt-1 text-sm text-surface-500">Seçilen mesajların olay anındaki kopyalarıyla birlikte.</p>
           </div>
           <MessageReports />
         </div>
@@ -191,8 +192,16 @@ export default async function AdminDashboard() {
 
       <div className="card space-y-4">
         <div>
-          <h2 className="text-base font-semibold text-surface-900">Topluluk RaporlarÄ±</h2>
-          <p className="mt-1 text-sm text-surface-500">Konu ve yanÄ±tlar iÃ§in kullanÄ±cÄ±larÄ±n gÃ¶nderdiÄŸi moderasyon raporlarÄ±.</p>
+          <h2 className="text-base font-semibold text-surface-900">Arşivlenmiş Topluluk İçerikleri</h2>
+          <p className="mt-1 text-sm text-surface-500">Adminler için arşivde tutulan konu ve yanıtların hızlı görünümü.</p>
+        </div>
+        <ArchivedForumContent />
+      </div>
+
+      <div className="card space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-surface-900">Topluluk Raporları</h2>
+          <p className="mt-1 text-sm text-surface-500">Konu ve yanıtlar için kullanıcıların gönderdiği moderasyon raporları.</p>
         </div>
         <ForumReports />
       </div>
@@ -210,11 +219,11 @@ async function DashboardFeedbacks() {
     .limit(20);
 
   if (error) {
-    return <p className="text-sm text-red-600">Dashboard geri bildirimleri alÄ±namadÄ±: {error.message}</p>;
+    return <p className="text-sm text-red-600">Dashboard geri bildirimleri alınamadı: {error.message}</p>;
   }
 
   if (!feedbacks?.length) {
-    return <p className="text-sm text-surface-500">HenÃ¼z dashboard geri bildirimi yok.</p>;
+    return <p className="text-sm text-surface-500">Henüz dashboard geri bildirimi yok.</p>;
   }
 
   return (
@@ -223,9 +232,9 @@ async function DashboardFeedbacks() {
         <article key={feedback.id} className="rounded-xl border border-surface-200 bg-surface-50 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-surface-900">{feedback.sender_name || 'KullanÄ±cÄ±'}</p>
+              <p className="text-sm font-semibold text-surface-900">{feedback.sender_name || 'Kullanıcı'}</p>
               <p className="mt-1 text-xs text-surface-500">
-                {[feedback.sender_email, feedback.sender_role].filter(Boolean).join(' Â· ') || 'KullanÄ±cÄ± bilgisi yok'}
+                {[feedback.sender_email, feedback.sender_role].filter(Boolean).join(' · ') || 'Kullanıcı bilgisi yok'}
               </p>
             </div>
             <span className="rounded-lg border border-brand-100 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
@@ -245,8 +254,8 @@ async function DashboardFeedbacks() {
 async function ConversationReviews() {
   const supabase = await createClient();
   const { data: reviews, error } = await supabase.rpc('admin_list_conversation_reviews', { p_limit: 20 });
-  if (error) return <p className="text-sm text-red-600">Sohbet deÄŸerlendirmeleri alÄ±namadÄ±: {error.message}</p>;
-  if (!reviews?.length) return <p className="text-sm text-surface-500">HenÃ¼z sohbet deÄŸerlendirmesi yok.</p>;
+  if (error) return <p className="text-sm text-red-600">Sohbet değerlendirmeleri alınamadı: {error.message}</p>;
+  if (!reviews?.length) return <p className="text-sm text-surface-500">Henüz sohbet değerlendirmesi yok.</p>;
 
   const typedReviews = reviews as AdminConversationReview[];
 
@@ -256,7 +265,7 @@ async function ConversationReviews() {
         <article key={review.id} className="rounded-xl border border-surface-200 bg-surface-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-surface-900">
-              {review.reviewer_name || 'KullanÄ±cÄ±'} â†’ {review.reviewed_user_name || 'KullanÄ±cÄ±'}
+              {review.reviewer_name || 'Kullanıcı'} → {review.reviewed_user_name || 'Kullanıcı'}
             </p>
             <span className="badge badge-brand">{review.rating}/5</span>
           </div>
@@ -273,8 +282,8 @@ async function ConversationReviews() {
 async function MessageReports() {
   const supabase = await createClient();
   const { data: reports, error } = await supabase.rpc('admin_list_message_reports', { p_limit: 20 });
-  if (error) return <p className="text-sm text-red-600">Mesaj ÅŸikÃ¢yetleri alÄ±namadÄ±: {error.message}</p>;
-  if (!reports?.length) return <p className="text-sm text-surface-500">HenÃ¼z mesaj ÅŸikÃ¢yeti yok.</p>;
+  if (error) return <p className="text-sm text-red-600">Mesaj şikâyetleri alınamadı: {error.message}</p>;
+  if (!reports?.length) return <p className="text-sm text-surface-500">Henüz mesaj şikâyeti yok.</p>;
 
   const typedReports = reports as AdminMessageReport[];
 
@@ -284,7 +293,7 @@ async function MessageReports() {
         <article key={report.id} className="rounded-xl border border-red-100 bg-red-50/50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-surface-900">
-              {report.reporter_name || 'KullanÄ±cÄ±'} â†’ {report.reported_user_name || 'KullanÄ±cÄ±'}
+              {report.reporter_name || 'Kullanıcı'} → {report.reported_user_name || 'Kullanıcı'}
             </p>
             <span className="rounded-lg bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">{report.status}</span>
           </div>
@@ -302,6 +311,83 @@ async function MessageReports() {
   );
 }
 
+async function ArchivedForumContent() {
+  const supabase = await createClient();
+  const [{ data: archivedThreads, error: threadError }, { data: archivedPosts, error: postError }] = await Promise.all([
+    supabase
+      .from('forum_threads_public')
+      .select('id, title, content, status, edited_at, created_at, updated_at')
+      .eq('status', 'archived')
+      .order('updated_at', { ascending: false })
+      .limit(12),
+    supabase
+      .from('forum_posts_public')
+      .select('id, thread_id, content, status, edited_at, created_at, updated_at')
+      .eq('status', 'archived')
+      .order('updated_at', { ascending: false })
+      .limit(12),
+  ]);
+
+  if (threadError || postError) {
+    return (
+      <p className="text-sm text-red-600">
+        Arşivlenmiş topluluk içerikleri alınamadı: {threadError?.message || postError?.message}
+      </p>
+    );
+  }
+
+  const posts = (archivedPosts || []) as Pick<ForumPost, 'id' | 'thread_id' | 'content' | 'status' | 'edited_at' | 'created_at' | 'updated_at'>[];
+  const postThreadIds = Array.from(new Set(posts.map((post) => post.thread_id)));
+  const { data: postThreads } = postThreadIds.length
+    ? await supabase.from('forum_threads_public').select('id, title').in('id', postThreadIds)
+    : { data: [] };
+  const threadTitleById = new Map(((postThreads || []) as Pick<ForumThread, 'id' | 'title'>[]).map((thread) => [thread.id, thread.title]));
+
+  const items = [
+    ...((archivedThreads || []) as Pick<ForumThread, 'id' | 'title' | 'content' | 'status' | 'edited_at' | 'created_at' | 'updated_at'>[]).map((thread) => ({
+      id: thread.id,
+      kind: 'Konu',
+      title: thread.title,
+      preview: createForumThreadPreview(thread.content, 160),
+      href: `/topluluk/konu/${thread.id}`,
+      date: thread.edited_at || thread.updated_at || thread.created_at,
+    })),
+    ...posts.map((post) => ({
+      id: post.id,
+      kind: 'Yanıt',
+      title: threadTitleById.get(post.thread_id) || 'Konu bulunamadı',
+      preview: createForumThreadPreview(post.content, 160),
+      href: `/topluluk/konu/${post.thread_id}`,
+      date: post.edited_at || post.updated_at || post.created_at,
+    })),
+  ].sort((left, right) => new Date(right.date).getTime() - new Date(left.date).getTime()).slice(0, 16);
+
+  if (!items.length) {
+    return <p className="text-sm text-surface-500">Henüz arşivlenmiş topluluk içeriği yok.</p>;
+  }
+
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      {items.map((item) => (
+        <Link
+          key={`${item.kind}-${item.id}`}
+          href={item.href}
+          className="rounded-xl border border-amber-100 bg-amber-50/60 p-4 transition-colors hover:border-amber-200 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/25"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">{item.kind}</span>
+            <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-surface-400">
+              {new Date(item.date).toLocaleString('tr-TR')}
+            </span>
+          </div>
+          <p className="mt-3 line-clamp-1 text-sm font-bold text-surface-900">{item.title}</p>
+          <p className="mt-1 line-clamp-2 text-sm leading-6 text-surface-600">{item.preview}</p>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 async function ForumReports() {
   const supabase = await createClient();
   const { data: reports, error } = await supabase
@@ -310,8 +396,8 @@ async function ForumReports() {
     .order('created_at', { ascending: false })
     .limit(30);
 
-  if (error) return <p className="text-sm text-red-600">Topluluk raporlarÄ± alÄ±namadÄ±: {error.message}</p>;
-  if (!reports?.length) return <p className="text-sm text-surface-500">HenÃ¼z topluluk raporu yok.</p>;
+  if (error) return <p className="text-sm text-red-600">Topluluk raporları alınamadı: {error.message}</p>;
+  if (!reports?.length) return <p className="text-sm text-surface-500">Henüz topluluk raporu yok.</p>;
 
   const typedReports = reports as ForumReport[];
   const reporterIds = Array.from(new Set(typedReports.map((report) => report.reporter_id)));
@@ -350,10 +436,10 @@ async function ForumReports() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-surface-900">
-                  {report.target_type === 'thread' ? 'Konu raporu' : 'YanÄ±t raporu'}
+                  {report.target_type === 'thread' ? 'Konu raporu' : 'Yanıt raporu'}
                 </p>
                 <p className="mt-1 text-xs text-surface-500">
-                  {reporterById.get(report.reporter_id) || 'KullanÄ±cÄ±'} Â· {report.reason} Â· {new Date(report.created_at).toLocaleString('tr-TR')}
+                  {reporterById.get(report.reporter_id) || 'Kullanıcı'} · {report.reason} · {new Date(report.created_at).toLocaleString('tr-TR')}
                 </p>
               </div>
               <span className={report.status === 'open' ? 'badge bg-red-100 text-red-700' : 'badge badge-neutral'}>
@@ -362,7 +448,7 @@ async function ForumReports() {
             </div>
 
             <Link href={targetHref} className="mt-3 block rounded-lg border border-surface-200 bg-white px-3 py-2 text-sm text-surface-700 transition-colors hover:bg-surface-100">
-              {thread?.title || post?.content.slice(0, 180) || 'Ä°Ã§erik bulunamadÄ±'}
+              {thread?.title || post?.content.slice(0, 180) || 'İçerik bulunamadı'}
             </Link>
 
             {report.note && <p className="mt-3 whitespace-pre-wrap text-sm text-surface-600">{report.note}</p>}
@@ -371,7 +457,7 @@ async function ForumReports() {
               <form action={reviewForumReport}>
                 <input type="hidden" name="reportId" value={report.id} />
                 <input type="hidden" name="status" value="reviewing" />
-                <button type="submit" className="btn-secondary px-3 py-2 text-xs">Ä°ncelemede</button>
+                <button type="submit" className="btn-secondary px-3 py-2 text-xs">İncelemede</button>
               </form>
               <form action={reviewForumReport}>
                 <input type="hidden" name="reportId" value={report.id} />
@@ -381,7 +467,7 @@ async function ForumReports() {
               <form action={reviewForumReport}>
                 <input type="hidden" name="reportId" value={report.id} />
                 <input type="hidden" name="status" value="resolved" />
-                <button type="submit" className="btn-primary px-3 py-2 text-xs">Ã‡Ã¶zÃ¼ldÃ¼</button>
+                <button type="submit" className="btn-primary px-3 py-2 text-xs">Çözüldü</button>
               </form>
             </div>
           </article>
@@ -410,7 +496,7 @@ async function RecentAdminActions() {
     .limit(8);
 
   if (!logs || logs.length === 0) {
-    return <p className="text-sm text-surface-500">HenÃ¼z admin iÅŸlemi kaydÄ± yok.</p>;
+    return <p className="text-sm text-surface-500">Henüz admin işlemi kaydı yok.</p>;
   }
 
   const ids = Array.from(new Set((logs as AdminAuditLog[]).flatMap((log) => [log.actor_id, log.target_id]).filter(Boolean))) as string[];
@@ -425,8 +511,8 @@ async function RecentAdminActions() {
         <div key={log.id} className="rounded-lg border border-surface-100 bg-surface-50 px-4 py-3">
           <p className="text-sm font-semibold text-surface-900">{getAdminActionLabel(log.action)}</p>
           <p className="mt-1 text-xs text-surface-500">
-            {log.actor_id ? profileById.get(log.actor_id)?.full_name || log.actor_id : 'Sistem'} â†’{' '}
-            {log.target_id ? profileById.get(log.target_id)?.full_name || log.target_id : 'Genel iÅŸlem'}
+            {log.actor_id ? profileById.get(log.actor_id)?.full_name || log.actor_id : 'Sistem'} →{' '}
+            {log.target_id ? profileById.get(log.target_id)?.full_name || log.target_id : 'Genel işlem'}
           </p>
         </div>
       ))}

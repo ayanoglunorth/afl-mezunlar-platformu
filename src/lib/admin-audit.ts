@@ -8,6 +8,7 @@ export const ADMIN_ACTION_LABELS: Record<string, string> = {
   admin_deleted_user: 'Kullanıcıyı sildi.',
   user_requested_account_deletion: 'Kullanıcı hesabını sildi.',
   upload_alumni_registry: 'Mezun verisi yükledi.',
+  forum_anonymous_identity_revealed: 'Anonim topluluk kimliğini görüntüledi.',
 };
 
 export function getAdminActionLabel(action: string) {

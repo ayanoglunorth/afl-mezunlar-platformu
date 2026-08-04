@@ -67,7 +67,7 @@ export async function POST(request: Request) {
       const result = await sendEmail({
         to: email,
         subject: 'AFL Mezun Platformu: Toplulukta etiketlendin',
-        html: forumMentionHtml(recipientProfile?.full_name || 'KullanÄ±cÄ±', targetPost?.is_anonymous || targetThread?.is_anonymous ? 'Anonim kullanıcı' : 'Bir kullanıcı', thread.title, forumUrl),
+        html: forumMentionHtml(recipientProfile?.full_name || 'Kullanıcı', targetPost?.is_anonymous || targetThread?.is_anonymous ? 'Anonim kullanıcı' : 'Bir kullanıcı', thread.title, forumUrl),
       });
       if (result.success) {
         await supabase.from('notification_jobs').update({ status: 'sent', sent_at: new Date().toISOString(), locked_at: null, last_error: null }).eq('id', job.id).eq('status', 'processing');
@@ -100,8 +100,8 @@ export async function POST(request: Request) {
 
     const href = job.conversation_kind === 'social' ? `/sohbet/genel/${job.conversation_id}` : `/sohbet/${job.conversation_id}`;
     const chatUrl = `${siteUrl()}${href}`;
-    const messagePreview = unread[0].content.length > 300 ? `${unread[0].content.slice(0, 300)}â€¦` : unread[0].content;
-    const recipientName = recipientProfile?.full_name || 'KullanÄ±cÄ±';
+    const messagePreview = unread[0].content.length > 300 ? `${unread[0].content.slice(0, 300)}…` : unread[0].content;
+    const recipientName = recipientProfile?.full_name || 'Kullanıcı';
 
     let html: string;
     let subject: string;
@@ -116,14 +116,14 @@ export async function POST(request: Request) {
     if (isFirstMessage && job.conversation_kind === 'mentorship') {
       const senderId = unread[0].sender_id;
       const { data: senderProfile } = await supabase.from('profiles').select('full_name').eq('id', senderId).single();
-      const senderName = senderProfile?.full_name || 'Mentorluk eÅŸleÅŸmesi';
+      const senderName = senderProfile?.full_name || 'Mentorluk eşleşmesi';
       html = mentorshipFirstMessageHtml(recipientName, senderName, messagePreview, chatUrl);
-      subject = `AFL Mezun Platformu: ${senderName} sana mesaj gÃ¶nderdi`;
+      subject = `AFL Mezun Platformu: ${senderName} sana mesaj gönderdi`;
     } else {
       html = mentorshipUnreadReminderHtml(recipientName, unread.length, messagePreview, chatUrl);
       subject = unread.length > 1
-        ? `AFL Mezun Platformu: ${unread.length} okunmamÄ±ÅŸ mesajÄ±n var`
-        : 'AFL Mezun Platformu: yeni mesajÄ±n var';
+        ? `AFL Mezun Platformu: ${unread.length} okunmamış mesajın var`
+        : 'AFL Mezun Platformu: yeni mesajın var';
     }
 
     const result = await sendEmail({ to: email, subject, html });

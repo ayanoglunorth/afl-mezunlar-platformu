@@ -147,7 +147,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           if (id && !uniqueUsers.has(id)) {
             uniqueUsers.set(id, {
               id: id,
-              full_name: presence.full_name || 'Bilinmeyen KullanÄ±cÄ±',
+              full_name: presence.full_name || 'Bilinmeyen Kullanıcı',
               role: presence.role || 'student',
               nickname: presence.nickname || '',
               is_admin: presence.is_admin || false
@@ -215,8 +215,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         const message = payload.new;
         if (message.sender_id !== profile.id) {
           const { data: sender } = await supabase.from('profiles').select('full_name').eq('id', message.sender_id).single();
-          const title = sender?.full_name ? `${sender.full_name}'den mentorluk mesajÄ±` : 'Yeni mentorluk mesajÄ±';
-          handleEvent(`mentor:${message.id}`, () => showToast({ title, message: message.content || 'Sana yeni bir mentorluk mesajÄ± geldi.', href: `/sohbet/${message.conversation_id}` }));
+          const title = sender?.full_name ? `${sender.full_name}'den mentorluk mesajı` : 'Yeni mentorluk mesajı';
+          handleEvent(`mentor:${message.id}`, () => showToast({ title, message: message.content || 'Sana yeni bir mentorluk mesajı geldi.', href: `/sohbet/${message.conversation_id}` }));
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => void refreshInbox())

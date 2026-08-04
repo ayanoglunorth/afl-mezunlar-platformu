@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { createPortal } from 'react-dom';
 import { NotePencil, X } from '@phosphor-icons/react';
 import { editForumPost, editForumThread } from '@/app/(main)/topluluk/actions';
 import { ForumComposer } from '@/components/forum/ForumComposer';
@@ -20,7 +21,27 @@ export function ForumEditDialog({ targetType, targetId, title = '', content, men
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [isPending, startTransition] = useTransition();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const isThread = targetType === 'thread';
+
+  useEffect(() => {
+    if (!open) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !isPending) {
+        setOpen(false);
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isPending, open]);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,9 +72,17 @@ export function ForumEditDialog({ targetType, targetId, title = '', content, men
         Düzenle
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-[110] flex min-h-[100dvh] items-center justify-center bg-surface-950/45 px-4 py-5" role="dialog" aria-modal="true" aria-label={isThread ? 'Konuyu düzenle' : 'Yanıtı düzenle'}>
-          <div className="flex max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-[0_28px_80px_-38px_rgba(17,17,17,0.55)]">
+      {open && createPortal(
+        <div
+          className="fixed inset-0 z-[110] flex min-h-[100dvh] items-center justify-center bg-surface-950/45 px-4 py-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isThread ? 'Konuyu düzenle' : 'Yanıtı düzenle'}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !isPending) setOpen(false);
+          }}
+        >
+          <div ref={dialogRef} className="flex max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-[0_28px_80px_-38px_rgba(17,17,17,0.55)]">
             <div className="flex shrink-0 items-start justify-between gap-4 border-b border-surface-200 px-5 py-4">
               <div>
                 <h2 className="text-lg font-bold text-surface-900">{isThread ? 'Konuyu düzenle' : 'Yanıtı düzenle'}</h2>
@@ -108,7 +137,8 @@ export function ForumEditDialog({ targetType, targetId, title = '', content, men
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

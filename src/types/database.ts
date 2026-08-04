@@ -256,6 +256,14 @@ export interface ForumMention {
   created_at: string;
 }
 
+export interface ForumPublicMention {
+  thread_id: string;
+  post_id: string | null;
+  id: string;
+  full_name: string;
+  role: UserRole;
+}
+
 export interface ForumReport {
   id: string;
   reporter_id: string;
@@ -548,6 +556,10 @@ export type Database = {
       edit_forum_post_content: {
         Args: { p_post_id: string; p_content: string; p_mention_ids: string[] };
         Returns: { ok: boolean; thread_id: string }[];
+      };
+      get_forum_public_mentions: {
+        Args: { p_thread_id: string };
+        Returns: ForumPublicMention[];
       };
       admin_moderate_forum_content: {
         Args: { p_target_type: string; p_target_id: string; p_action: string };

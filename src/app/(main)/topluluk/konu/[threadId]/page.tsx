@@ -8,6 +8,7 @@ import { ForumReportDialog } from '@/components/forum/ForumReportDialog';
 import { AdminModerationButton } from '@/components/forum/AdminModerationButton';
 import { ForumAnonymousIdentityButton } from '@/components/forum/ForumAnonymousIdentityButton';
 import { ForumEditDialog } from '@/components/forum/ForumEditDialog';
+import { ForumMentionedContent, type ForumMentionDisplay } from '@/components/forum/ForumMentionedContent';
 import { ForumPrivacyToggle } from '@/components/forum/ForumPrivacyProvider';
 import { getInitials, timeAgo } from '@/lib/utils';
 import type {
@@ -26,7 +27,6 @@ type ThreadPageProps = {
 };
 
 type ThreadAuthor = Pick<Profile, 'id' | 'full_name' | 'role'>;
-type MentionUser = Pick<Profile, 'id' | 'full_name' | 'role'>;
 
 const REACTION_TYPES: ForumReactionType[] = ['like', 'heart', 'insightful', 'celebrate', 'thanks'];
 
@@ -190,7 +190,7 @@ function PostCard({
   isAdmin: boolean;
   replies?: ForumPostWithAuthor[];
   locked: boolean;
-  mentionsByPostId: Map<string, MentionUser[]>;
+  mentionsByPostId: Map<string, ForumMentionDisplay[]>;
 }) {
   return (
     <article className={post.status === 'archived' ? 'border-b border-amber-100 bg-amber-50/50' : 'border-b border-surface-100 bg-white last:border-b-0'}>
@@ -219,7 +219,11 @@ function PostCard({
             </div>
           </div>
 
-          <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-surface-700">{post.content}</p>
+          <ForumMentionedContent
+            content={post.content}
+            mentions={mentionsByPostId.get(post.id) || []}
+            className="mt-3 whitespace-pre-wrap text-sm leading-7 text-surface-700"
+          />
           {post.edited_at && <p className="mt-2 text-xs font-semibold text-surface-400">Düzenlendi · {timeAgo(post.edited_at)}</p>}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -301,10 +305,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
       .select('*')
       .or(`target_thread_id.eq.${thread.id}`),
     supabase
-      .from('forum_mentions')
-      .select('post_id, mentioned_user_id, profiles:mentioned_user_id(id, full_name, role)')
-      .eq('thread_id', thread.id)
-      .eq('mentioned_by', user.id),
+      .rpc('get_forum_public_mentions', { p_thread_id: thread.id }),
   ]);
 
   const category = categoryData as ForumCategory | null;
@@ -343,19 +344,14 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
     ...((postReactionsData || []) as ForumReaction[]),
   ];
   const tags = (tagsData || []) as ForumTag[];
-  const threadMentions: MentionUser[] = [];
-  const mentionsByPostId = new Map<string, MentionUser[]>();
-  (mentionsData || []).forEach((row: {
-    post_id: string | null;
-    profiles?: MentionUser | MentionUser[] | null;
-  }) => {
-    const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-    if (!profile) return;
-    if (!row.post_id) {
+  const threadMentions: ForumMentionDisplay[] = [];
+  const mentionsByPostId = new Map<string, ForumMentionDisplay[]>();
+  ((mentionsData || []) as ForumMentionDisplay[]).forEach((profile) => {
+    if (!profile.post_id) {
       threadMentions.push(profile);
       return;
     }
-    mentionsByPostId.set(row.post_id, [...(mentionsByPostId.get(row.post_id) || []), profile]);
+    mentionsByPostId.set(profile.post_id, [...(mentionsByPostId.get(profile.post_id) || []), profile]);
   });
 
   return (
@@ -403,7 +399,11 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
             </div>
 
             <h1 className="mt-4 text-3xl font-bold tracking-tight text-surface-900 sm:text-4xl">{thread.title}</h1>
-            <p className="mt-5 whitespace-pre-wrap text-base leading-8 text-surface-700">{thread.content}</p>
+            <ForumMentionedContent
+              content={thread.content}
+              mentions={threadMentions}
+              className="mt-5 whitespace-pre-wrap text-base leading-8 text-surface-700"
+            />
             {thread.edited_at && <p className="mt-3 text-xs font-semibold text-surface-400">Düzenlendi · {timeAgo(thread.edited_at)}</p>}
 
             <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-surface-200 pt-4">
