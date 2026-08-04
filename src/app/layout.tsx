@@ -4,6 +4,7 @@ import "./globals.css";
 import { AuthListener } from "@/components/auth/AuthListener";
 import { RealtimeProvider } from "@/components/realtime/RealtimeProvider";
 import { MessageToast } from "@/components/realtime/MessageToast";
+import { AboutUs } from "@/components/home/AboutUs";
 
 const dmSans = localFont({
   src: [
@@ -47,11 +48,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="tr">
-      <body className={`${dmSans.variable} min-h-[100dvh] antialiased`}>
+      <body className={`${dmSans.variable} flex min-h-[100dvh] flex-col antialiased`}>
         <RealtimeProvider>
           <AuthListener />
           <MessageToast />
-          {children}
+          <div className="flex-1">{children}</div>
+          <footer className="border-t border-surface-200/60 bg-gradient-to-b from-white/20 to-surface-50/80 backdrop-blur-sm">
+            <AboutUs />
+          </footer>
         </RealtimeProvider>
       </body>
     </html>

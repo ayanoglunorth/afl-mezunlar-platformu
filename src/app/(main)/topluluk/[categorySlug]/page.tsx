@@ -1,8 +1,10 @@
-import Link from 'next/link';
+﻿import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ChatCircleText, Eye, Fire, Lock, PushPin, Tag } from '@phosphor-icons/react/dist/ssr';
 import { createClient } from '@/lib/supabase/server';
 import { NewThreadPanel } from '@/components/forum/NewThreadPanel';
+import { ForumPrivacyToggle } from '@/components/forum/ForumPrivacyProvider';
+import { createForumThreadPreview } from '@/lib/forum';
 import { getInitials, timeAgo } from '@/lib/utils';
 import type { ForumCategory, ForumReaction, ForumTag, ForumThread, Profile } from '@/types/database';
 
@@ -63,7 +65,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     supabase.from('forum_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
     supabase.from('forum_tags').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
     supabase
-      .from('forum_threads')
+      .from('forum_threads_public')
       .select('*')
       .eq('category_id', category.id)
       .eq('status', 'open')
@@ -77,7 +79,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const categoryTags = tags.filter((tagItem) => !tagItem.category_id || tagItem.category_id === category.id);
   const threads = (threadsData || []) as ForumThread[];
   const threadIds = threads.map((thread) => thread.id);
-  const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id)));
+  const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id).filter(Boolean)));
 
   const [
     { data: authorsData },
@@ -113,7 +115,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const enrichedThreads = threads.map((thread) => ({
     ...thread,
     reaction_count: reactionTotals.get(thread.id) ?? thread.reaction_count,
-    author: authorById.get(thread.author_id) || null,
+    author: thread.author_id ? authorById.get(thread.author_id) || null : null,
     tags: tagsByThread.get(thread.id) || [],
   }));
 
@@ -130,6 +132,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           Topluluk
         </Link>
         <div className="flex flex-wrap items-center gap-2">
+          <ForumPrivacyToggle />
           <NewThreadPanel categories={allCategories} tags={tags} defaultCategoryId={category.id} variant="button" />
         </div>
       </div>
@@ -195,11 +198,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
               {visibleThreads.map((thread) => (
                 <article key={thread.id} className="group grid gap-4 px-5 py-4 transition-colors hover:bg-surface-50 sm:grid-cols-[2.5rem_minmax(0,1fr)_8rem]">
                   <Link
-                    href={thread.author?.id === currentUserId ? '/profil' : thread.author ? `/profil/${thread.author.id}` : `/topluluk/konu/${thread.id}`}
+                    href={thread.is_anonymous ? `/topluluk/konu/${thread.id}` : thread.author?.id === currentUserId ? '/profil' : thread.author ? `/profil/${thread.author.id}` : `/topluluk/konu/${thread.id}`}
                     className="flex h-10 w-10 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 text-xs font-bold text-brand-700 transition-colors hover:border-brand-200 hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-brand-500/25"
                     aria-label={thread.author ? `${thread.author.full_name} profilini aç` : 'Konu yazar profili'}
                   >
-                    {thread.author ? getInitials(thread.author.full_name) : '?'}
+                    {thread.is_anonymous ? 'A' : thread.author ? getInitials(thread.author.full_name) : '?'}
                   </Link>
 
                   <div className="min-w-0">
@@ -216,18 +219,24 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
                     <Link href={`/topluluk/konu/${thread.id}`} className="mt-2 block truncate text-base font-bold tracking-tight text-surface-900 transition-colors hover:text-brand-700">
                       {thread.title}
                     </Link>
-                    <Link href={`/topluluk/konu/${thread.id}`} className="mt-1 block line-clamp-2 text-sm leading-6 text-surface-600 transition-colors hover:text-surface-800">
-                      {thread.content}
+                    <Link
+                      href={`/topluluk/konu/${thread.id}`}
+                      className="mt-1 block text-sm leading-6 text-surface-600 transition-colors hover:text-surface-800"
+                      aria-label={`${thread.title} konusunun tamamını aç`}
+                    >
+                      {createForumThreadPreview(thread.content)}
                     </Link>
                     <span className="mt-3 flex flex-wrap items-center gap-2 text-xs text-surface-500">
-                      {thread.author ? (
+                      {thread.is_anonymous ? (
+                        <span className="font-semibold text-surface-700">Anonim kullanıcı</span>
+                      ) : thread.author ? (
                         <Link href={thread.author.id === currentUserId ? '/profil' : `/profil/${thread.author.id}`} className="font-semibold text-surface-700 transition-colors hover:text-brand-700">
                           {thread.author.full_name}
                         </Link>
                       ) : (
                         <span className="font-semibold text-surface-700">Kullanıcı</span>
                       )}
-                      {thread.author && <span>{roleLabel(thread.author.role)}</span>}
+                      {!thread.is_anonymous && thread.author && <span>{roleLabel(thread.author.role)}</span>}
                       <span>{timeAgo(thread.last_activity_at || thread.created_at)}</span>
                     </span>
                   </div>
@@ -246,3 +255,4 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     </div>
   );
 }
+

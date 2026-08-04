@@ -1,10 +1,15 @@
 'use client';
 
-import { useEffect, useId, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { createPortal } from 'react-dom';
 import { Plus, X } from '@phosphor-icons/react';
-import { createForumThread } from '@/app/(main)/topluluk/actions';
+import { createForumCategory } from '@/app/(main)/topluluk/actions';
 import { ForumComposer } from '@/components/forum/ForumComposer';
+import { useForumPrivacy } from '@/components/forum/ForumPrivacyProvider';
 import type { ForumCategory, ForumTag } from '@/types/database';
+
+const NEW_CATEGORY_VALUE = '__new_category__';
 
 type NewThreadPanelProps = {
   categories: ForumCategory[];
@@ -14,11 +19,21 @@ type NewThreadPanelProps = {
 };
 
 export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 'card' }: NewThreadPanelProps) {
+  const router = useRouter();
   const titleId = useId();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
+  const [categoryError, setCategoryError] = useState('');
+  const [categoryNotice, setCategoryNotice] = useState('');
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [localCategories, setLocalCategories] = useState(categories);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [isCreatingCategory, startCategoryTransition] = useTransition();
+  const submitLockRef = useRef(false);
+  const { isAnonymous } = useForumPrivacy();
   const [selectedCategoryId, setSelectedCategoryId] = useState(defaultCategoryId || categories[0]?.id || '');
+  const showNewCategoryFields = selectedCategoryId === NEW_CATEGORY_VALUE;
 
   const visibleTags = tags.filter((tag) => !tag.category_id || tag.category_id === selectedCategoryId);
 
@@ -37,15 +52,58 @@ export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitLockRef.current) return;
     setError('');
+    if (showNewCategoryFields) {
+      setCategoryError('Konu paylaşmadan önce yeni kategoriyi eklemelisin.');
+      return;
+    }
+
     const formData = new FormData(event.currentTarget);
+    submitLockRef.current = true;
+    setIsSubmitting(true);
     startTransition(async () => {
       try {
-        await createForumThread(formData);
+        const response = await fetch('/api/forum/threads', {
+          method: 'POST',
+          body: formData,
+          headers: { Accept: 'application/json' },
+        });
+        const result = await response.json().catch(() => null) as { ok?: boolean; href?: string; error?: string } | null;
+        if (!response.ok || !result?.ok || !result.href) {
+          throw new Error(result?.error || 'Konu oluşturulamadı.');
+        }
         setOpen(false);
+        router.push(result.href);
       } catch (reason) {
         const message = reason instanceof Error ? reason.message : 'Konu oluşturulamadı.';
-        if (!message.includes('NEXT_REDIRECT')) setError(message);
+        setError(message);
+        submitLockRef.current = false;
+        setIsSubmitting(false);
+      }
+    });
+  }
+
+  function createCategory() {
+    const formData = new FormData();
+    formData.set('categoryName', newCategoryName);
+    setCategoryError('');
+    setCategoryNotice('');
+
+    startCategoryTransition(async () => {
+      try {
+        const category = await createForumCategory(formData);
+        setLocalCategories((current) => (
+          current.some((item) => item.id === category.id)
+            ? current
+            : [...current, category]
+        ));
+        setSelectedCategoryId(category.id);
+        setNewCategoryName('');
+        setCategoryNotice(`${category.name} kategorisi seçildi.`);
+      } catch (reason) {
+        const message = reason instanceof Error ? reason.message : 'Kategori oluşturulamadı.';
+        setCategoryError(message);
       }
     });
   }
@@ -54,7 +112,12 @@ export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 
     <>
       <button
         type="button"
-        onClick={() => { setError(''); setOpen(true); }}
+        onClick={() => {
+          setError('');
+          setCategoryError('');
+          setCategoryNotice('');
+          setOpen(true);
+        }}
         className={
           variant === 'button'
             ? 'btn-primary px-5 py-3 text-sm'
@@ -79,8 +142,8 @@ export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 
         )}
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-surface-950/45 px-4 py-5" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      {open && createPortal(
+        <div className="fixed inset-0 z-[100] flex min-h-[100dvh] items-center justify-center bg-surface-950/45 px-4 py-5" role="dialog" aria-modal="true" aria-labelledby={titleId}>
           <div className="flex max-h-[calc(100dvh-5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-[0_28px_80px_-38px_rgba(17,17,17,0.55)]">
             <div className="flex shrink-0 items-start justify-between gap-4 border-b border-surface-200 px-5 py-4">
               <div>
@@ -98,7 +161,13 @@ export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 
             </div>
 
             <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+              <input type="hidden" name="isAnonymous" value={String(isAnonymous)} />
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+                {isAnonymous && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">
+                    Anonim paylaşım açık. Adın, kullanıcı adın ve profil bağlantın diğer kullanıcılara gösterilmez.
+                  </div>
+                )}
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
                   <div>
                     <label htmlFor="forum-thread-title" className="label">Başlık</label>
@@ -119,14 +188,61 @@ export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 
                       id="forum-thread-category"
                       name="categoryId"
                       value={selectedCategoryId}
-                      onChange={(event) => setSelectedCategoryId(event.target.value)}
+                      onChange={(event) => {
+                        setSelectedCategoryId(event.target.value);
+                        setCategoryError('');
+                        setCategoryNotice('');
+                      }}
                       className="input cursor-pointer"
                       required
                     >
-                      {categories.map((category) => (
+                      {localCategories.map((category) => (
                         <option key={category.id} value={category.id}>{category.name}</option>
                       ))}
+                      <option value={NEW_CATEGORY_VALUE}>Diğer / yeni kategori oluştur</option>
                     </select>
+
+                    {showNewCategoryFields && (
+                      <div className="mt-2 rounded-xl border border-surface-200 bg-surface-50 p-2">
+                        <label htmlFor="forum-new-category-name" className="sr-only">Yeni kategori adı</label>
+                        <div className="flex gap-2">
+                          <input
+                            id="forum-new-category-name"
+                            value={newCategoryName}
+                            onChange={(event) => {
+                              setNewCategoryName(event.target.value);
+                              setCategoryError('');
+                              setCategoryNotice('');
+                            }}
+                            className="min-w-0 flex-1 rounded-lg border border-surface-200 bg-white px-3 py-2 text-xs font-semibold text-surface-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                            maxLength={40}
+                            placeholder="Yeni kategori adı"
+                          />
+                          <button
+                            type="button"
+                            onClick={createCategory}
+                            disabled={isCreatingCategory || newCategoryName.trim().length < 3}
+                            className="shrink-0 rounded-lg bg-surface-900 px-3 py-2 text-xs font-bold text-white transition hover:bg-surface-800 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {isCreatingCategory ? 'Ekleniyor...' : 'Ekle'}
+                          </button>
+                        </div>
+                        {(categoryError || categoryNotice) && (
+                          <p
+                            role={categoryError ? 'alert' : 'status'}
+                            aria-live="polite"
+                            className={categoryError ? 'mt-2 text-xs font-semibold text-red-700' : 'mt-2 text-xs font-semibold text-brand-700'}
+                          >
+                            {categoryError || categoryNotice}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {!showNewCategoryFields && categoryNotice && (
+                      <p role="status" aria-live="polite" className="mt-2 text-xs font-semibold text-brand-700">
+                        {categoryNotice}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -152,16 +268,17 @@ export function NewThreadPanel({ categories, tags, defaultCategoryId, variant = 
 
               {error && <p role="alert" className="mx-5 mb-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold leading-6 text-red-700">{error}</p>}
               <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-surface-200 bg-white px-5 py-4 sm:flex-row sm:justify-end">
-                <button type="button" onClick={() => setOpen(false)} className="btn-secondary px-4 py-2.5">
+                <button type="button" onClick={() => setOpen(false)} className="btn-secondary px-4 py-2.5" disabled={isSubmitting}>
                   Vazgeç
                 </button>
-                <button type="submit" disabled={isPending} className="btn-primary px-5 py-2.5 disabled:cursor-wait disabled:opacity-60">
-                  {isPending ? 'Paylaşılıyor…' : 'Konuyu paylaş'}
+                <button type="submit" disabled={isPending || isSubmitting} className="btn-primary px-5 py-2.5 disabled:cursor-wait disabled:opacity-60">
+                  {isPending || isSubmitting ? 'Paylaşılıyor...' : 'Konuyu paylaş'}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

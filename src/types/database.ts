@@ -170,6 +170,8 @@ export interface ForumCategory {
   color: string;
   sort_order: number;
   is_active: boolean;
+  created_by: string | null;
+  is_user_created: boolean;
 }
 
 export interface ForumTag {
@@ -186,13 +188,15 @@ export interface ForumTag {
 export interface ForumThread {
   id: string;
   category_id: string;
-  author_id: string;
+  author_id: string | null;
   title: string;
   content: string;
   status: ForumThreadStatus;
   is_pinned: boolean;
   is_locked: boolean;
   is_hidden: boolean;
+  is_anonymous: boolean;
+  can_edit?: boolean;
   upvote_count: number;
   comment_count: number;
   view_count: number;
@@ -213,13 +217,15 @@ export interface ForumThreadWithAuthor extends ForumThread {
 export interface ForumPost {
   id: string;
   thread_id: string;
-  author_id: string;
+  author_id: string | null;
   content: string;
   parent_post_id: string | null;
   reply_count: number;
   reaction_count: number;
   is_hidden: boolean;
   status: 'open' | 'archived';
+  is_anonymous: boolean;
+  can_edit?: boolean;
   edited_at: string | null;
   created_at: string;
   updated_at: string;
@@ -409,6 +415,18 @@ export type Database = {
         Update: Partial<Omit<ForumPost, 'id' | 'created_at'>>;
         Relationships: [];
       };
+      forum_threads_public: {
+        Row: ForumThread;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      forum_posts_public: {
+        Row: ForumPost;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       forum_reactions: {
         Row: ForumReaction;
         Insert: Omit<ForumReaction, 'id' | 'created_at'>;
@@ -499,6 +517,41 @@ export type Database = {
       increment_forum_thread_view: {
         Args: { p_thread_id: string };
         Returns: number;
+      };
+      create_forum_thread_with_details: {
+        Args: {
+          p_thread_id: string;
+          p_category_id: string;
+          p_title: string;
+          p_content: string;
+          p_is_anonymous: boolean;
+          p_tag_ids?: string[];
+          p_mention_ids?: string[];
+        };
+        Returns: { thread_id: string; category_slug: string }[];
+      };
+      create_forum_post_with_mentions: {
+        Args: {
+          p_post_id: string;
+          p_thread_id: string;
+          p_parent_post_id: string | null;
+          p_content: string;
+          p_is_anonymous: boolean;
+          p_mention_ids?: string[];
+        };
+        Returns: { post_id: string; thread_id: string }[];
+      };
+      edit_forum_thread_content: {
+        Args: { p_thread_id: string; p_title: string; p_content: string; p_mention_ids: string[] };
+        Returns: { ok: boolean; thread_id: string }[];
+      };
+      edit_forum_post_content: {
+        Args: { p_post_id: string; p_content: string; p_mention_ids: string[] };
+        Returns: { ok: boolean; thread_id: string }[];
+      };
+      admin_moderate_forum_content: {
+        Args: { p_target_type: string; p_target_id: string; p_action: string };
+        Returns: { ok: boolean; thread_id: string | null; deleted: boolean }[];
       };
       can_manage_admins: {
         Args: { p_user_id?: string };

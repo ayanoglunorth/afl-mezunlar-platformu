@@ -37,6 +37,17 @@ export default function GeneralChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior });
   }, []);
 
+  const refocusMessageInput = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const input = messageInputRef.current;
+        if (!input || input.disabled) return;
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(input.value.length, input.value.length);
+      });
+    });
+  }, []);
+
   const markIncomingMessagesRead = useCallback(async () => {
     if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
     const { data, error } = await supabase.rpc('mark_social_messages_read', { p_room_id: roomId });
@@ -167,7 +178,7 @@ export default function GeneralChatPage() {
     }
 
     setSending(false);
-    if (sent) window.setTimeout(() => messageInputRef.current?.focus(), 0);
+    if (sent) refocusMessageInput();
   }
 
   if (loading) {
@@ -285,6 +296,7 @@ export default function GeneralChatPage() {
         />
         <button
           type="submit"
+          onMouseDown={(event) => event.preventDefault()}
           disabled={sending || !content.trim() || room.is_expired}
           className="btn-primary h-12 px-4"
         >

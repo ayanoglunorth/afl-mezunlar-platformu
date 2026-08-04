@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
@@ -147,7 +147,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           if (id && !uniqueUsers.has(id)) {
             uniqueUsers.set(id, {
               id: id,
-              full_name: presence.full_name || 'Bilinmeyen Kullanıcı',
+              full_name: presence.full_name || 'Bilinmeyen KullanÄ±cÄ±',
               role: presence.role || 'student',
               nickname: presence.nickname || '',
               is_admin: presence.is_admin || false
@@ -215,20 +215,22 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         const message = payload.new;
         if (message.sender_id !== profile.id) {
           const { data: sender } = await supabase.from('profiles').select('full_name').eq('id', message.sender_id).single();
-          const title = sender?.full_name ? `${sender.full_name}'den mentorluk mesajı` : 'Yeni mentorluk mesajı';
-          handleEvent(`mentor:${message.id}`, () => showToast({ title, message: message.content || 'Sana yeni bir mentorluk mesajı geldi.', href: `/sohbet/${message.conversation_id}` }));
+          const title = sender?.full_name ? `${sender.full_name}'den mentorluk mesajÄ±` : 'Yeni mentorluk mesajÄ±';
+          handleEvent(`mentor:${message.id}`, () => showToast({ title, message: message.content || 'Sana yeni bir mentorluk mesajÄ± geldi.', href: `/sohbet/${message.conversation_id}` }));
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => void refreshInbox())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_requests' }, () => void refreshInbox())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, () => void refreshInbox())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_conversations' }, () => void refreshInbox())
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'forum_notifications', filter: `recipient_id=eq.${profile.id}` }, async (payload: { new: { id: string; thread_id: string; actor_id: string } }) => {
-        const [{ data: actor }, { data: thread }] = await Promise.all([
-          supabase.from('profiles').select('full_name').eq('id', payload.new.actor_id).maybeSingle(),
-          supabase.from('forum_threads').select('title').eq('id', payload.new.thread_id).maybeSingle(),
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'forum_notifications', filter: `recipient_id=eq.${profile.id}` }, async (payload: { new: { id: string; thread_id: string; post_id?: string | null; actor_id: string } }) => {
+        const [{ data: thread }, { data: targetPost }] = await Promise.all([
+          supabase.from('forum_threads_public').select('title').eq('id', payload.new.thread_id).maybeSingle(),
+          payload.new.post_id ? supabase.from('forum_posts_public').select('is_anonymous').eq('id', payload.new.post_id).maybeSingle() : Promise.resolve({ data: null }),
         ]);
-        handleEvent(`forum:${payload.new.id}`, () => showToast({ title: actor?.full_name ? `${actor.full_name} seni etiketledi` : 'Yeni topluluk bildirimi', message: thread?.title || 'Bir topluluk konusunda etiketlendin.', href: `/topluluk/konu/${payload.new.thread_id}` }));
+        const { data: targetThread } = await supabase.from('forum_threads_public').select('is_anonymous').eq('id', payload.new.thread_id).maybeSingle();
+        const anonymous = Boolean(targetPost?.is_anonymous || targetThread?.is_anonymous);
+        handleEvent(`forum:${payload.new.id}`, () => showToast({ title: anonymous ? 'Anonim kullanıcı seni etiketledi' : 'Yeni topluluk bildirimi', message: thread?.title || 'Bir topluluk konusunda etiketlendin.', href: `/topluluk/konu/${payload.new.thread_id}` }));
       })
       .subscribe((status: string) => { if (status === 'SUBSCRIBED') void refreshInbox(); });
     const catchUp = () => { if (document.visibilityState === 'visible') void refreshInbox(); };
@@ -248,3 +250,4 @@ export function useRealtime() {
   if (!context) throw new Error('useRealtime must be used inside RealtimeProvider');
   return context;
 }
+

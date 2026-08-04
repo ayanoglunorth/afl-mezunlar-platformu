@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server';
+﻿import { createClient } from '@/lib/supabase/server';
 import { ForumAllThreadsClient } from '@/components/forum/ForumAllThreadsClient';
 import type { ForumCategory, ForumReaction, ForumTag, ForumThread, Profile } from '@/types/database';
 
@@ -23,7 +23,7 @@ export default async function CommunityThreadsPage() {
     supabase.from('forum_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
     supabase.from('forum_tags').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
     supabase
-      .from('forum_threads')
+      .from('forum_threads_public')
       .select('*')
       .eq('status', 'open')
       .eq('is_hidden', false)
@@ -36,7 +36,7 @@ export default async function CommunityThreadsPage() {
   const tags = (tagsData || []) as ForumTag[];
   const threads = (threadsData || []) as ForumThread[];
   const threadIds = threads.map((thread) => thread.id);
-  const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id)));
+  const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id).filter(Boolean)));
 
   const [
     { data: authorsData },
@@ -73,7 +73,7 @@ export default async function CommunityThreadsPage() {
   const enrichedThreads: EnrichedThread[] = threads.map((thread) => ({
     ...thread,
     reaction_count: reactionTotals.get(thread.id) ?? thread.reaction_count,
-    author: authorById.get(thread.author_id) || null,
+    author: thread.author_id ? authorById.get(thread.author_id) || null : null,
     category: categoryById.get(thread.category_id) || null,
     tags: tagsByThread.get(thread.id) || [],
   }));
@@ -87,3 +87,4 @@ export default async function CommunityThreadsPage() {
     />
   );
 }
+

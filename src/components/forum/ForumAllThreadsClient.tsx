@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChatCircleText, Eye, Fire, MagnifyingGlass, Tag } from '@phosphor-icons/react';
 import { NewThreadPanel } from '@/components/forum/NewThreadPanel';
+import { ForumPrivacyToggle } from '@/components/forum/ForumPrivacyProvider';
+import { createForumThreadPreview } from '@/lib/forum';
 import { getInitials, timeAgo } from '@/lib/utils';
 import type { ForumCategory, ForumTag, ForumThread, Profile } from '@/types/database';
 
@@ -77,7 +79,8 @@ export function ForumAllThreadsClient({ categories, tags, threads, currentUserId
                 Topluluktaki bütün açık konuları ara, filtrele ve detayına gir.
               </p>
             </div>
-            <div className="shrink-0">
+            <div className="flex shrink-0 flex-col items-end gap-3">
+              <ForumPrivacyToggle />
               <NewThreadPanel categories={categories} tags={tags} variant="button" />
             </div>
           </div>
@@ -138,11 +141,11 @@ export function ForumAllThreadsClient({ categories, tags, threads, currentUserId
                 className="group grid gap-4 px-5 py-4 transition-colors hover:bg-surface-50 md:grid-cols-[2.75rem_minmax(0,1fr)_9rem]"
               >
                 <Link
-                  href={thread.author?.id === currentUserId ? '/profil' : thread.author ? `/profil/${thread.author.id}` : `/topluluk/konu/${thread.id}`}
+                  href={thread.is_anonymous ? `/topluluk/konu/${thread.id}` : thread.author?.id === currentUserId ? '/profil' : thread.author ? `/profil/${thread.author.id}` : `/topluluk/konu/${thread.id}`}
                   className="flex h-11 w-11 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 text-xs font-bold text-brand-700 transition-colors hover:border-brand-200 hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-brand-500/25"
-                  aria-label={thread.author ? `${thread.author.full_name} profilini aç` : 'Konu yazar profili'}
+                  aria-label={thread.is_anonymous ? 'Anonim kullanıcı' : thread.author ? `${thread.author.full_name} profilini aç` : 'Konu yazar profili'}
                 >
-                  {thread.author ? getInitials(thread.author.full_name || 'Üye') : '?'}
+                  {thread.is_anonymous ? 'A' : thread.author ? getInitials(thread.author.full_name || 'Üye') : '?'}
                 </Link>
 
                 <span className="min-w-0">
@@ -162,18 +165,24 @@ export function ForumAllThreadsClient({ categories, tags, threads, currentUserId
                   <Link href={`/topluluk/konu/${thread.id}`} className="mt-2 block truncate text-base font-bold tracking-tight text-surface-900 transition-colors hover:text-brand-700">
                     {thread.title}
                   </Link>
-                  <Link href={`/topluluk/konu/${thread.id}`} className="mt-1 block line-clamp-2 text-sm leading-6 text-surface-600 transition-colors hover:text-surface-800">
-                    {thread.content}
+                  <Link
+                    href={`/topluluk/konu/${thread.id}`}
+                    className="mt-1 block text-sm leading-6 text-surface-600 transition-colors hover:text-surface-800"
+                    aria-label={`${thread.title} konusunun tamamını aç`}
+                  >
+                    {createForumThreadPreview(thread.content)}
                   </Link>
                   <span className="mt-3 flex flex-wrap items-center gap-2 text-xs text-surface-500">
-                    {thread.author ? (
+                    {thread.is_anonymous ? (
+                      <span className="font-semibold text-surface-700">Anonim kullanıcı</span>
+                    ) : thread.author ? (
                       <Link href={thread.author.id === currentUserId ? '/profil' : `/profil/${thread.author.id}`} className="font-semibold text-surface-700 transition-colors hover:text-brand-700">
                         {thread.author.full_name}
                       </Link>
                     ) : (
                       <span className="font-semibold text-surface-700">İsimsiz kullanıcı</span>
                     )}
-                    {thread.author && <span>{roleLabel(thread.author.role)}</span>}
+                    {!thread.is_anonymous && thread.author && <span>{roleLabel(thread.author.role)}</span>}
                     <span>{timeAgo(thread.last_activity_at || thread.created_at)}</span>
                   </span>
                 </span>

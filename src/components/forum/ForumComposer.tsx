@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
-import { At } from '@phosphor-icons/react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { At, X } from '@phosphor-icons/react';
 import { searchForumMentionUsers } from '@/app/(main)/topluluk/actions';
 import { getInitials } from '@/lib/utils';
 import type { Profile } from '@/types/database';
@@ -22,6 +22,10 @@ type ForumComposerProps = {
   required?: boolean;
   placeholder: string;
   className?: string;
+  initialValue?: string;
+  initialMentions?: MentionUser[];
+  resetSignal?: number;
+  focusSignal?: number;
 };
 
 export function ForumComposer({
@@ -30,11 +34,16 @@ export function ForumComposer({
   required = true,
   placeholder,
   className = '',
+  initialValue = '',
+  initialMentions = [],
+  resetSignal = 0,
+  focusSignal = 0,
 }: ForumComposerProps) {
-  const [value, setValue] = useState('');
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [value, setValue] = useState(initialValue);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<MentionUser[]>([]);
-  const [selectedMentions, setSelectedMentions] = useState<MentionUser[]>([]);
+  const [selectedMentions, setSelectedMentions] = useState<MentionUser[]>(initialMentions);
   const [isPending, startTransition] = useTransition();
 
   const mentionIds = useMemo(
@@ -52,6 +61,23 @@ export function ForumComposer({
       setResults(users);
     });
   }, [query]);
+
+  useEffect(() => {
+    if (resetSignal <= 0) return;
+    const resetId = window.setTimeout(() => {
+      setValue('');
+      setQuery('');
+      setResults([]);
+      setSelectedMentions([]);
+    }, 0);
+    return () => window.clearTimeout(resetId);
+  }, [resetSignal]);
+
+  useEffect(() => {
+    if (focusSignal > 0) {
+      textareaRef.current?.focus();
+    }
+  }, [focusSignal]);
 
   function handleChange(nextValue: string) {
     setValue(nextValue);
@@ -73,9 +99,14 @@ export function ForumComposer({
     ));
   }
 
+  function removeMention(userId: string) {
+    setSelectedMentions((current) => current.filter((mention) => mention.id !== userId));
+  }
+
   return (
     <div className={`relative ${className}`}>
       <textarea
+        ref={textareaRef}
         name={name}
         value={value}
         onChange={(event) => handleChange(event.target.value)}
@@ -92,6 +123,14 @@ export function ForumComposer({
             <span key={mention.id} className="inline-flex items-center gap-1.5 rounded-lg border border-brand-100 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
               <At className="h-3.5 w-3.5" weight="bold" />
               {mention.full_name}
+              <button
+                type="button"
+                onClick={() => removeMention(mention.id)}
+                className="rounded p-0.5 text-brand-500 transition hover:bg-brand-100 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/25"
+                aria-label={`${mention.full_name} etiketini kaldır`}
+              >
+                <X className="h-3 w-3" weight="bold" />
+              </button>
             </span>
           ))}
         </div>

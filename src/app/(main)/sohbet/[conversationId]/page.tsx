@@ -40,6 +40,17 @@ export default function ChatRoomPage() {
     messagesEndRef.current?.scrollIntoView({ behavior });
   }, []);
 
+  const refocusMessageInput = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const input = messageInputRef.current;
+        if (!input || input.disabled) return;
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(input.value.length, input.value.length);
+      });
+    });
+  }, []);
+
   const markIncomingMessagesRead = useCallback(async () => {
     if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
 
@@ -174,7 +185,7 @@ export default function ChatRoomPage() {
     }
     else setNotice({ type: 'error', message: error.message });
     setSending(false);
-    if (sent) window.setTimeout(() => messageInputRef.current?.focus(), 0);
+    if (sent) refocusMessageInput();
   }
 
   async function markCompleted() {
@@ -367,6 +378,7 @@ export default function ChatRoomPage() {
         />
         <button
           type="submit"
+          onMouseDown={(event) => event.preventDefault()}
           disabled={isCompleted || sending || !newMessage.trim()}
           aria-label="Mesaj gönder"
           className="inline-flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-brand-500 text-white shadow-sm shadow-brand-500/20 transition hover:bg-brand-600 active:translate-y-px disabled:cursor-not-allowed disabled:bg-surface-200 disabled:text-surface-400 disabled:shadow-none"

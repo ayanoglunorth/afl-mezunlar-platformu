@@ -1,18 +1,45 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import type { ForumReactionTargetType, ForumReactionType, ForumReportReason, Profile } from '@/types/database';
+import type { ForumCategory, ForumReactionTargetType, ForumReactionType, ForumReportReason, Profile } from '@/types/database';
 
 type VerifiedForumUser = Pick<Profile, 'id' | 'full_name' | 'role' | 'is_verified'>;
 
 const VALID_REACTIONS: ForumReactionType[] = ['like', 'heart', 'insightful', 'celebrate', 'thanks'];
 const VALID_REPORT_REASONS: ForumReportReason[] = ['spam', 'abuse', 'privacy', 'off_topic', 'other'];
+const USER_CATEGORY_COLOR = '#2b8950';
+const USER_CATEGORY_ICON_KEY = 'chat';
+
+type ForumCategoryOption = Pick<ForumCategory, 'id' | 'slug' | 'name' | 'description' | 'icon' | 'color' | 'icon_key' | 'sort_order' | 'is_active' | 'created_by' | 'is_user_created'>;
 
 function readString(formData: FormData, key: string, maxLength: number) {
   const value = String(formData.get(key) || '').trim();
   return value.slice(0, maxLength);
+}
+
+function createCategorySlug(name: string) {
+  const normalized = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ğ/g, 'g')
+    .replace(/Ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/Ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/Ş/g, 's')
+    .replace(/ı/g, 'i')
+    .replace(/İ/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/Ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/Ç/g, 'c')
+    .toLocaleLowerCase('en-US')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 56);
+
+  return normalized || 'kategori';
 }
 
 function readIds(formData: FormData, key: string) {
@@ -54,13 +81,69 @@ async function isPlatformAdmin(supabase: Awaited<ReturnType<typeof createClient>
   return Boolean(data);
 }
 
-export async function createForumThread(formData: FormData) {
+function readBoolean(formData: FormData, key: string) {
+  return String(formData.get(key) || '').toLowerCase() === 'true';
+}
+
+export async function createForumCategory(formData: FormData): Promise<ForumCategoryOption> {
   const { supabase, user } = await requireVerifiedForumUser();
+  const name = readString(formData, 'categoryName', 40);
+
+  if (name.length < 3) {
+    throw new Error('Kategori adı en az 3 karakter olmalı.');
+  }
+
+  const baseSlug = createCategorySlug(name);
+  const { data: existingCategory } = await supabase
+    .from('forum_categories')
+    .select('id, slug, name, description, icon, color, icon_key, sort_order, is_active, created_by, is_user_created')
+    .eq('slug', baseSlug)
+    .eq('is_active', true)
+    .maybeSingle();
+
+  if (existingCategory) {
+    return existingCategory as ForumCategoryOption;
+  }
+
+  const { count } = await supabase
+    .from('forum_categories')
+    .select('id', { count: 'exact', head: true })
+    .eq('is_active', true);
+
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const { data: category, error } = await supabase
+    .from('forum_categories')
+    .insert({
+      slug: `${baseSlug}-${suffix}`,
+      name,
+      description: 'Topluluk üyelerinin açtığı kanal.',
+      color: USER_CATEGORY_COLOR,
+      icon_key: USER_CATEGORY_ICON_KEY,
+      icon: null,
+      sort_order: Math.max(1000, 1000 + (count || 0)),
+      is_active: true,
+      created_by: user.id,
+      is_user_created: true,
+    })
+    .select('id, slug, name, description, icon, color, icon_key, sort_order, is_active, created_by, is_user_created')
+    .single();
+
+  if (error || !category) {
+    throw new Error(error?.message || 'Kategori oluşturulamadı.');
+  }
+
+  revalidatePath('/topluluk');
+  return category as ForumCategoryOption;
+}
+
+export async function createForumThread(formData: FormData) {
+  const { supabase } = await requireVerifiedForumUser();
   const title = readString(formData, 'title', 140);
   const content = readString(formData, 'content', 8000);
   const categoryId = readString(formData, 'categoryId', 64);
   const tagIds = readIds(formData, 'tagIds').slice(0, 5);
   const mentionIds = readIds(formData, 'mentionIds').slice(0, 12);
+  const isAnonymous = readBoolean(formData, 'isAnonymous');
 
   if (title.length < 6 || content.length < 10 || !categoryId) {
     throw new Error('Başlık, kategori ve içerik alanlarını doldurmalısın.');
@@ -77,65 +160,47 @@ export async function createForumThread(formData: FormData) {
     throw new Error('Geçerli bir kategori seçmelisin.');
   }
 
-  const { data: thread, error } = await supabase
-    .from('forum_threads')
-    .insert({
-      category_id: category.id,
-      author_id: user.id,
-      title,
-      content,
-      status: 'open',
-      is_pinned: false,
-      is_locked: false,
-      is_hidden: false,
+  const { data, error } = await supabase
+    .rpc('create_forum_thread_with_details', {
+      p_thread_id: crypto.randomUUID(),
+      p_category_id: category.id,
+      p_title: title,
+      p_content: content,
+      p_is_anonymous: isAnonymous,
+      p_tag_ids: tagIds,
+      p_mention_ids: mentionIds,
     })
-    .select('id')
     .single();
 
-  if (error || !thread) {
+  if (error || !data) {
     throw new Error(error?.message || 'Konu oluşturulamadı.');
   }
 
-  if (tagIds.length > 0) {
-    const { error: tagError } = await supabase.from('forum_thread_tags').insert(
-      tagIds.map((tagId) => ({
-        thread_id: thread.id,
-        tag_id: tagId,
-      })),
-    );
-    if (tagError) throw new Error('Etiketler kaydedilemedi.');
-  }
-
-  if (mentionIds.length > 0) {
-    const { error: mentionError } = await supabase.from('forum_mentions').insert(
-      mentionIds.map((mentionedUserId) => ({
-        thread_id: thread.id,
-        post_id: null,
-        mentioned_user_id: mentionedUserId,
-        mentioned_by: user.id,
-      })),
-    );
-    if (mentionError) throw new Error('Etiketlenen kişiler bildirilemedi.');
-  }
+  const result = data as { thread_id: string; category_slug: string };
 
   revalidatePath('/topluluk');
-  revalidatePath(`/topluluk/${category.slug}`);
-  redirect(`/topluluk/konu/${thread.id}`);
+  revalidatePath(`/topluluk/${result.category_slug || category.slug}`);
+  return {
+    ok: true,
+    threadId: result.thread_id,
+    href: `/topluluk/konu/${result.thread_id}`,
+  };
 }
 
 export async function createForumPost(formData: FormData) {
-  const { supabase, user } = await requireVerifiedForumUser();
+  const { supabase } = await requireVerifiedForumUser();
   const threadId = readString(formData, 'threadId', 64);
   const parentPostId = readString(formData, 'parentPostId', 64) || null;
   const content = readString(formData, 'content', 8000);
   const mentionIds = readIds(formData, 'mentionIds').slice(0, 12);
+  const isAnonymous = readBoolean(formData, 'isAnonymous');
 
   if (!threadId || content.length < 2) {
     throw new Error('Yanıt içeriği boş olamaz.');
   }
 
   const { data: thread } = await supabase
-    .from('forum_threads')
+    .from('forum_threads_public')
     .select('id, is_locked, is_hidden, status')
     .eq('id', threadId)
     .single();
@@ -144,35 +209,76 @@ export async function createForumPost(formData: FormData) {
     throw new Error('Bu konuya yanıt yazılamaz.');
   }
 
-  const { data: post, error } = await supabase
-    .from('forum_posts')
-    .insert({
-      thread_id: threadId,
-      author_id: user.id,
-      content,
-      parent_post_id: parentPostId,
-      is_hidden: false,
+  const { data, error } = await supabase
+    .rpc('create_forum_post_with_mentions', {
+      p_post_id: crypto.randomUUID(),
+      p_thread_id: threadId,
+      p_parent_post_id: parentPostId,
+      p_content: content,
+      p_is_anonymous: isAnonymous,
+      p_mention_ids: mentionIds,
     })
-    .select('id')
     .single();
 
-  if (error || !post) {
+  if (error || !data) {
     throw new Error(error?.message || 'Yanıt gönderilemedi.');
   }
 
-  if (mentionIds.length > 0) {
-    const { error: mentionError } = await supabase.from('forum_mentions').insert(
-      mentionIds.map((mentionedUserId) => ({
-        thread_id: threadId,
-        post_id: post.id,
-        mentioned_user_id: mentionedUserId,
-        mentioned_by: user.id,
-      })),
-    );
-    if (mentionError) throw new Error('Etiketlenen kişiler bildirilemedi.');
+  revalidatePath(`/topluluk/konu/${threadId}`);
+  return { ok: true, postId: (data as { post_id: string }).post_id };
+}
+
+export async function editForumThread(formData: FormData) {
+  const { supabase } = await requireVerifiedForumUser();
+  const threadId = readString(formData, 'threadId', 64);
+  const title = readString(formData, 'title', 140);
+  const content = readString(formData, 'content', 8000);
+  const mentionIds = readIds(formData, 'mentionIds').slice(0, 12);
+
+  if (!threadId || title.length < 6 || content.length < 10) {
+    throw new Error('Başlık ve içerik alanlarını doldurmalısın.');
   }
 
-  revalidatePath(`/topluluk/konu/${threadId}`);
+  const { data, error } = await supabase
+    .rpc('edit_forum_thread_content', {
+      p_thread_id: threadId,
+      p_title: title,
+      p_content: content,
+      p_mention_ids: mentionIds,
+    })
+    .single();
+
+  if (error) throw new Error(error.message || 'Konu düzenlenemedi.');
+  const result = data as { thread_id?: string } | null;
+  revalidatePath('/topluluk');
+  revalidatePath(`/topluluk/konu/${result?.thread_id || threadId}`);
+  return { ok: true };
+}
+
+export async function editForumPost(formData: FormData) {
+  const { supabase } = await requireVerifiedForumUser();
+  const postId = readString(formData, 'postId', 64);
+  const content = readString(formData, 'content', 8000);
+  const mentionIds = readIds(formData, 'mentionIds').slice(0, 12);
+
+  if (!postId || content.length < 2) {
+    throw new Error('Yanıt içeriği boş olamaz.');
+  }
+
+  const { data, error } = await supabase
+    .rpc('edit_forum_post_content', {
+      p_post_id: postId,
+      p_content: content,
+      p_mention_ids: mentionIds,
+    })
+    .single();
+
+  if (error) throw new Error(error.message || 'Yanıt düzenlenemedi.');
+  const result = data as { thread_id?: string } | null;
+  if (result?.thread_id) {
+    revalidatePath(`/topluluk/konu/${result.thread_id}`);
+  }
+  return { ok: true };
 }
 
 export async function toggleForumReaction(input: {
@@ -264,52 +370,30 @@ export async function moderateForumContent(formData: FormData) {
   }
   let threadIdToRevalidate = targetType === 'thread' ? targetId : '';
 
-  if (targetType === 'thread') {
-    if (action === 'toggle_pin') {
-      const pinned = String(formData.get('currentValue')) !== 'true';
-      const { error } = await supabase.from('forum_threads').update({ is_pinned: pinned }).eq('id', targetId);
-      if (error) throw new Error('Sabitleme durumu güncellenemedi.');
-    }
-    if (action === 'toggle_lock') {
-      const locked = String(formData.get('currentValue')) !== 'true';
-      const { error } = await supabase.from('forum_threads').update({ is_locked: locked }).eq('id', targetId);
-      if (error) throw new Error('Kilit durumu güncellenemedi.');
-    }
-    if (action === 'archive' || action === 'restore_archive') {
-      const archived = action === 'archive';
-      const { error } = await supabase.from('forum_threads').update({ is_hidden: archived, status: archived ? 'archived' : 'open' }).eq('id', targetId);
-      if (error) throw new Error(archived ? 'Konu arşivlenemedi.' : 'Konu arşivden çıkarılamadı.');
-    }
-    if (action === 'delete') {
-      const { error } = await supabase.from('forum_threads').delete().eq('id', targetId);
-      if (error) throw new Error('Konu silinemedi.');
-    }
-  }
+  const { data, error } = await supabase
+    .rpc('admin_moderate_forum_content', {
+      p_target_type: targetType,
+      p_target_id: targetId,
+      p_action: action,
+    })
+    .single();
 
-  if (targetType === 'post' && (action === 'archive' || action === 'restore_archive')) {
-    const { data: post } = await supabase
-      .from('forum_posts')
-      .select('thread_id')
-      .eq('id', targetId)
-      .single();
-    threadIdToRevalidate = post?.thread_id || '';
-    const archived = action === 'archive';
-    const { error } = await supabase.from('forum_posts').update({ is_hidden: archived, status: archived ? 'archived' : 'open' }).eq('id', targetId);
-    if (error) throw new Error(archived ? 'Yanıt arşivlenemedi.' : 'Yanıt arşivden çıkarılamadı.');
+  if (error) {
+    throw new Error(error.message || 'Moderasyon işlemi tamamlanamadı.');
   }
-
-  if (targetType === 'post' && action === 'delete') {
-    const { data: post } = await supabase.from('forum_posts').select('thread_id').eq('id', targetId).single();
-    threadIdToRevalidate = post?.thread_id || '';
-    const { error } = await supabase.from('forum_posts').delete().eq('id', targetId);
-    if (error) throw new Error('Yanıt silinemedi.');
-  }
+  const moderationResult = data as { thread_id?: string; deleted?: boolean } | null;
+  threadIdToRevalidate = moderationResult?.thread_id || threadIdToRevalidate;
 
   revalidatePath('/topluluk');
   if (threadIdToRevalidate) {
     revalidatePath(`/topluluk/konu/${threadIdToRevalidate}`);
   }
-  return { ok: true };
+  return {
+    ok: true,
+    threadId: threadIdToRevalidate || null,
+    deleted: Boolean(moderationResult?.deleted),
+    targetType,
+  };
 }
 
 export async function getForumReactionPeople(input: {
@@ -358,13 +442,38 @@ export async function searchForumMentionUsers(query: string) {
 
   if (cleanQuery.length < 2) return [];
 
+  const terms = Array.from(new Set([
+    cleanQuery,
+    cleanQuery.toLocaleUpperCase('tr-TR'),
+    cleanQuery.toLocaleLowerCase('tr-TR'),
+    cleanQuery.toLocaleUpperCase('en-US'),
+    cleanQuery.toLocaleLowerCase('en-US'),
+  ])).slice(0, 5);
+  const filters = terms.flatMap((term) => {
+    const escaped = term.replaceAll('%', '\\%').replaceAll('_', '\\_');
+    return [`full_name.ilike.%${escaped}%`, `nickname.ilike.%${escaped}%`];
+  }).join(',');
+
   const { data } = await supabase
     .from('profiles')
     .select('id, full_name, role')
     .eq('is_verified', true)
-    .ilike('full_name', `%${cleanQuery}%`)
+    .or(filters)
     .order('full_name', { ascending: true })
     .limit(8);
 
   return (data || []) as Pick<Profile, 'id' | 'full_name' | 'role'>[];
+}
+
+export async function revealForumAnonymousIdentity(formData: FormData) {
+  const { supabase } = await requireVerifiedForumUser();
+  const targetType = readString(formData, 'targetType', 16);
+  const targetId = readString(formData, 'targetId', 64);
+  if (targetType !== 'thread' && targetType !== 'post') throw new Error('Geçersiz içerik türü.');
+  const { data, error } = await supabase.rpc('reveal_forum_anonymous_identity', {
+    p_target_type: targetType,
+    p_target_id: targetId,
+  });
+  if (error || !data?.[0]) throw new Error(error?.message || 'Anonim kimlik görüntülenemedi.');
+  return data[0] as { target_type: string; target_id: string; author_id: string; full_name: string; nickname: string | null; role: string };
 }

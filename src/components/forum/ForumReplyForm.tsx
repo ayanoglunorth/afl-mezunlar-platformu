@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { ChatCircleText } from '@phosphor-icons/react';
 import { createForumPost } from '@/app/(main)/topluluk/actions';
 import { ForumComposer } from '@/components/forum/ForumComposer';
+import { useForumPrivacy } from '@/components/forum/ForumPrivacyProvider';
 
 type ForumReplyFormProps = {
   threadId: string;
@@ -14,7 +15,10 @@ type ForumReplyFormProps = {
 export function ForumReplyForm({ threadId, parentPostId, compact = false }: ForumReplyFormProps) {
   const [open, setOpen] = useState(!compact);
   const [error, setError] = useState('');
+  const [composerResetSignal, setComposerResetSignal] = useState(0);
+  const [composerFocusSignal, setComposerFocusSignal] = useState(0);
   const [isPending, startTransition] = useTransition();
+  const { isAnonymous } = useForumPrivacy();
 
   if (!open) {
     return (
@@ -38,7 +42,12 @@ export function ForumReplyForm({ threadId, parentPostId, compact = false }: Foru
         startTransition(async () => {
           try {
             await createForumPost(formData);
-            setOpen(!compact);
+            setComposerResetSignal((current) => current + 1);
+            if (compact) {
+              setOpen(false);
+            } else {
+              setComposerFocusSignal((current) => current + 1);
+            }
           } catch (reason) {
             setError(reason instanceof Error ? reason.message : 'Yanıt gönderilemedi.');
           }
@@ -47,9 +56,16 @@ export function ForumReplyForm({ threadId, parentPostId, compact = false }: Foru
       className={compact ? 'mt-3 space-y-3 rounded-xl border border-surface-200 bg-surface-50 p-3' : 'card space-y-4'}
     >
       <input type="hidden" name="threadId" value={threadId} />
+      <input type="hidden" name="isAnonymous" value={String(isAnonymous)} />
       {parentPostId && <input type="hidden" name="parentPostId" value={parentPostId} />}
       {!compact && <h3 className="text-sm font-bold text-surface-900">Yanıt yaz</h3>}
-      <ForumComposer rows={compact ? 3 : 4} placeholder="Düşünceni paylaş. @ ile birini etiketleyebilirsin." />
+      {isAnonymous && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">Anonim paylaşım açık. Kimliğin diğer kullanıcılara gösterilmez.</p>}
+      <ForumComposer
+        rows={compact ? 3 : 4}
+        placeholder="Düşünceni paylaş. @ ile birini etiketleyebilirsin."
+        resetSignal={composerResetSignal}
+        focusSignal={composerFocusSignal}
+      />
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold leading-5 text-red-700">{error}</p>}
       <div className="flex justify-end gap-2">
         {compact && (

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+﻿import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ChatCircleText, Eye, Lock, PushPin, Tag, WarningCircle } from '@phosphor-icons/react/dist/ssr';
 import { createClient } from '@/lib/supabase/server';
@@ -6,6 +6,9 @@ import { ForumReactionBar } from '@/components/forum/ForumReactionBar';
 import { ForumReplyForm } from '@/components/forum/ForumReplyForm';
 import { ForumReportDialog } from '@/components/forum/ForumReportDialog';
 import { AdminModerationButton } from '@/components/forum/AdminModerationButton';
+import { ForumAnonymousIdentityButton } from '@/components/forum/ForumAnonymousIdentityButton';
+import { ForumEditDialog } from '@/components/forum/ForumEditDialog';
+import { ForumPrivacyToggle } from '@/components/forum/ForumPrivacyProvider';
 import { getInitials, timeAgo } from '@/lib/utils';
 import type {
   ForumCategory,
@@ -23,6 +26,7 @@ type ThreadPageProps = {
 };
 
 type ThreadAuthor = Pick<Profile, 'id' | 'full_name' | 'role'>;
+type MentionUser = Pick<Profile, 'id' | 'full_name' | 'role'>;
 
 const REACTION_TYPES: ForumReactionType[] = ['like', 'heart', 'insightful', 'celebrate', 'thanks'];
 
@@ -57,6 +61,7 @@ function AdminThreadControls({ thread, isAdmin }: { thread: ForumThread; isAdmin
 
   return (
     <div className="flex flex-wrap gap-2" aria-label="Konu moderasyon işlemleri">
+      {thread.is_anonymous && <ForumAnonymousIdentityButton targetType="thread" targetId={thread.id} />}
       <AdminModerationButton
         targetType="thread"
         targetId={thread.id}
@@ -105,16 +110,29 @@ function AdminPostControls({ post, isAdmin }: { post: ForumPost; isAdmin: boolea
   if (!isAdmin) return null;
 
   return (
-    <AdminModerationButton
-      targetType="post"
-      targetId={post.id}
-      action={post.status === 'archived' ? 'restore_archive' : 'archive'}
-      groupId={post.thread_id}
-      label={post.status === 'archived' ? 'Arşivden çıkar' : 'Arşivle'}
-      confirmTitle={post.status === 'archived' ? 'Yanıtı arşivden çıkar?' : 'Yanıtı arşivle?'}
-      confirmDescription={post.status === 'archived' ? 'Yanıt yeniden görünür olacak.' : 'Yanıt normal kullanıcılar için akıştan kaldırılacak.'}
-      tone="danger"
-    />
+    <div className="flex items-center gap-1">
+      {post.is_anonymous && <ForumAnonymousIdentityButton targetType="post" targetId={post.id} />}
+      <AdminModerationButton
+        targetType="post"
+        targetId={post.id}
+        action={post.status === 'archived' ? 'restore_archive' : 'archive'}
+        groupId={post.thread_id}
+        label={post.status === 'archived' ? 'Arşivden çıkar' : 'Arşivle'}
+        confirmTitle={post.status === 'archived' ? 'Yanıtı arşivden çıkar?' : 'Yanıtı arşivle?'}
+        confirmDescription={post.status === 'archived' ? 'Yanıt yeniden görünür olacak.' : 'Yanıt normal kullanıcılar için akıştan kaldırılacak.'}
+        tone="danger"
+      />
+      <AdminModerationButton
+        targetType="post"
+        targetId={post.id}
+        action="delete"
+        groupId={post.thread_id}
+        label="Sil"
+        confirmTitle="Yanıtı kalıcı olarak sil?"
+        confirmDescription="Yanıt, alt yanıtları, reaksiyonları ve rapor kayıtlarıyla birlikte geri alınamayacak şekilde silinecek."
+        tone="danger"
+      />
+    </div>
   );
 }
 
@@ -133,11 +151,11 @@ function AuthorPanel({
   const authorBlock = (
     <>
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 text-sm font-bold text-brand-700 transition-colors group-hover:border-brand-200 group-hover:bg-brand-100 md:h-14 md:w-14">
-        {author ? getInitials(author.full_name) : '?'}
+        {author ? getInitials(author.full_name) : 'A'}
       </span>
       <div className="min-w-0 md:mt-3">
         <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-surface-400">{label}</p>
-        <p className="mt-1 truncate text-sm font-bold text-surface-900 group-hover:text-brand-700">{author?.full_name || 'Kullanıcı'}</p>
+        <p className="mt-1 truncate text-sm font-bold text-surface-900 group-hover:text-brand-700">{author?.full_name || 'Anonim kullanıcı'}</p>
         {author && <p className="mt-1 text-xs font-semibold text-surface-500">{roleLabel(author.role)}</p>}
         <p className="mt-1 text-xs text-surface-500">{timeAgo(createdAt)}</p>
       </div>
@@ -163,6 +181,7 @@ function PostCard({
   isAdmin,
   replies = [],
   locked,
+  mentionsByPostId,
 }: {
   post: ForumPostWithAuthor;
   threadId: string;
@@ -171,6 +190,7 @@ function PostCard({
   isAdmin: boolean;
   replies?: ForumPostWithAuthor[];
   locked: boolean;
+  mentionsByPostId: Map<string, MentionUser[]>;
 }) {
   return (
     <article className={post.status === 'archived' ? 'border-b border-amber-100 bg-amber-50/50' : 'border-b border-surface-100 bg-white last:border-b-0'}>
@@ -182,16 +202,25 @@ function PostCard({
             {post.status === 'archived' ? (
               <span className="inline-flex items-center gap-1 rounded-lg bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700">
                 <WarningCircle className="h-3.5 w-3.5" weight="bold" />
-                Gizli içerik
+                Arşivlenmiş içerik
               </span>
             ) : <span />}
             <div className="flex items-center gap-1">
+              {post.can_edit && (
+                <ForumEditDialog
+                  targetType="post"
+                  targetId={post.id}
+                  content={post.content}
+                  mentions={mentionsByPostId.get(post.id) || []}
+                />
+              )}
               <ForumReportDialog targetType="post" targetId={post.id} />
               <AdminPostControls post={post} isAdmin={isAdmin} />
             </div>
           </div>
 
           <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-surface-700">{post.content}</p>
+          {post.edited_at && <p className="mt-2 text-xs font-semibold text-surface-400">Düzenlendi · {timeAgo(post.edited_at)}</p>}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <ForumReactionBar
@@ -215,6 +244,7 @@ function PostCard({
                   userId={userId}
                   isAdmin={isAdmin}
                   locked={locked}
+                  mentionsByPostId={mentionsByPostId}
                 />
               ))}
             </div>
@@ -238,7 +268,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
     { data: threadData },
     { data: isAdminData },
   ] = await Promise.all([
-    supabase.from('forum_threads').select('*').eq('id', threadId).single(),
+    supabase.from('forum_threads_public').select('*').eq('id', threadId).single(),
     supabase.rpc('is_platform_admin', { p_user_id: user.id }),
   ]);
 
@@ -258,15 +288,23 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
     { data: threadTagsData },
     { data: postsData },
     { data: threadReactionsData },
+    { data: mentionsData },
   ] = await Promise.all([
     supabase.from('forum_categories').select('*').eq('id', thread.category_id).single(),
-    supabase.from('profiles').select('id, full_name, role').eq('id', thread.author_id).single(),
+    thread.author_id
+      ? supabase.from('profiles').select('id, full_name, role').eq('id', thread.author_id).single()
+      : Promise.resolve({ data: null }),
     supabase.from('forum_thread_tags').select('tag_id').eq('thread_id', thread.id),
-    supabase.from('forum_posts').select('*').eq('thread_id', thread.id).order('created_at', { ascending: true }),
+    supabase.from('forum_posts_public').select('*').eq('thread_id', thread.id).order('created_at', { ascending: true }),
     supabase
       .from('forum_reactions')
       .select('*')
       .or(`target_thread_id.eq.${thread.id}`),
+    supabase
+      .from('forum_mentions')
+      .select('post_id, mentioned_user_id, profiles:mentioned_user_id(id, full_name, role)')
+      .eq('thread_id', thread.id)
+      .eq('mentioned_by', user.id),
   ]);
 
   const category = categoryData as ForumCategory | null;
@@ -283,7 +321,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
 
   const allPosts = (postsData || []) as ForumPost[];
   const posts = (isAdmin ? allPosts : allPosts.filter((post) => post.status !== 'archived' && !post.is_hidden)) as ForumPost[];
-  const postAuthorIds = Array.from(new Set(posts.map((post) => post.author_id)));
+  const postAuthorIds = Array.from(new Set(posts.map((post) => post.author_id).filter(Boolean)));
   const { data: postAuthorsData } = postAuthorIds.length
     ? await supabase.from('profiles').select('id, full_name, role').in('id', postAuthorIds)
     : { data: [] };
@@ -291,7 +329,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
   const postAuthorById = new Map(((postAuthorsData || []) as ThreadAuthor[]).map((postAuthor) => [postAuthor.id, postAuthor]));
   const enrichedPosts = posts.map((post) => ({
     ...post,
-    author: postAuthorById.get(post.author_id) || null,
+    author: post.author_id ? postAuthorById.get(post.author_id) || null : null,
   })) as ForumPostWithAuthor[];
   const topLevelPosts = enrichedPosts.filter((post) => !post.parent_post_id);
   const repliesByParent = new Map<string, ForumPostWithAuthor[]>();
@@ -305,6 +343,20 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
     ...((postReactionsData || []) as ForumReaction[]),
   ];
   const tags = (tagsData || []) as ForumTag[];
+  const threadMentions: MentionUser[] = [];
+  const mentionsByPostId = new Map<string, MentionUser[]>();
+  (mentionsData || []).forEach((row: {
+    post_id: string | null;
+    profiles?: MentionUser | MentionUser[] | null;
+  }) => {
+    const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+    if (!profile) return;
+    if (!row.post_id) {
+      threadMentions.push(profile);
+      return;
+    }
+    mentionsByPostId.set(row.post_id, [...(mentionsByPostId.get(row.post_id) || []), profile]);
+  });
 
   return (
     <div className="relative left-1/2 flex w-[calc(100vw-3rem)] max-w-7xl -translate-x-1/2 flex-col gap-5 pb-8 pt-4 fade-in lg:pt-2">
@@ -313,7 +365,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
           <ArrowLeft className="h-4 w-4" weight="bold" />
           {category?.name || 'Topluluk'}
         </Link>
-        <AdminThreadControls thread={thread} isAdmin={isAdmin} />
+        <div className="flex flex-wrap items-center gap-3"><ForumPrivacyToggle /><AdminThreadControls thread={thread} isAdmin={isAdmin} /></div>
       </div>
 
       <article className={thread.is_hidden ? 'overflow-hidden rounded-2xl border border-red-100 bg-white shadow-[0_18px_58px_-50px_rgba(17,17,17,0.45)]' : 'overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-[0_18px_58px_-50px_rgba(17,17,17,0.45)]'}>
@@ -341,7 +393,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
               )}
               {thread.is_pinned && <span className="rounded-md bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700"><PushPin className="mr-1 inline h-3 w-3" weight="fill" />Sabit</span>}
               {thread.is_locked && <span className="rounded-md bg-surface-100 px-2.5 py-1 text-xs font-bold text-surface-600"><Lock className="mr-1 inline h-3 w-3" weight="bold" />Kilitli</span>}
-              {thread.is_hidden && <span className="rounded-md bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700">Gizli</span>}
+              {thread.status === 'archived' && <span className="rounded-md bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Arşivlenmiş</span>}
               {tags.map((tagItem) => (
                 <span key={tagItem.id} className="rounded-md bg-surface-100 px-2.5 py-1 text-xs font-semibold text-surface-600">
                   <Tag className="mr-1 inline h-3 w-3" weight="bold" />
@@ -352,6 +404,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
 
             <h1 className="mt-4 text-3xl font-bold tracking-tight text-surface-900 sm:text-4xl">{thread.title}</h1>
             <p className="mt-5 whitespace-pre-wrap text-base leading-8 text-surface-700">{thread.content}</p>
+            {thread.edited_at && <p className="mt-3 text-xs font-semibold text-surface-400">Düzenlendi · {timeAgo(thread.edited_at)}</p>}
 
             <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-surface-200 pt-4">
               <ForumReactionBar
@@ -360,7 +413,18 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
                 counts={getReactionCounts(reactions, 'thread', thread.id)}
                 activeReactions={getActiveReactions(reactions, 'thread', thread.id, user.id)}
               />
-              <ForumReportDialog targetType="thread" targetId={thread.id} />
+              <div className="flex items-center gap-1">
+                {thread.can_edit && (
+                  <ForumEditDialog
+                    targetType="thread"
+                    targetId={thread.id}
+                    title={thread.title}
+                    content={thread.content}
+                    mentions={threadMentions}
+                  />
+                )}
+                <ForumReportDialog targetType="thread" targetId={thread.id} />
+              </div>
             </div>
           </main>
         </div>
@@ -389,6 +453,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
                 isAdmin={isAdmin}
                 replies={repliesByParent.get(post.id) || []}
                 locked={thread.is_locked}
+                mentionsByPostId={mentionsByPostId}
               />
             ))}
           </div>
@@ -406,3 +471,4 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
     </div>
   );
 }
+
