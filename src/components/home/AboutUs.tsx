@@ -1,7 +1,24 @@
+"use client";
+
+import { useState, useEffect } from "react";
+
 export function AboutUs() {
+  const [isKuzeyFirst, setIsKuzeyFirst] = useState(true);
+
+  useEffect(() => {
+    setIsKuzeyFirst(Math.random() > 0.5);
+  }, []);
+
+  const handleMouseEnter = () => {
+    setIsKuzeyFirst((prev) => !prev);
+  };
+
   return (
     <div className="flex flex-col items-center justify-center px-6 py-6 text-center">
-      <div className="group relative inline-flex flex-col items-center">
+      <div 
+        className="group relative inline-flex flex-col items-center"
+        onMouseEnter={handleMouseEnter}
+      >
         <p
           className="cursor-help text-sm font-medium text-surface-500 decoration-surface-300 decoration-dotted underline-offset-4 transition-colors hover:text-surface-700 group-hover:underline"
           tabIndex={0}
@@ -14,8 +31,17 @@ export function AboutUs() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <span className="block font-semibold text-surface-700 mb-1">Yazılım Geliştirme</span>
-              <span className="block leading-6">Kuzey Sınay</span>
-              <span className="block leading-6">İbrahim Ayanoğlu</span>
+              {isKuzeyFirst ? (
+                <>
+                  <span className="block leading-6">Kuzey Sınay</span>
+                  <span className="block leading-6">İbrahim Ayanoğlu</span>
+                </>
+              ) : (
+                <>
+                  <span className="block leading-6">İbrahim Ayanoğlu</span>
+                  <span className="block leading-6">Kuzey Sınay</span>
+                </>
+              )}
             </div>
             <div>
               <span className="block font-semibold text-surface-700 mb-1">Güvenlik ve Test</span>
