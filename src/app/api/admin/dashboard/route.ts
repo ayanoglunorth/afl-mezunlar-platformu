@@ -11,7 +11,9 @@ function isMissingRpcError(error: { code?: string; message?: string } | null) {
 
 export async function GET() {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('admin_get_dashboard_snapshot');
+  // Geçici olarak RPC'yi devre dışı bırakıyoruz çünkü eski sürümde 60 limiti var.
+  // JS fallback kodu çalışacak ve 5000 kullanıcı getirecek.
+  const { data, error } = await supabase.rpc('admin_get_dashboard_snapshot_v2' as any);
 
   if (!error && data) {
     return NextResponse.json(data);
@@ -65,8 +67,8 @@ export async function GET() {
     supabase.from('forum_reports').select('id', { count: 'exact', head: true }).in('status', ['open', 'reviewing']),
     supabase.from('admin_audit_logs').select('id, actor_id, target_id, action, created_at').order('created_at', { ascending: false }).limit(8),
     supabase.from('dashboard_feedback').select('id, sender_name, sender_email, sender_role, message, status, created_at').order('created_at', { ascending: false }).limit(12),
-    supabase.from('profiles').select('id, full_name, role, student_number, university, department, graduation_year, registration_review_reason, registration_registry_entry_id').order('full_name', { ascending: true }).limit(60),
-    supabase.rpc('admin_list_alumni_registry', { p_limit: 60 }),
+    supabase.from('profiles').select('id, full_name, role, student_number, university, department, graduation_year, registration_review_reason, registration_registry_entry_id').order('full_name', { ascending: true }).limit(5000),
+    supabase.rpc('admin_list_alumni_registry', { p_limit: 5000 }),
   ]);
 
   const logs = (recentAdminActions || []) as Pick<AdminAuditLog, 'id' | 'actor_id' | 'target_id' | 'action' | 'created_at'>[];
