@@ -102,7 +102,7 @@ export function AdminDirectoryPanels({
           value={userQuery}
           onChange={(event) => setUserQuery(event.target.value)}
           className="input"
-          placeholder="İsim, e-posta, okul no, okul veya bölüm ara..."
+          placeholder="İsim, okul no, okul veya bölüm ara..."
         />
         <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-surface-100">
           {filteredUsers.length > 0 ? (

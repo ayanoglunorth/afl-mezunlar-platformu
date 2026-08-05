@@ -10,10 +10,10 @@ import {
   TrendUp,
 } from '@phosphor-icons/react/dist/ssr';
 import { createClient } from '@/lib/supabase/server';
-import { SocialBoard } from '@/components/dashboard/SocialBoard';
+import { DeferredSocialBoard } from '@/components/dashboard/DeferredSocialBoard';
 import { ForumHomeClient } from '@/components/forum/ForumHomeClient';
 import { ForumPrivacyToggle } from '@/components/forum/ForumPrivacyProvider';
-import type { ForumCategory, ForumReaction, ForumTag, ForumThread, Profile } from '@/types/database';
+import type { ForumCategory, ForumTag, ForumThread, Profile } from '@/types/database';
 
 type EnrichedThread = ForumThread & {
   author: Pick<Profile, 'id' | 'full_name' | 'role'> | null;
@@ -22,6 +22,23 @@ type EnrichedThread = ForumThread & {
 };
 
 type ChannelStats = { threadCount: number; messageCount: number; latest?: EnrichedThread };
+type ForumOverviewPayload = {
+  currentUserId?: string | null;
+  categories?: ForumCategory[];
+  tags?: ForumTag[];
+  threads?: EnrichedThread[];
+};
+
+function isMissingForumOverviewRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_forum_overview')
+  );
+}
 
 function CategoryIcon({ iconKey, className = 'h-5 w-5' }: { iconKey: string; className?: string }) {
   if (iconKey === 'graduation-cap') return <GraduationCap className={className} weight="duotone" />;
@@ -92,67 +109,66 @@ function OtherChannelsMenu({ categories }: { categories: Array<{ category: Forum
 
 export default async function ForumPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const currentUserId = user?.id;
+  const { data: overviewData, error: overviewError } = await supabase.rpc('get_forum_overview');
+  let currentUserId = (overviewData as ForumOverviewPayload | null)?.currentUserId || undefined;
+  let categories = ((overviewData as ForumOverviewPayload | null)?.categories || []) as ForumCategory[];
+  let tags = ((overviewData as ForumOverviewPayload | null)?.tags || []) as ForumTag[];
+  let enrichedThreads = ((overviewData as ForumOverviewPayload | null)?.threads || []) as EnrichedThread[];
 
-  const [{ data: categoriesData }, { data: tagsData }, { data: threadsData }] = await Promise.all([
-    supabase.from('forum_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
-    supabase.from('forum_tags').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
-    supabase
-      .from('forum_threads_public')
-      .select('*')
-      .eq('status', 'open')
-      .eq('is_hidden', false)
-      .order('is_pinned', { ascending: false })
-      .order('last_activity_at', { ascending: false })
-      .limit(80),
-  ]);
+  if (overviewError || !overviewData) {
+    if (overviewError && !isMissingForumOverviewRpc(overviewError)) throw overviewError;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    currentUserId = user?.id;
 
-  const categories = (categoriesData || []) as ForumCategory[];
+    const [{ data: categoriesData }, { data: tagsData }, { data: threadsData }] = await Promise.all([
+      supabase.from('forum_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+      supabase.from('forum_tags').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+      supabase
+        .from('forum_threads_public')
+        .select('*')
+        .eq('status', 'open')
+        .eq('is_hidden', false)
+        .order('is_pinned', { ascending: false })
+        .order('last_activity_at', { ascending: false })
+        .limit(24),
+    ]);
+
+    categories = (categoriesData || []) as ForumCategory[];
+    tags = (tagsData || []) as ForumTag[];
+    const threads = (threadsData || []) as ForumThread[];
+    const threadIds = threads.map((thread) => thread.id);
+    const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id).filter(Boolean)));
+    const [{ data: authorsData }, { data: threadTagsData }] = await Promise.all([
+      authorIds.length
+        ? supabase.from('profiles').select('id, full_name, role').in('id', authorIds)
+        : Promise.resolve({ data: [] }),
+      threadIds.length
+        ? supabase.from('forum_thread_tags').select('thread_id, tag_id').in('thread_id', threadIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const categoryById = new Map(categories.map((category) => [category.id, category]));
+    const tagById = new Map(tags.map((tagItem) => [tagItem.id, tagItem]));
+    const authorById = new Map(((authorsData || []) as Pick<Profile, 'id' | 'full_name' | 'role'>[]).map((author) => [author.id, author]));
+    const tagsByThread = new Map<string, ForumTag[]>();
+    (threadTagsData || []).forEach((row: { thread_id: string; tag_id: string }) => {
+      const tagItem = tagById.get(row.tag_id);
+      if (!tagItem) return;
+      tagsByThread.set(row.thread_id, [...(tagsByThread.get(row.thread_id) || []), tagItem]);
+    });
+
+    enrichedThreads = threads.map((thread) => ({
+      ...thread,
+      author: thread.author_id ? authorById.get(thread.author_id) || null : null,
+      category: categoryById.get(thread.category_id) || null,
+      tags: tagsByThread.get(thread.id) || [],
+    }));
+  }
+
   const defaultCategories = categories.filter((category) => !category.is_user_created);
   const userCreatedCategories = categories.filter((category) => category.is_user_created);
-  const tags = (tagsData || []) as ForumTag[];
-  const threads = (threadsData || []) as ForumThread[];
-  const threadIds = threads.map((thread) => thread.id);
-  const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id).filter(Boolean)));
-
-  const [{ data: authorsData }, { data: threadTagsData }, { data: reactionsData }] = await Promise.all([
-    authorIds.length
-      ? supabase.from('profiles').select('id, full_name, role').in('id', authorIds)
-      : Promise.resolve({ data: [] }),
-    threadIds.length
-      ? supabase.from('forum_thread_tags').select('thread_id, tag_id').in('thread_id', threadIds)
-      : Promise.resolve({ data: [] }),
-    threadIds.length
-      ? supabase.from('forum_reactions').select('*').in('target_thread_id', threadIds)
-      : Promise.resolve({ data: [] }),
-  ]);
-
-  const categoryById = new Map(categories.map((category) => [category.id, category]));
-  const tagById = new Map(tags.map((tagItem) => [tagItem.id, tagItem]));
-  const authorById = new Map(((authorsData || []) as Pick<Profile, 'id' | 'full_name' | 'role'>[]).map((author) => [author.id, author]));
-  const tagsByThread = new Map<string, ForumTag[]>();
-  (threadTagsData || []).forEach((row: { thread_id: string; tag_id: string }) => {
-    const tagItem = tagById.get(row.tag_id);
-    if (!tagItem) return;
-    tagsByThread.set(row.thread_id, [...(tagsByThread.get(row.thread_id) || []), tagItem]);
-  });
-
-  const reactionTotals = new Map<string, number>();
-  ((reactionsData || []) as ForumReaction[]).forEach((reaction) => {
-    if (!reaction.target_thread_id) return;
-    reactionTotals.set(reaction.target_thread_id, (reactionTotals.get(reaction.target_thread_id) || 0) + 1);
-  });
-
-  const enrichedThreads: EnrichedThread[] = threads.map((thread) => ({
-    ...thread,
-    reaction_count: reactionTotals.get(thread.id) ?? thread.reaction_count,
-    author: thread.author_id ? authorById.get(thread.author_id) || null : null,
-    category: categoryById.get(thread.category_id) || null,
-    tags: tagsByThread.get(thread.id) || [],
-  }));
 
   const categoryStats = new Map<string, ChannelStats>();
   enrichedThreads.forEach((thread) => {
@@ -178,7 +194,7 @@ export default async function ForumPage() {
         </div>
 
         <div id="topluluk-right-column" className="space-y-4">
-          <SocialBoard />
+          <DeferredSocialBoard />
           <section id="topluluk-kanallari" className="rounded-2xl border border-surface-200 bg-white p-4 shadow-[0_18px_52px_-44px_rgba(17,17,17,0.35)]">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">

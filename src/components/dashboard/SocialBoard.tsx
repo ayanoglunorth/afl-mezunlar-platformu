@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { UserCircle } from '@phosphor-icons/react/dist/ssr';
 import { useRealtime } from '@/components/realtime/RealtimeProvider';
 import { getInitials } from '@/lib/utils';
@@ -26,15 +26,36 @@ function hasAdminPrivilege(value: RecentUserRow['admin_privileges']) {
   return Array.isArray(value) ? value.length > 0 : Boolean(value);
 }
 
+function isMissingSocialBoardRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_social_board_snapshot')
+  );
+}
+
 export function SocialBoard() {
   const { onlineUsers, profile, onlineIds } = useRealtime();
   const [recentUsers, setRecentUsers] = useState<RecentUser[]>([]);
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   useEffect(() => {
-    // Fetch recently active users who are NOT currently online
     async function fetchRecentUsers() {
       if (!profile) return;
+
+      const { data: snapshotData, error: snapshotError } = await supabase.rpc('get_social_board_snapshot');
+      if (!snapshotError && snapshotData) {
+        const snapshot = snapshotData as { recentUsers?: RecentUser[] };
+        setRecentUsers((snapshot.recentUsers || []).filter((user) => !onlineIds.has(user.id)));
+        return;
+      }
+
+      if (snapshotError && !isMissingSocialBoardRpc(snapshotError)) {
+        return;
+      }
       
       const query = supabase
         .from('profiles')

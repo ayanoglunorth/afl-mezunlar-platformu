@@ -1,21 +1,24 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 
 export function AboutUs() {
   const [isKuzeyFirst, setIsKuzeyFirst] = useState(true);
 
   useEffect(() => {
-    setIsKuzeyFirst(Math.random() > 0.5);
+    const timer = window.setTimeout(() => {
+      setIsKuzeyFirst(Math.random() > 0.5);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const handleMouseEnter = () => {
-    setIsKuzeyFirst((prev) => !prev);
+    setIsKuzeyFirst((current) => !current);
   };
 
   return (
     <div className="flex flex-col items-center justify-center px-6 py-6 text-center">
-      <div 
+      <div
         className="group relative inline-flex flex-col items-center"
         onMouseEnter={handleMouseEnter}
       >

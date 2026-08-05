@@ -561,6 +561,80 @@ export type Database = {
         Args: { p_thread_id: string };
         Returns: ForumPublicMention[];
       };
+      get_forum_thread_detail: {
+        Args: { p_thread_id: string };
+        Returns: Record<string, unknown> | null;
+      };
+      get_inbox_counts: {
+        Args: Record<string, never>;
+        Returns: {
+          social_unread: number;
+          mentor_unread: number;
+          forum_unread: number;
+          social_request_count: number;
+          mentorship_request_count: number;
+          unread_messages_total: number;
+          pending_matches_total: number;
+        }[];
+      };
+      get_realtime_profile: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string;
+          full_name: string;
+          nickname: string | null;
+          role: UserRole;
+          is_admin: boolean;
+        }[];
+      };
+      get_messages_overview: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      get_forum_overview: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      get_forum_threads_list: {
+        Args: { p_limit?: number };
+        Returns: Record<string, unknown> | null;
+      };
+      get_social_board_snapshot: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      get_matching_overview: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      admin_get_dashboard_snapshot: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      admin_get_users_snapshot: {
+        Args: { p_query?: string; p_limit?: number; p_offset?: number };
+        Returns: Record<string, unknown> | null;
+      };
+      admin_get_context: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      get_forum_category_detail: {
+        Args: { p_category_slug: string; p_tag_slug?: string; p_sort?: string };
+        Returns: Record<string, unknown> | null;
+      };
+      get_current_profile_edit: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      get_settings_profile: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      toggle_forum_reaction: {
+        Args: { p_target_type: string; p_target_id: string; p_reaction_type: string };
+        Returns: { active: boolean }[];
+      };
       admin_moderate_forum_content: {
         Args: { p_target_type: string; p_target_id: string; p_action: string };
         Returns: { ok: boolean; thread_id: string | null; deleted: boolean }[];

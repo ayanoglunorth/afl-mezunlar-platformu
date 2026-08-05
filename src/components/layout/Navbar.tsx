@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { useState, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from 'react';
 import { Gear } from '@phosphor-icons/react/dist/ssr';
 import { createClient } from '@/lib/supabase/client';
 import { getInitials } from '@/lib/utils';
@@ -45,6 +45,14 @@ export function Navbar() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [notice, setNotice] = useState('');
+  const mounted = useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
+
+  const showProfile = mounted && Boolean(profile);
+  const showAdminLink = mounted && Boolean(profile) && isPlatformAdmin;
 
   useEffect(() => {
     function handleOutsideClick(event: globalThis.MouseEvent) {
@@ -105,6 +113,7 @@ export function Navbar() {
             alt="AFL Logo"
             width={841}
             height={493}
+            loading="eager"
             className="h-10 sm:h-11 md:h-12 w-auto shrink-0 transition-transform duration-200 group-hover:scale-[0.97]"
           />
           <span className="flex min-w-0 flex-col justify-center leading-none">
@@ -128,74 +137,73 @@ export function Navbar() {
         </Link>
 
         <div className="hidden min-w-0 flex-1 items-center justify-end gap-4 lg:flex">
-          {profile && !loading && (
-            <div className="flex items-center gap-1 rounded-xl border border-transparent bg-transparent p-1">
-              {NAV_ITEMS.map((item) => {
-                const isActive = !item.disabled && (item.href === '/' ? pathname === '/' : pathname.startsWith(item.href));
+          <div className="flex items-center gap-1 rounded-xl border border-transparent bg-transparent p-1">
+            {NAV_ITEMS.map((item) => {
+              const isActive = !item.disabled && (item.href === '/' ? pathname === '/' : pathname.startsWith(item.href));
 
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.disabled ? '#' : item.href}
-                    onClick={item.disabled ? (event) => handleDisabledItem(event, item.disabledMessage) : undefined}
-                    aria-disabled={item.disabled}
-                    className={`group relative inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-[background-color,color,border-color] duration-200 focus-visible:ring-2 focus-visible:ring-brand-500/30 ${
-                      item.disabled
-                        ? 'cursor-help text-surface-400'
-                        : isActive
-                          ? 'bg-brand-50 text-brand-700'
-                          : 'text-surface-600 hover:bg-surface-100 hover:text-surface-900'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <span>{item.label}</span>
-                      {item.badge && !item.disabled && (
-                        <span className="absolute -right-3 -top-0.5 inline-flex h-3.5 items-center rounded-[4px] border border-brand-100 bg-brand-50 px-1 text-[8px] font-bold uppercase leading-none tracking-[0.04em] text-brand-700 shadow-[0_4px_10px_-8px_rgba(17,17,17,0.45)]">
-                          {item.badge}
-                        </span>
-                      )}
-                      {item.disabled && (
-                        <span className="inline-flex h-5 items-center self-center rounded-md border border-surface-200 bg-surface-50 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-surface-500">
-                          Yakında
-                        </span>
-                      )}
-                    </span>
-                    {item.href === '/mesajlar' && unreadMessages > 0 && (
-                      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
-                        {unreadMessages}
+              return (
+                <Link
+                  key={item.href}
+                  href={item.disabled ? '#' : item.href}
+                  onClick={item.disabled ? (event) => handleDisabledItem(event, item.disabledMessage) : undefined}
+                  aria-disabled={item.disabled}
+                  className={`group relative inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-[background-color,color,border-color] duration-200 focus-visible:ring-2 focus-visible:ring-brand-500/30 ${
+                    item.disabled
+                      ? 'cursor-help text-surface-400'
+                      : isActive
+                        ? 'bg-brand-50 text-brand-700'
+                        : 'text-surface-600 hover:bg-surface-100 hover:text-surface-900'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <span>{item.label}</span>
+                    {item.badge && !item.disabled && (
+                      <span className="absolute -right-3 -top-0.5 inline-flex h-3.5 items-center rounded-[4px] border border-brand-100 bg-brand-50 px-1 text-[8px] font-bold uppercase leading-none tracking-[0.04em] text-brand-700 shadow-[0_4px_10px_-8px_rgba(17,17,17,0.45)]">
+                        {item.badge}
                       </span>
-                    )}
-                    {item.href === '/eslesmeler' && pendingMatches > 0 && (
-                      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
-                        {pendingMatches}
-                      </span>
-                    )}
-                    {item.href === '/topluluk' && unreadNotifications > 0 && (
-                      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-5 text-white">{unreadNotifications}</span>
                     )}
                     {item.disabled && (
-                      <span className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-[17rem] rounded-xl border border-surface-200 bg-white px-3 py-2 text-left text-xs leading-5 text-surface-600 shadow-[0_16px_32px_-24px_rgba(17,17,17,0.45)] group-hover:block group-focus-visible:block">
-                        {item.disabledMessage || disabledFeatureMessage}
+                      <span className="inline-flex h-5 items-center self-center rounded-md border border-surface-200 bg-surface-50 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-surface-500">
+                        Yakında
                       </span>
                     )}
-                  </Link>
-                );
-              })}
-
-              {isPlatformAdmin && (
-                <Link
-                  href="/admin"
-                  className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium text-amber-600 outline-none transition-colors duration-200 hover:bg-amber-50 hover:text-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500/30"
-                >
-                  Yönetim Paneli
+                  </span>
+                  {showProfile && item.href === '/mesajlar' && unreadMessages > 0 && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
+                      {unreadMessages}
+                    </span>
+                  )}
+                  {showProfile && item.href === '/eslesmeler' && pendingMatches > 0 && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
+                      {pendingMatches}
+                    </span>
+                  )}
+                  {showProfile && item.href === '/topluluk' && unreadNotifications > 0 && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-5 text-white">{unreadNotifications}</span>
+                  )}
+                  {item.disabled && (
+                    <span className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-[17rem] rounded-xl border border-surface-200 bg-white px-3 py-2 text-left text-xs leading-5 text-surface-600 shadow-[0_16px_32px_-24px_rgba(17,17,17,0.45)] group-hover:block group-focus-visible:block">
+                      {item.disabledMessage || disabledFeatureMessage}
+                    </span>
+                  )}
                 </Link>
-              )}
-            </div>
-          )}
+              );
+            })}
 
-          {!loading && (
+            {showAdminLink && (
+              <Link
+                href="/admin"
+                className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium text-amber-600 outline-none transition-colors duration-200 hover:bg-amber-50 hover:text-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500/30"
+              >
+                Yönetim Paneli
+              </Link>
+            )}
+          </div>
+
+
+          {mounted && !loading && (
             <div className="flex items-center">
-              {profile ? (
+              {showProfile && profile ? (
                 <div ref={profileMenuRef} className="relative">
                   <button
                     type="button"
@@ -308,8 +316,7 @@ export function Navbar() {
       {mobileMenuOpen && (
         <div className="absolute top-[72px] left-0 right-0 border-b border-surface-200 bg-white shadow-[0_14px_30px_-26px_rgba(17,17,17,0.45)] lg:hidden">
           <div className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:px-6">
-            {profile && (
-              <div className="space-y-2 border-b border-surface-200 pb-4">
+            <div className="space-y-2 border-b border-surface-200 pb-4">
                 {NAV_ITEMS.map((item) => {
                   const isActive = !item.disabled && (item.href === '/' ? pathname === '/' : pathname.startsWith(item.href));
 
@@ -346,24 +353,24 @@ export function Navbar() {
                           </span>
                         )}
                       </span>
-                      {item.href === '/mesajlar' && unreadMessages > 0 && (
+                      {showProfile && item.href === '/mesajlar' && unreadMessages > 0 && (
                         <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
                           {unreadMessages}
                         </span>
                       )}
-                      {item.href === '/eslesmeler' && pendingMatches > 0 && (
+                      {showProfile && item.href === '/eslesmeler' && pendingMatches > 0 && (
                         <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold leading-5 text-white">
                           {pendingMatches}
                         </span>
                       )}
-                      {item.href === '/topluluk' && unreadNotifications > 0 && (
+                      {showProfile && item.href === '/topluluk' && unreadNotifications > 0 && (
                         <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-5 text-white">{unreadNotifications}</span>
                       )}
                     </Link>
                   );
                 })}
 
-                {isPlatformAdmin && (
+                {showAdminLink && (
                   <Link
                     href="/admin"
                     onClick={() => setMobileMenuOpen(false)}
@@ -372,11 +379,10 @@ export function Navbar() {
                     Yönetim Paneli
                   </Link>
                 )}
-              </div>
-            )}
+            </div>
 
             <div className="space-y-3">
-              {profile ? (
+              {showProfile && profile ? (
                 <div className="rounded-xl border border-surface-200 bg-surface-50 p-2">
                   <div className="flex min-h-11 items-center gap-3 rounded-lg px-2 text-sm font-medium text-surface-800">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-500/20 bg-brand-50">

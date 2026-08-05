@@ -51,6 +51,30 @@ type SocialRequestListItem = Match & {
   other_profile: Profile;
   request_note: string;
 };
+type MatchingOverviewPayload = {
+  currentUserId: string;
+  profile: Profile;
+  socialRequests?: SocialRequestListItem[];
+  mentorSeeker?: {
+    mentors?: Profile[];
+    requests?: RequestWithProfiles[];
+    activeMentorCounts?: Record<string, number>;
+  } | null;
+  alumni?: {
+    requests?: RequestWithProfiles[];
+  } | null;
+} | null;
+
+function isMissingMatchingOverviewRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_matching_overview')
+  );
+}
 
 function statusLabel(status: MentorshipRequest['status']) {
   const labels = {
@@ -101,6 +125,65 @@ export default function MatchingPage() {
 
   const loadData = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true);
+    const { data: overviewData, error: overviewError } = await supabase.rpc('get_matching_overview');
+    if (!overviewError && overviewData) {
+      const overview = overviewData as MatchingOverviewPayload;
+      if (!overview?.profile) {
+        setLoading(false);
+        return;
+      }
+
+      const currentProfile = sanitizeProfile(overview.profile, PROFILE_CATALOGS);
+      setProfile(currentProfile);
+      setTargetDepartments(currentProfile.target_departments || []);
+      setTargetUniversities(currentProfile.target_universities || []);
+      setExpectations(currentProfile.mentorship_expectations || []);
+      setSocialRequests((overview.socialRequests || []).map((request) => ({
+        ...request,
+        other_profile: sanitizeProfile(request.other_profile, PROFILE_CATALOGS),
+      })).filter((item) => item.other_profile));
+
+      if (isMentorSeeker(currentProfile)) {
+        const activeCounts = new Map<string, number>(
+          Object.entries(overview.mentorSeeker?.activeMentorCounts || {}),
+        );
+        const cleanedMentors = (overview.mentorSeeker?.mentors || [])
+          .map((mentor) => sanitizeProfile(mentor, PROFILE_CATALOGS))
+          .filter(isMentorProfile);
+        setRecommendations(generateMentorshipRecommendations(currentProfile, cleanedMentors, activeCounts));
+        setRequests((overview.mentorSeeker?.requests || []) as RequestWithProfiles[]);
+      } else if (currentProfile.role === 'alumni') {
+        const nextRequests = (overview.alumni?.requests || []).map((request) => ({
+          ...request,
+          student_profile: request.student_profile ? sanitizeProfile(request.student_profile, PROFILE_CATALOGS) : undefined,
+        }));
+        const pendingRequestIds = nextRequests
+          .filter((request) => request.status === 'pending')
+          .map((request) => request.id);
+        if (pendingRequestIds.length > 0) {
+          void fetch('/api/notifications/cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sourceIds: pendingRequestIds }),
+          });
+        }
+        setRecommendations([]);
+        setRequests(nextRequests);
+      } else {
+        setRecommendations([]);
+        setRequests([]);
+      }
+
+      setLoading(false);
+      return;
+    }
+
+    if (overviewError && !isMissingMatchingOverviewRpc(overviewError)) {
+      setNotice({ type: 'error', message: overviewError.message });
+      setLoading(false);
+      return;
+    }
+
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       setLoading(false);

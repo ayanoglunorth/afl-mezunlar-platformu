@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import type { ForumCategory, ForumReactionTargetType, ForumReactionType, ForumReportReason, Profile } from '@/types/database';
 
-type VerifiedForumUser = Pick<Profile, 'id' | 'full_name' | 'role' | 'is_verified'>;
+type VerifiedForumUser = Pick<Profile, 'id' | 'role' | 'is_verified'>;
 
 const VALID_REACTIONS: ForumReactionType[] = ['like', 'heart', 'insightful', 'celebrate', 'thanks'];
 const VALID_REPORT_REASONS: ForumReportReason[] = ['spam', 'abuse', 'privacy', 'off_topic', 'other'];
@@ -53,8 +53,7 @@ function readIds(formData: FormData, key: string) {
   );
 }
 
-async function requireVerifiedForumUser() {
-  const supabase = await createClient();
+async function requireVerifiedForumUserForClient(supabase: Awaited<ReturnType<typeof createClient>>) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -65,7 +64,7 @@ async function requireVerifiedForumUser() {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('id, full_name, role, is_verified')
+    .select('id, role, is_verified')
     .eq('id', user.id)
     .single();
 
@@ -73,12 +72,29 @@ async function requireVerifiedForumUser() {
     throw new Error('Topluluk yalnızca doğrulanmış platform kullanıcılarına açıktır.');
   }
 
-  return { supabase, user: profile as VerifiedForumUser };
+  return profile as VerifiedForumUser;
+}
+
+async function requireVerifiedForumUser() {
+  const supabase = await createClient();
+  const user = await requireVerifiedForumUserForClient(supabase);
+  return { supabase, user };
 }
 
 async function isPlatformAdmin(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
   const { data } = await supabase.rpc('is_platform_admin', { p_user_id: userId });
   return Boolean(data);
+}
+
+function isMissingRpcError(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.toggle_forum_reaction')
+  );
 }
 
 function readBoolean(formData: FormData, key: string) {
@@ -286,13 +302,32 @@ export async function toggleForumReaction(input: {
   targetId: string;
   reactionType: ForumReactionType;
 }) {
-  const { supabase, user } = await requireVerifiedForumUser();
+  const supabase = await createClient();
 
   if (!VALID_REACTIONS.includes(input.reactionType)) {
     throw new Error('Geçersiz reaksiyon.');
   }
 
   const targetColumn = input.targetType === 'thread' ? 'target_thread_id' : 'target_post_id';
+  const { data: rpcData, error: rpcError } = await supabase
+    .rpc('toggle_forum_reaction', {
+      p_target_type: input.targetType,
+      p_target_id: input.targetId,
+      p_reaction_type: input.reactionType,
+    })
+    .single();
+  const rpcResult = rpcData as { active?: boolean } | null;
+  const shouldFallback = isMissingRpcError(rpcError);
+
+  if (!rpcError && typeof rpcResult?.active === 'boolean') {
+    return { active: rpcResult.active };
+  }
+
+  if (!shouldFallback) {
+    throw new Error(rpcError?.message || 'İfade güncellenemedi.');
+  }
+
+  const user = await requireVerifiedForumUserForClient(supabase);
   const { data: existing } = await supabase
     .from('forum_reactions')
     .select('id')
@@ -315,13 +350,7 @@ export async function toggleForumReaction(input: {
     if (error) throw new Error('İfade bırakılamadı.');
   }
 
-  const { count } = await supabase
-    .from('forum_reactions')
-    .select('id', { count: 'exact', head: true })
-    .eq(targetColumn, input.targetId);
-
   return {
-    reactionCount: count ?? 0,
     active: !existing,
   };
 }

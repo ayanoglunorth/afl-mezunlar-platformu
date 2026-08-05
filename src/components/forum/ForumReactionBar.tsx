@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Confetti, HandsClapping, Heart, Lightbulb, ThumbsUp } from '@phosphor-icons/react';
 import { getForumReactionPeople, toggleForumReaction } from '@/app/(main)/topluluk/actions';
@@ -15,26 +15,36 @@ const REACTIONS: { type: ForumReactionType; label: string; Icon: typeof ThumbsUp
   { type: 'thanks', label: 'Teşekkür', Icon: HandsClapping },
 ];
 
+type ReactionPerson = Pick<Profile, 'id' | 'full_name' | 'role'>;
+
 type Props = {
   targetType: ForumReactionTargetType;
   targetId: string;
   counts: Partial<Record<ForumReactionType, number>>;
   activeReactions: ForumReactionType[];
+  peopleByReaction?: Partial<Record<ForumReactionType, ReactionPerson[]>>;
   compact?: boolean;
 };
 
-type ReactionPerson = Pick<Profile, 'id' | 'full_name' | 'role'>;
-
-export function ForumReactionBar({ targetType, targetId, counts, activeReactions, compact = false }: Props) {
+export function ForumReactionBar({
+  targetType,
+  targetId,
+  counts,
+  activeReactions,
+  peopleByReaction,
+  compact = false,
+}: Props) {
   const [localCounts, setLocalCounts] = useState(counts);
   const [active, setActive] = useState(new Set(activeReactions));
   const [selected, setSelected] = useState<ForumReactionType | null>(null);
   const [people, setPeople] = useState<ReactionPerson[]>([]);
   const [peopleError, setPeopleError] = useState('');
-  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
+  const [peopleLoading, setPeopleLoading] = useState(false);
+  const [popoverStyle, setPopoverStyle] = useState<CSSProperties>({});
   const [isPending, startTransition] = useTransition();
   const barRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const preparedPeople = useMemo(() => peopleByReaction || {}, [peopleByReaction]);
 
   useEffect(() => {
     const close = (event: MouseEvent) => {
@@ -54,11 +64,25 @@ export function ForumReactionBar({ targetType, targetId, counts, activeReactions
   useEffect(() => {
     if (!selected) return;
     const close = () => setSelected(null);
+    const closeOnPageScroll = (event: Event) => {
+      const target = event.target;
+      if (
+        target instanceof Node
+        && (
+          popoverRef.current?.contains(target)
+          || barRef.current?.contains(target)
+        )
+      ) {
+        return;
+      }
+      setSelected(null);
+    };
+
     window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', closeOnPageScroll, true);
     return () => {
       window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', closeOnPageScroll, true);
     };
   }, [selected]);
 
@@ -99,16 +123,28 @@ export function ForumReactionBar({ targetType, targetId, counts, activeReactions
     const width = Math.min(256, window.innerWidth - 24);
     const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12);
     const top = Math.min(rect.bottom + 8, window.innerHeight - 120);
+    const readyPeople = preparedPeople[type];
+
     setPopoverStyle({ left, top, width });
     setSelected(type);
     setPeopleError('');
 
+    if (readyPeople) {
+      setPeople(readyPeople);
+      setPeopleLoading(false);
+      return;
+    }
+
+    setPeople([]);
+    setPeopleLoading(true);
     startTransition(async () => {
       try {
         setPeople((await getForumReactionPeople({ targetType, targetId, reactionType: type })) as ReactionPerson[]);
       } catch (reason) {
         setPeople([]);
         setPeopleError(reason instanceof Error ? reason.message : 'Liste alınamadı.');
+      } finally {
+        setPeopleLoading(false);
       }
     });
   }
@@ -159,11 +195,11 @@ export function ForumReactionBar({ targetType, targetId, counts, activeReactions
                 aria-label={`${label} ifadesini bırakanlar`}
               >
                 <p className="text-xs font-bold text-surface-900">{label} bırakanlar</p>
-                {isPending && <p className="mt-2 text-xs text-surface-500">Yükleniyor…</p>}
-                {!isPending && peopleError && <p role="alert" className="mt-2 text-xs text-red-700">{peopleError}</p>}
-                {!isPending && !peopleError && people.length === 0 && <p className="mt-2 text-xs text-surface-500">Liste boş.</p>}
-                {!isPending && people.length > 0 && (
-                  <div className="mt-2 max-h-48 space-y-1 overflow-y-auto">
+                {peopleLoading && <p className="mt-2 text-xs text-surface-500">Yükleniyor...</p>}
+                {!peopleLoading && peopleError && <p role="alert" className="mt-2 text-xs text-red-700">{peopleError}</p>}
+                {!peopleLoading && !peopleError && people.length === 0 && <p className="mt-2 text-xs text-surface-500">Liste boş.</p>}
+                {!peopleLoading && people.length > 0 && (
+                  <div className="mt-2 max-h-48 overscroll-contain space-y-1 overflow-y-auto">
                     {people.map((person) => (
                       <div key={person.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
                         <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-50 text-[10px] font-bold text-brand-700">

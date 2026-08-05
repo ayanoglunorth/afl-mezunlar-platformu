@@ -27,8 +27,67 @@ type ThreadPageProps = {
 };
 
 type ThreadAuthor = Pick<Profile, 'id' | 'full_name' | 'role'>;
+type ReactionRow = Pick<ForumReaction, 'user_id' | 'target_thread_id' | 'target_post_id' | 'reaction_type'>;
 
 const REACTION_TYPES: ForumReactionType[] = ['like', 'heart', 'insightful', 'celebrate', 'thanks'];
+
+type ThreadDetailPayload = {
+  thread: ForumThread | null;
+  category: ForumCategory | null;
+  author: ThreadAuthor | null;
+  tags: ForumTag[];
+  posts: ForumPost[];
+  postAuthors: ThreadAuthor[];
+  reactionAuthors?: ThreadAuthor[];
+  reactions: ReactionRow[];
+  mentions: ForumMentionDisplay[];
+  isAdmin: boolean;
+};
+
+type LoadedThreadDetail = {
+  thread: ForumThread;
+  category: ForumCategory | null;
+  author: ThreadAuthor | null;
+  tags: ForumTag[];
+  posts: ForumPostWithAuthor[];
+  reactionAuthors: ThreadAuthor[];
+  reactions: ReactionRow[];
+  mentions: ForumMentionDisplay[];
+  isAdmin: boolean;
+};
+
+function isMissingThreadDetailRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_forum_thread_detail')
+  );
+}
+
+function normalizeThreadDetailPayload(payload: ThreadDetailPayload): LoadedThreadDetail | null {
+  if (!payload.thread) return null;
+
+  const postAuthorById = new Map((payload.postAuthors || []).map((postAuthor) => [postAuthor.id, postAuthor]));
+  const posts = (payload.posts || []).map((post) => ({
+    ...post,
+    author: post.author_id ? postAuthorById.get(post.author_id) || null : null,
+  })) as ForumPostWithAuthor[];
+
+  return {
+    thread: payload.thread,
+    category: payload.category,
+    author: payload.author,
+    tags: payload.tags || [],
+    posts,
+    reactionAuthors: payload.reactionAuthors || [],
+    reactions: payload.reactions || [],
+    mentions: payload.mentions || [],
+    isAdmin: Boolean(payload.isAdmin),
+  };
+}
 
 const roleLabel = (role?: string) => {
   if (role === 'admin') return 'Yönetici';
@@ -37,7 +96,7 @@ const roleLabel = (role?: string) => {
   return 'Öğrenci';
 };
 
-function getReactionCounts(reactions: ForumReaction[], targetType: 'thread' | 'post', targetId: string) {
+function getReactionCounts(reactions: ReactionRow[], targetType: 'thread' | 'post', targetId: string) {
   return REACTION_TYPES.reduce<Partial<Record<ForumReactionType, number>>>((counts, type) => {
     counts[type] = reactions.filter((reaction) => (
       reaction.reaction_type === type
@@ -47,13 +106,36 @@ function getReactionCounts(reactions: ForumReaction[], targetType: 'thread' | 'p
   }, {});
 }
 
-function getActiveReactions(reactions: ForumReaction[], targetType: 'thread' | 'post', targetId: string, userId: string) {
+function getActiveReactions(reactions: ReactionRow[], targetType: 'thread' | 'post', targetId: string, userId: string) {
   return reactions
     .filter((reaction) => (
       reaction.user_id === userId
       && (targetType === 'thread' ? reaction.target_thread_id === targetId : reaction.target_post_id === targetId)
     ))
     .map((reaction) => reaction.reaction_type);
+}
+
+function getReactionPeopleByType(
+  reactions: ReactionRow[],
+  reactionAuthors: ThreadAuthor[],
+  targetType: 'thread' | 'post',
+  targetId: string,
+) {
+  const authorById = new Map(reactionAuthors.map((authorItem) => [authorItem.id, authorItem]));
+  return REACTION_TYPES.reduce<Partial<Record<ForumReactionType, ThreadAuthor[]>>>((peopleByType, type) => {
+    const seen = new Set<string>();
+    peopleByType[type] = reactions.flatMap((reaction) => {
+      const matchesTarget = targetType === 'thread'
+        ? reaction.target_thread_id === targetId
+        : reaction.target_post_id === targetId;
+      if (!matchesTarget || reaction.reaction_type !== type || seen.has(reaction.user_id)) return [];
+      const authorItem = authorById.get(reaction.user_id);
+      if (!authorItem) return [];
+      seen.add(reaction.user_id);
+      return [authorItem];
+    });
+    return peopleByType;
+  }, {});
 }
 
 function AdminThreadControls({ thread, isAdmin }: { thread: ForumThread; isAdmin: boolean }) {
@@ -177,6 +259,7 @@ function PostCard({
   post,
   threadId,
   reactions,
+  reactionAuthors,
   userId,
   isAdmin,
   replies = [],
@@ -185,7 +268,8 @@ function PostCard({
 }: {
   post: ForumPostWithAuthor;
   threadId: string;
-  reactions: ForumReaction[];
+  reactions: ReactionRow[];
+  reactionAuthors: ThreadAuthor[];
   userId: string;
   isAdmin: boolean;
   replies?: ForumPostWithAuthor[];
@@ -232,6 +316,7 @@ function PostCard({
               targetId={post.id}
               counts={getReactionCounts(reactions, 'post', post.id)}
               activeReactions={getActiveReactions(reactions, 'post', post.id, userId)}
+              peopleByReaction={getReactionPeopleByType(reactions, reactionAuthors, 'post', post.id)}
               compact
             />
             {!locked && post.status !== 'archived' && <ForumReplyForm threadId={threadId} parentPostId={post.id} compact />}
@@ -245,6 +330,7 @@ function PostCard({
                   post={reply}
                   threadId={threadId}
                   reactions={reactions}
+                  reactionAuthors={reactionAuthors}
                   userId={userId}
                   isAdmin={isAdmin}
                   locked={locked}
@@ -259,24 +345,24 @@ function PostCard({
   );
 }
 
-export default async function ThreadPage({ params }: ThreadPageProps) {
-  const { threadId } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) notFound();
-
+async function loadThreadDetailFallback({
+  supabase,
+  userId,
+  threadId,
+}: {
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  userId: string;
+  threadId: string;
+}): Promise<LoadedThreadDetail | null> {
   const [
     { data: threadData },
     { data: isAdminData },
   ] = await Promise.all([
     supabase.from('forum_threads_public').select('*').eq('id', threadId).single(),
-    supabase.rpc('is_platform_admin', { p_user_id: user.id }),
+    supabase.rpc('is_platform_admin', { p_user_id: userId }),
   ]);
 
-  if (!threadData) notFound();
+  if (!threadData) return null;
 
   let thread = threadData as ForumThread;
   const isAdmin = Boolean(isAdminData);
@@ -302,36 +388,83 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
     supabase.from('forum_posts_public').select('*').eq('thread_id', thread.id).order('created_at', { ascending: true }),
     supabase
       .from('forum_reactions')
-      .select('*')
+      .select('user_id, target_thread_id, target_post_id, reaction_type')
       .or(`target_thread_id.eq.${thread.id}`),
     supabase
       .rpc('get_forum_public_mentions', { p_thread_id: thread.id }),
   ]);
 
-  const category = categoryData as ForumCategory | null;
-  const author = authorData as ThreadAuthor | null;
   const tagIds = (threadTagsData || []).map((row: { tag_id: string }) => row.tag_id);
   const [{ data: tagsData }, { data: postReactionsData }] = await Promise.all([
     tagIds.length
       ? supabase.from('forum_tags').select('*').in('id', tagIds)
       : Promise.resolve({ data: [] }),
     postsData?.length
-      ? supabase.from('forum_reactions').select('*').in('target_post_id', postsData.map((post: ForumPost) => post.id))
+      ? supabase.from('forum_reactions').select('user_id, target_thread_id, target_post_id, reaction_type').in('target_post_id', postsData.map((post: ForumPost) => post.id))
       : Promise.resolve({ data: [] }),
   ]);
 
   const allPosts = (postsData || []) as ForumPost[];
-  const posts = (isAdmin ? allPosts : allPosts.filter((post) => post.status !== 'archived' && !post.is_hidden)) as ForumPost[];
-  const postAuthorIds = Array.from(new Set(posts.map((post) => post.author_id).filter(Boolean)));
-  const { data: postAuthorsData } = postAuthorIds.length
-    ? await supabase.from('profiles').select('id, full_name, role').in('id', postAuthorIds)
+  const visiblePosts = (isAdmin ? allPosts : allPosts.filter((post) => post.status !== 'archived' && !post.is_hidden)) as ForumPost[];
+  const postAuthorIds = Array.from(new Set(visiblePosts.map((post) => post.author_id).filter(Boolean)));
+  const allReactions = [
+    ...((threadReactionsData || []) as ReactionRow[]),
+    ...((postReactionsData || []) as ReactionRow[]),
+  ];
+  const reactionAuthorIds = Array.from(new Set(allReactions.map((reaction) => reaction.user_id).filter(Boolean)));
+  const profileIds = Array.from(new Set([...postAuthorIds, ...reactionAuthorIds]));
+  const { data: profileRows } = profileIds.length
+    ? await supabase.from('profiles').select('id, full_name, role').in('id', profileIds)
     : { data: [] };
+  const profiles = (profileRows || []) as ThreadAuthor[];
+  const reactionAuthorIdSet = new Set(reactionAuthorIds);
 
-  const postAuthorById = new Map(((postAuthorsData || []) as ThreadAuthor[]).map((postAuthor) => [postAuthor.id, postAuthor]));
-  const enrichedPosts = posts.map((post) => ({
-    ...post,
-    author: post.author_id ? postAuthorById.get(post.author_id) || null : null,
-  })) as ForumPostWithAuthor[];
+  return normalizeThreadDetailPayload({
+    thread,
+    category: categoryData as ForumCategory | null,
+    author: authorData as ThreadAuthor | null,
+    tags: (tagsData || []) as ForumTag[],
+    posts: visiblePosts,
+    postAuthors: profiles.filter((profile) => postAuthorIds.includes(profile.id)),
+    reactionAuthors: profiles.filter((profile) => reactionAuthorIdSet.has(profile.id)),
+    reactions: allReactions,
+    mentions: (mentionsData || []) as ForumMentionDisplay[],
+    isAdmin,
+  });
+}
+
+export default async function ThreadPage({ params }: ThreadPageProps) {
+  const { threadId } = await params;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) notFound();
+
+  const { data: rpcData, error: rpcError } = await supabase.rpc('get_forum_thread_detail', { p_thread_id: threadId });
+
+  const detail = rpcError && isMissingThreadDetailRpc(rpcError)
+    ? await loadThreadDetailFallback({ supabase, userId: user.id, threadId })
+    : normalizeThreadDetailPayload((rpcData || { thread: null }) as ThreadDetailPayload);
+
+  if (rpcError && !isMissingThreadDetailRpc(rpcError)) {
+    throw new Error(rpcError.message || 'Konu detaylari alinamadi.');
+  }
+
+  if (!detail) notFound();
+
+  const {
+    thread,
+    category,
+    author,
+    tags,
+    posts: enrichedPosts,
+    reactionAuthors,
+    reactions,
+    mentions,
+    isAdmin,
+  } = detail;
   const topLevelPosts = enrichedPosts.filter((post) => !post.parent_post_id);
   const repliesByParent = new Map<string, ForumPostWithAuthor[]>();
   enrichedPosts.filter((post) => post.parent_post_id).forEach((post) => {
@@ -339,14 +472,9 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
     repliesByParent.set(parentId, [...(repliesByParent.get(parentId) || []), post]);
   });
 
-  const reactions = [
-    ...((threadReactionsData || []) as ForumReaction[]),
-    ...((postReactionsData || []) as ForumReaction[]),
-  ];
-  const tags = (tagsData || []) as ForumTag[];
   const threadMentions: ForumMentionDisplay[] = [];
   const mentionsByPostId = new Map<string, ForumMentionDisplay[]>();
-  ((mentionsData || []) as ForumMentionDisplay[]).forEach((profile) => {
+  mentions.forEach((profile) => {
     if (!profile.post_id) {
       threadMentions.push(profile);
       return;
@@ -412,6 +540,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
                 targetId={thread.id}
                 counts={getReactionCounts(reactions, 'thread', thread.id)}
                 activeReactions={getActiveReactions(reactions, 'thread', thread.id, user.id)}
+                peopleByReaction={getReactionPeopleByType(reactions, reactionAuthors, 'thread', thread.id)}
               />
               <div className="flex items-center gap-1">
                 {thread.can_edit && (
@@ -449,6 +578,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
                 post={post}
                 threadId={thread.id}
                 reactions={reactions}
+                reactionAuthors={reactionAuthors}
                 userId={user.id}
                 isAdmin={isAdmin}
                 replies={repliesByParent.get(post.id) || []}

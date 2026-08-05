@@ -50,6 +50,41 @@ const PROFILE_CATALOGS = {
   studentGrades: STUDENT_GRADES,
   alumniTopics: ALUMNI_TOPICS_LIST,
 };
+const PROFILE_SELECT = [
+  'id',
+  'full_name',
+  'nickname',
+  'role',
+  'university',
+  'department',
+  'field_of_study',
+  'bio',
+  'current_grade',
+  'target_field',
+  'target_departments',
+  'target_universities',
+  'mentorship_expectations',
+  'education_status',
+  'is_working',
+  'company_name',
+  'company_logo',
+  'work_title',
+  'linkedin_url',
+  'mentorship_availability',
+  'mentorship_topics',
+  'is_verified',
+].join(', ');
+
+function isMissingCurrentProfileEditRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_current_profile_edit')
+  );
+}
 
 function FieldGroup({
   title,
@@ -212,17 +247,31 @@ export default function ProfilePage() {
 
   useEffect(() => {
     async function loadProfile() {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        setLoading(false);
-        return;
-      }
+      let data: Partial<Profile> | null = null;
+      const { data: rpcData, error: rpcError } = await supabase.rpc('get_current_profile_edit');
 
-      const { data } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single();
+      if (!rpcError && rpcData) {
+        data = rpcData as Partial<Profile>;
+      } else {
+        if (rpcError && !isMissingCurrentProfileEditRpc(rpcError)) {
+          setNotice({ type: 'error', message: rpcError.message });
+          setLoading(false);
+          return;
+        }
+
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+          setLoading(false);
+          return;
+        }
+
+        const fallback = await supabase
+          .from('profiles')
+          .select(PROFILE_SELECT)
+          .eq('id', user.id)
+          .single();
+        data = fallback.data as Partial<Profile> | null;
+      }
 
       if (data) {
         const cleanedProfile = sanitizeProfile(data as Profile, PROFILE_CATALOGS);

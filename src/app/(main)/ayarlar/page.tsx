@@ -15,14 +15,26 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import type { Profile } from '@/types/database';
 import { ROLE_LABELS } from '@/lib/utils';
-import { sanitizeProfile } from '@/lib/turkish-text';
 import { SiteNotice } from '@/components/ui/SiteNotice';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+
+type SettingsProfile = Pick<Profile, 'id' | 'nickname' | 'role' | 'is_profile_complete'>;
 
 type Notice = {
   type: 'success' | 'error';
   message: string;
 } | null;
+
+function isMissingSettingsProfileRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_settings_profile')
+  );
+}
 
 const ROLE_TEXT: Record<string, string> = {
   student: 'Öğrenci',
@@ -70,7 +82,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 export default function SettingsPage() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<SettingsProfile | null>(null);
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(true);
   const [resetLoading, setResetLoading] = useState(false);
@@ -90,9 +102,15 @@ export default function SettingsPage() {
 
   useEffect(() => {
     async function loadSettings() {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const [
+        {
+          data: { user },
+        },
+        { data: rpcProfile, error: rpcError },
+      ] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase.rpc('get_settings_profile'),
+      ]);
 
       if (!user) {
         router.replace('/giris');
@@ -102,9 +120,24 @@ export default function SettingsPage() {
       setEmail(user.email || '');
       setNewEmail(user.email || '');
 
-      const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
+      let data = rpcProfile as SettingsProfile | null;
+      if (rpcError && !isMissingSettingsProfileRpc(rpcError)) {
+        setNotice({ type: 'error', message: rpcError.message });
+        setLoading(false);
+        return;
+      }
+
+      if (!data) {
+        const fallback = await supabase
+          .from('profiles')
+          .select('id, nickname, role, is_profile_complete')
+          .eq('id', user.id)
+          .single();
+        data = fallback.data as SettingsProfile | null;
+      }
+
       if (data) {
-        setProfile(sanitizeProfile(data as Profile));
+        setProfile(data);
       }
 
       setLoading(false);

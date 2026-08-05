@@ -33,6 +33,7 @@ export async function updateSession(request: NextRequest) {
     '/kvkk',
   ];
   const isPublicRoute = publicRoutes.some(route => pathname === route || pathname.startsWith('/auth/') || pathname.startsWith('/opengraph-image'));
+  const isFetchServerAction = request.method === 'POST' && Boolean(request.headers.get('next-action'));
 
   if (isPublicRoute && !isAuthRoute) {
     return supabaseResponse;
@@ -61,51 +62,52 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = typeof claimsData?.claims?.sub === 'string' ? claimsData.claims.sub : null;
 
-  if (!user && !isPublicRoute) {
+  if (!userId && !isPublicRoute) {
     const url = request.nextUrl.clone();
     url.pathname = '/giris';
     return NextResponse.redirect(url);
   }
 
   // Redirect authenticated users away from auth pages
-  if (user && (pathname === '/giris' || pathname === '/kayit' || pathname === '/email-dogrulama')) {
+  if (userId && (pathname === '/giris' || pathname === '/kayit' || pathname === '/email-dogrulama')) {
     const url = request.nextUrl.clone();
     url.pathname = '/';
     return NextResponse.redirect(url);
   }
 
-  const isPageRoute = !pathname.startsWith('/api/');
-  if (user && isPageRoute && pathname !== '/onay-bekliyor' && !pathname.startsWith('/auth/')) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role, is_verified')
-      .eq('id', user.id)
-      .single();
-
-    if (profile?.role === 'alumni' && !profile.is_verified) {
-      const url = request.nextUrl.clone();
-      url.pathname = '/onay-bekliyor';
-      return NextResponse.redirect(url);
-    }
-  }
-
   // Admin route protection
-  if (pathname.startsWith('/admin')) {
-    if (!user) {
+  if (pathname.startsWith('/admin') && !isFetchServerAction) {
+    if (!userId) {
       const url = request.nextUrl.clone();
       url.pathname = '/giris';
       return NextResponse.redirect(url);
     }
 
-    const { data: isAdmin } = await supabase.rpc('is_platform_admin', { p_user_id: user.id });
+    const { data: isAdmin } = await supabase.rpc('is_platform_admin', { p_user_id: userId });
 
     if (!isAdmin) {
       const url = request.nextUrl.clone();
       url.pathname = '/';
+      return NextResponse.redirect(url);
+    }
+
+    return supabaseResponse;
+  }
+
+  const isPageRoute = !pathname.startsWith('/api/');
+  if (userId && isPageRoute && !isFetchServerAction && pathname !== '/onay-bekliyor' && !pathname.startsWith('/auth/')) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role, is_verified')
+      .eq('id', userId)
+      .single();
+
+    if (profile?.role === 'alumni' && !profile.is_verified) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/onay-bekliyor';
       return NextResponse.redirect(url);
     }
   }

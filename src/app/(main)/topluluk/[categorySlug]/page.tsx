@@ -6,7 +6,7 @@ import { NewThreadPanel } from '@/components/forum/NewThreadPanel';
 import { ForumPrivacyToggle } from '@/components/forum/ForumPrivacyProvider';
 import { createForumThreadPreview } from '@/lib/forum';
 import { getInitials, timeAgo } from '@/lib/utils';
-import type { ForumCategory, ForumReaction, ForumTag, ForumThread, Profile } from '@/types/database';
+import type { ForumCategory, ForumTag, ForumThread, Profile } from '@/types/database';
 
 type CategoryPageProps = {
   params: Promise<{ categorySlug: string }>;
@@ -16,6 +16,14 @@ type CategoryPageProps = {
 type EnrichedThread = ForumThread & {
   author: Pick<Profile, 'id' | 'full_name' | 'role'> | null;
   tags: ForumTag[];
+};
+
+type CategoryDetailPayload = {
+  currentUserId?: string | null;
+  category?: ForumCategory | null;
+  categories?: ForumCategory[];
+  tags?: ForumTag[];
+  threads?: EnrichedThread[];
 };
 
 const SORTS = [
@@ -37,88 +45,114 @@ function sortThreads(threads: EnrichedThread[], sort: string) {
   return threads;
 }
 
+function isMissingCategoryDetailRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_forum_category_detail')
+  );
+}
+
 export default async function CategoryPage({ params, searchParams }: CategoryPageProps) {
   const { categorySlug } = await params;
   const { tag = '', sort = 'latest' } = await searchParams;
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const currentUserId = user?.id;
+  const { data: rpcData, error: rpcError } = await supabase.rpc('get_forum_category_detail', {
+    p_category_slug: categorySlug,
+    p_tag_slug: tag,
+    p_sort: sort,
+  });
 
-  const { data: categoryData } = await supabase
-    .from('forum_categories')
-    .select('*')
-    .eq('slug', categorySlug)
-    .eq('is_active', true)
-    .single();
+  let currentUserId = null as string | null;
+  let category: ForumCategory | null = null;
+  let allCategories: ForumCategory[] = [];
+  let tags: ForumTag[] = [];
+  let enrichedThreads: EnrichedThread[] = [];
 
-  if (!categoryData) notFound();
+  if (!rpcError && rpcData) {
+    const payload = rpcData as CategoryDetailPayload;
+    currentUserId = payload.currentUserId || null;
+    category = payload.category || null;
+    allCategories = Array.isArray(payload.categories) ? payload.categories : [];
+    tags = Array.isArray(payload.tags) ? payload.tags : [];
+    enrichedThreads = Array.isArray(payload.threads) ? payload.threads : [];
+  } else {
+    if (rpcError && !isMissingCategoryDetailRpc(rpcError)) {
+      throw rpcError;
+    }
 
-  const category = categoryData as ForumCategory;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    currentUserId = user?.id || null;
 
-  const [
-    { data: allCategoriesData },
-    { data: tagsData },
-    { data: threadsData },
-  ] = await Promise.all([
-    supabase.from('forum_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
-    supabase.from('forum_tags').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
-    supabase
-      .from('forum_threads_public')
+    const { data: categoryData } = await supabase
+      .from('forum_categories')
       .select('*')
-      .eq('category_id', category.id)
-      .eq('status', 'open')
-      .eq('is_hidden', false)
-      .order('is_pinned', { ascending: false })
-      .order('last_activity_at', { ascending: false }),
-  ]);
+      .eq('slug', categorySlug)
+      .eq('is_active', true)
+      .single();
 
-  const allCategories = (allCategoriesData || []) as ForumCategory[];
-  const tags = (tagsData || []) as ForumTag[];
+    category = categoryData as ForumCategory | null;
+    if (!category) notFound();
+
+    const [
+      { data: allCategoriesData },
+      { data: tagsData },
+      { data: threadsData },
+    ] = await Promise.all([
+      supabase.from('forum_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+      supabase.from('forum_tags').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+      supabase
+        .from('forum_threads_public')
+        .select('*')
+        .eq('category_id', category.id)
+        .eq('status', 'open')
+        .eq('is_hidden', false)
+        .order('is_pinned', { ascending: false })
+        .order('last_activity_at', { ascending: false }),
+    ]);
+
+    allCategories = (allCategoriesData || []) as ForumCategory[];
+    tags = (tagsData || []) as ForumTag[];
+    const threads = (threadsData || []) as ForumThread[];
+    const threadIds = threads.map((thread) => thread.id);
+    const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id).filter(Boolean)));
+
+    const [
+      { data: authorsData },
+      { data: threadTagsData },
+    ] = await Promise.all([
+      authorIds.length
+        ? supabase.from('profiles').select('id, full_name, role').in('id', authorIds)
+        : Promise.resolve({ data: [] }),
+      threadIds.length
+        ? supabase.from('forum_thread_tags').select('thread_id, tag_id').in('thread_id', threadIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const authorById = new Map(((authorsData || []) as Pick<Profile, 'id' | 'full_name' | 'role'>[]).map((author) => [author.id, author]));
+    const tagById = new Map(tags.map((tagItem) => [tagItem.id, tagItem]));
+    const tagsByThread = new Map<string, ForumTag[]>();
+    (threadTagsData || []).forEach((row: { thread_id: string; tag_id: string }) => {
+      const tagItem = tagById.get(row.tag_id);
+      if (!tagItem) return;
+      tagsByThread.set(row.thread_id, [...(tagsByThread.get(row.thread_id) || []), tagItem]);
+    });
+
+    enrichedThreads = threads.map((thread) => ({
+      ...thread,
+      author: thread.author_id ? authorById.get(thread.author_id) || null : null,
+      tags: tagsByThread.get(thread.id) || [],
+    }));
+  }
+
+  if (!category) notFound();
+
   const categoryTags = tags.filter((tagItem) => !tagItem.category_id || tagItem.category_id === category.id);
-  const threads = (threadsData || []) as ForumThread[];
-  const threadIds = threads.map((thread) => thread.id);
-  const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id).filter(Boolean)));
-
-  const [
-    { data: authorsData },
-    { data: threadTagsData },
-    { data: reactionsData },
-  ] = await Promise.all([
-    authorIds.length
-      ? supabase.from('profiles').select('id, full_name, role').in('id', authorIds)
-      : Promise.resolve({ data: [] }),
-    threadIds.length
-      ? supabase.from('forum_thread_tags').select('thread_id, tag_id').in('thread_id', threadIds)
-      : Promise.resolve({ data: [] }),
-    threadIds.length
-      ? supabase.from('forum_reactions').select('*').in('target_thread_id', threadIds)
-      : Promise.resolve({ data: [] }),
-  ]);
-
-  const authorById = new Map(((authorsData || []) as Pick<Profile, 'id' | 'full_name' | 'role'>[]).map((author) => [author.id, author]));
-  const tagById = new Map(tags.map((tagItem) => [tagItem.id, tagItem]));
-  const tagsByThread = new Map<string, ForumTag[]>();
-  (threadTagsData || []).forEach((row: { thread_id: string; tag_id: string }) => {
-    const tagItem = tagById.get(row.tag_id);
-    if (!tagItem) return;
-    tagsByThread.set(row.thread_id, [...(tagsByThread.get(row.thread_id) || []), tagItem]);
-  });
-
-  const reactionTotals = new Map<string, number>();
-  ((reactionsData || []) as ForumReaction[]).forEach((reaction) => {
-    if (!reaction.target_thread_id) return;
-    reactionTotals.set(reaction.target_thread_id, (reactionTotals.get(reaction.target_thread_id) || 0) + 1);
-  });
-
-  const enrichedThreads = threads.map((thread) => ({
-    ...thread,
-    reaction_count: reactionTotals.get(thread.id) ?? thread.reaction_count,
-    author: thread.author_id ? authorById.get(thread.author_id) || null : null,
-    tags: tagsByThread.get(thread.id) || [],
-  }));
-
   const tagFilteredThreads = tag
     ? enrichedThreads.filter((thread) => thread.tags.some((tagItem) => tagItem.slug === tag))
     : enrichedThreads;
@@ -144,7 +178,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           <p className="mt-3 max-w-[72ch] text-base leading-7 text-surface-600">{category.description}</p>
           <div className="mt-5 flex flex-wrap gap-2">
             <span className="rounded-xl border border-surface-200 bg-surface-50 px-3 py-2 text-xs font-bold text-surface-700">{visibleThreads.length} konu</span>
-            <span className="rounded-xl border border-surface-200 bg-surface-50 px-3 py-2 text-xs font-bold text-surface-700">{threads.reduce((total, thread) => total + thread.comment_count, 0)} yanıt</span>
+            <span className="rounded-xl border border-surface-200 bg-surface-50 px-3 py-2 text-xs font-bold text-surface-700">{enrichedThreads.reduce((total, thread) => total + thread.comment_count, 0)} yanıt</span>
             {SORTS.map((item) => (
               <Link
                 key={item.key}
