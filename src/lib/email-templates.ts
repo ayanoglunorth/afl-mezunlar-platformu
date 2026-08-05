@@ -354,3 +354,46 @@ export function studentEncouragementHtml(
 
   return layout('Harekete Geç: Mentorunu Bul!', body);
 }
+
+/**
+ * 2026 mezunlarına özel 5 gün kala hatırlatma maili
+ */
+export function yksCountdownHtml(name: string, platformUrl: string): string {
+  const body = `
+          <h2 style="margin: 0 0 24px; font-size: 24px; font-weight: 700; color: #18181b; letter-spacing: -0.02em;">⏳ Son 5 Gün!</h2>
+          
+          <p style="font-size: 16px; color: #3f3f46; margin-bottom: 24px; line-height: 1.6;">Selam <strong>${escapeHtml(name)}</strong>,</p>
+          
+          <p style="font-size: 16px; color: #3f3f46; margin-bottom: 24px; line-height: 1.6;">Tercih maratonunun son düzlüğüne girdik :) Aklında hâlâ <em>"Acaba o kampüs nasıl?", "Bu bölüm gerçekten bana göre mi?"</em> gibi sorular varsa veya listeni bitirmeden önce ufak bir teyit almak istiyorsan, şimdi tam zamanı.</p>
+
+          <p style="font-size: 16px; color: #3f3f46; margin-bottom: 24px; line-height: 1.6;">Geleceğini şekillendirecek bu adımı atarken, cevapları Google'da arama. Şu an aklındaki o okulda okuyan AFL mezunlarına sor!</p>
+
+          <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 16px; padding: 24px; margin: 32px 0 16px; text-align: center;">
+            <h3 style="margin: 0 0 12px; font-size: 20px; font-weight: 800; color: #166534; letter-spacing: -0.01em;">💬 "Mesaj Atsam Rahatsız Eder miyim?" Deme!</h3>
+            <p style="margin: 0; font-size: 16px; color: #15803d; line-height: 1.6; font-weight: 500;">
+              Biz de tam senin olduğun yerdeydik. Buradaki herkes sırf <strong>sana yardım edebilmek için</strong> bekliyor. Hiç çekinmeden ilk mesajını at!
+            </p>
+          </div>
+
+          <div style="background-color: #faf5ff; border: 1px solid #e9d5ff; border-radius: 16px; padding: 20px; margin: 0 0 32px; text-align: center;">
+            <h3 style="margin: 0 0 8px; font-size: 18px; font-weight: 700; color: #6b21a8; letter-spacing: -0.01em;">👻 Ghostlanma Yok!</h3>
+            <p style="margin: 0; font-size: 15px; color: #7e22ce; line-height: 1.5; font-weight: 500;">
+              Eşleşme isteği yolladığın an mezunumuza anında e-posta bildirimi gidiyor. "Acaba mesajım görülmez mi?" diye endişe etmene gerek yok!
+            </p>
+          </div>
+
+          <div class="button-container" style="text-align: center;">
+            <a href="${escapeHtml(platformUrl)}" class="button" style="padding: 16px 32px; font-size: 16px; border-radius: 12px; display: inline-block;">👉 Mezunlara Soru Sor</a>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="footer">
+            <p>Sürecin çok güzel geçmesi dileğiyle!<br>
+            AFL Mezunlar Platformu Ekibi<br>
+            &copy; 2026 AFL Mezunlar Platformu.</p>
+          </div>`;
+
+  return layout('Tercihlerin Bitmesine Son 5 Gün Kaldı!', body);
+}
+
