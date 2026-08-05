@@ -397,3 +397,50 @@ export function yksCountdownHtml(name: string, platformUrl: string): string {
   return layout('Tercihlerin Bitmesine Son 5 Gün Kaldı!', body);
 }
 
+export function communityAnnouncementHtml(fullName: string, platformUrl: string) {
+  const body = `
+          <h2 style="margin-top: 0; color: #18181b; font-size: 24px; font-weight: 800; letter-spacing: -0.02em;">Merhaba ${escapeHtml(fullName)},</h2>
+          
+          <p style="font-size: 16px; color: #3f3f46; line-height: 1.6;">
+            AFL Mezunlar Platformu'nda nihayet beklenen özelliği hayata geçirdik: <strong>Topluluk Sekmesi açıldı!</strong> 🎉
+          </p>
+
+          <p style="font-size: 16px; color: #3f3f46; line-height: 1.6;">
+            Bugüne kadar sadece birebir eşleşme üzerinden mesajlaşabiliyordunuz. Artık 204 kişilik tüm AFL ağıyla aynı anda konuşabileceğin, fikir alışverişinde bulunabileceğin ortak bir alanımız var.
+          </p>
+
+          <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 16px; padding: 24px; margin: 32px 0 16px; text-align: left;">
+            <h3 style="margin: 0 0 12px; font-size: 18px; font-weight: 700; color: #1d4ed8; letter-spacing: -0.01em;">Neler Konuşuyoruz?</h3>
+            <ul style="margin: 0; font-size: 15px; color: #1e3a8a; line-height: 1.6; font-weight: 500; padding-left: 20px;">
+              <li style="margin-bottom: 8px;">🎓 Üniversite tercihleri ve bölüm tavsiyeleri</li>
+              <li style="margin-bottom: 8px;">🌍 Yurtdışında eğitim ve yaşam deneyimleri</li>
+              <li style="margin-bottom: 8px;">💼 Kariyer fırsatları ve staj ilanları</li>
+              <li>💬 AFL'ye dair güncel duyurular ve genel sohbetler</li>
+            </ul>
+          </div>
+
+          <div style="background-color: #fdf4ff; border: 1px solid #f5d0fe; border-radius: 16px; padding: 20px; margin: 0 0 32px; text-align: left;">
+            <h3 style="margin: 0 0 8px; font-size: 18px; font-weight: 700; color: #a21caf; letter-spacing: -0.01em;">🕵️‍♂️ İster Açıkça, İster Anonim Sor!</h3>
+            <p style="margin: 0; font-size: 15px; color: #86198f; line-height: 1.5; font-weight: 500;">
+              Çekinmene hiç gerek yok. İstediğin konuyu veya soruyu <strong>Anonim Kimlik</strong> özelliğini kullanarak gizlice de açabilirsin. Sadece sana yardımcı olmaya odaklanıyoruz.
+            </p>
+          </div>
+
+          <p style="font-size: 16px; color: #3f3f46; margin-bottom: 24px; line-height: 1.6; text-align: center; font-weight: 600;">
+            Hadi sen de ilk konunu aç veya devam eden tartışmalara katıl!
+          </p>
+
+          <div class="button-container" style="text-align: center;">
+            <a href="${escapeHtml(platformUrl)}topluluk" class="button" style="padding: 16px 32px; font-size: 16px; border-radius: 12px; display: inline-block;">👉 Topluluğa Katıl</a>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="footer">
+            <p>Sohbette görüşmek üzere!<br>
+            AFL Mezunlar Platformu Ekibi<br>
+            &copy; 2026 AFL Mezunlar Platformu.</p>
+          </div>`;
+
+  return layout('AFL Mezunlar Topluluğu Açıldı! 🎉', body);
+}
