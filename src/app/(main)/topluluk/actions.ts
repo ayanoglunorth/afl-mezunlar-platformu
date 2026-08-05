@@ -2,7 +2,6 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import type { ForumCategory, ForumReactionTargetType, ForumReactionType, ForumReportReason, Profile } from '@/types/database';
 
 type VerifiedForumUser = Pick<Profile, 'id' | 'role' | 'is_verified'>;
@@ -55,34 +54,24 @@ function readIds(formData: FormData, key: string) {
 }
 
 async function requireVerifiedForumUserForClient(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const traceId = createTraceId('forum-user');
-  const start = perfNow();
-  perfLog({ traceId, scope: 'forum.requireVerifiedUser', step: 'start' });
-  const authStart = perfNow();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  perfLog({ traceId, scope: 'forum.requireVerifiedUser', step: 'auth.getUser', durationMs: perfNow() - authStart, metadata: { hasUser: Boolean(user), userId: compactId(user?.id) } });
 
   if (!user) {
-    perfLog({ traceId, scope: 'forum.requireVerifiedUser', step: 'no-user', durationMs: perfNow() - start });
     throw new Error('Topluluk için giriş yapmalısın.');
   }
 
-  const profileStart = perfNow();
   const { data: profile } = await supabase
     .from('profiles')
     .select('id, role, is_verified')
     .eq('id', user.id)
     .single();
-  perfLog({ traceId, scope: 'forum.requireVerifiedUser', step: 'profile.select', durationMs: perfNow() - profileStart, metadata: { userId: compactId(user.id), role: profile?.role, isVerified: profile?.is_verified } });
 
   if (!profile?.is_verified) {
-    perfLog({ traceId, scope: 'forum.requireVerifiedUser', step: 'not-verified', durationMs: perfNow() - start, metadata: { userId: compactId(user.id) } });
     throw new Error('Topluluk yalnızca doğrulanmış platform kullanıcılarına açıktır.');
   }
 
-  perfLog({ traceId, scope: 'forum.requireVerifiedUser', step: 'end', durationMs: perfNow() - start, metadata: { userId: compactId(profile.id), role: profile.role } });
   return profile as VerifiedForumUser;
 }
 
@@ -313,9 +302,6 @@ export async function toggleForumReaction(input: {
   targetId: string;
   reactionType: ForumReactionType;
 }) {
-  const traceId = createTraceId('forum-reaction');
-  const start = perfNow();
-  perfLog({ traceId, scope: 'forum.toggleReaction', step: 'start', metadata: { targetType: input.targetType, targetId: compactId(input.targetId), reactionType: input.reactionType } });
   const supabase = await createClient();
 
   if (!VALID_REACTIONS.includes(input.reactionType)) {
@@ -323,7 +309,6 @@ export async function toggleForumReaction(input: {
   }
 
   const targetColumn = input.targetType === 'thread' ? 'target_thread_id' : 'target_post_id';
-  const rpcStart = perfNow();
   const { data: rpcData, error: rpcError } = await supabase
     .rpc('toggle_forum_reaction', {
       p_target_type: input.targetType,
@@ -333,34 +318,16 @@ export async function toggleForumReaction(input: {
     .single();
   const rpcResult = rpcData as { active?: boolean } | null;
   const shouldFallback = isMissingRpcError(rpcError);
-  perfLog({
-    traceId,
-    scope: 'forum.toggleReaction',
-    step: rpcError ? 'rpc:error' : 'rpc:success',
-    durationMs: perfNow() - rpcStart,
-    error: rpcError,
-    metadata: {
-      targetType: input.targetType,
-      targetId: compactId(input.targetId),
-      reactionType: input.reactionType,
-      active: rpcResult?.active,
-      fallback: shouldFallback,
-    },
-  });
 
   if (!rpcError && typeof rpcResult?.active === 'boolean') {
-    perfLog({ traceId, scope: 'forum.toggleReaction', step: 'fallback:skipped', metadata: { reason: 'atomic-rpc' } });
-    perfLog({ traceId, scope: 'forum.toggleReaction', step: 'end', durationMs: perfNow() - start, metadata: { active: rpcResult.active, mode: 'atomic-rpc' } });
     return { active: rpcResult.active };
   }
 
   if (!shouldFallback) {
-    throw new Error(rpcError?.message || 'Ä°fade gÃ¼ncellenemedi.');
+    throw new Error(rpcError?.message || 'İfade güncellenemedi.');
   }
 
-  perfLog({ traceId, scope: 'forum.toggleReaction', step: 'fallback:start', metadata: { reason: 'atomic-rpc-not-applied' } });
   const user = await requireVerifiedForumUserForClient(supabase);
-  const existingStart = perfNow();
   const { data: existing } = await supabase
     .from('forum_reactions')
     .select('id')
@@ -368,15 +335,11 @@ export async function toggleForumReaction(input: {
     .eq('reaction_type', input.reactionType)
     .eq(targetColumn, input.targetId)
     .maybeSingle();
-  perfLog({ traceId, scope: 'forum.toggleReaction', step: 'existing.lookup', durationMs: perfNow() - existingStart, metadata: { targetColumn, exists: Boolean(existing), userId: compactId(user.id) } });
 
   if (existing) {
-    const mutationStart = perfNow();
     const { error } = await supabase.from('forum_reactions').delete().eq('id', existing.id);
-    perfLog({ traceId, scope: 'forum.toggleReaction', step: 'delete', durationMs: perfNow() - mutationStart, error, metadata: { reactionId: compactId(existing.id) } });
     if (error) throw new Error('İfade kaldırılamadı.');
   } else {
-    const mutationStart = perfNow();
     const { error } = await supabase.from('forum_reactions').insert({
       user_id: user.id,
       target_type: input.targetType,
@@ -384,12 +347,9 @@ export async function toggleForumReaction(input: {
       target_post_id: input.targetType === 'post' ? input.targetId : null,
       reaction_type: input.reactionType,
     });
-    perfLog({ traceId, scope: 'forum.toggleReaction', step: 'insert', durationMs: perfNow() - mutationStart, error, metadata: { targetType: input.targetType, targetId: compactId(input.targetId), reactionType: input.reactionType } });
     if (error) throw new Error('İfade bırakılamadı.');
   }
 
-  perfLog({ traceId, scope: 'forum.toggleReaction', step: 'count:skipped', metadata: { targetColumn, reason: 'optimistic-ui-and-db-trigger' } });
-  perfLog({ traceId, scope: 'forum.toggleReaction', step: 'end', durationMs: perfNow() - start, metadata: { active: !existing } });
   return {
     active: !existing,
   };
@@ -470,20 +430,14 @@ export async function getForumReactionPeople(input: {
   targetId: string;
   reactionType: ForumReactionType;
 }) {
-  const traceId = createTraceId('forum-reaction-people');
-  const start = perfNow();
-  perfLog({ traceId, scope: 'forum.getReactionPeople', step: 'start', metadata: { targetType: input.targetType, targetId: compactId(input.targetId), reactionType: input.reactionType } });
   const { supabase } = await requireVerifiedForumUser();
   const targetColumn = input.targetType === 'thread' ? 'target_thread_id' : 'target_post_id';
-  const queryStart = perfNow();
   const { data, error } = await supabase
     .from('forum_reactions')
     .select('user_id, profiles:user_id(id, full_name, role)')
     .eq(targetColumn, input.targetId)
     .eq('reaction_type', input.reactionType);
-  perfLog({ traceId, scope: 'forum.getReactionPeople', step: 'query', durationMs: perfNow() - queryStart, error, metadata: { targetColumn, resultCount: data?.length || 0 } });
   if (error) throw new Error('İfadeyi bırakan kişiler alınamadı.');
-  perfLog({ traceId, scope: 'forum.getReactionPeople', step: 'end', durationMs: perfNow() - start, metadata: { resultCount: data?.length || 0 } });
   return (data || []).flatMap((row: { profiles?: { id: string; full_name: string; role: Profile['role'] }[] | null }) => row.profiles || []);
 }
 

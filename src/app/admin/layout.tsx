@@ -1,7 +1,5 @@
-import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { requirePlatformAdmin } from '@/lib/admin-auth';
 import { AdminNavActions } from './AdminNavActions';
 
 export default async function AdminLayout({
@@ -9,10 +7,6 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const adminContext = await requirePlatformAdmin();
-
-  if (!adminContext) redirect('/profil');
-
   return <AdminShell>{children}</AdminShell>;
 }
 

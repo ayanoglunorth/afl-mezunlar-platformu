@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import { SocialRequestRow } from '@/components/social/SocialRequestRow';
 import type { Match, MentorshipConversation, MentorshipRequest, Profile } from '@/types/database';
 import { generateMentorshipRecommendations, type MentorshipRecommendation } from '@/lib/matching-engine';
@@ -52,6 +51,30 @@ type SocialRequestListItem = Match & {
   other_profile: Profile;
   request_note: string;
 };
+type MatchingOverviewPayload = {
+  currentUserId: string;
+  profile: Profile;
+  socialRequests?: SocialRequestListItem[];
+  mentorSeeker?: {
+    mentors?: Profile[];
+    requests?: RequestWithProfiles[];
+    activeMentorCounts?: Record<string, number>;
+  } | null;
+  alumni?: {
+    requests?: RequestWithProfiles[];
+  } | null;
+} | null;
+
+function isMissingMatchingOverviewRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_matching_overview')
+  );
+}
 
 function statusLabel(status: MentorshipRequest['status']) {
   const labels = {
@@ -101,28 +124,80 @@ export default function MatchingPage() {
   }, [requests]);
 
   const loadData = useCallback(async (showLoading = true) => {
-    const traceId = createTraceId('page-eslesmeler-load');
-    const start = perfNow();
-    perfLog({ traceId, scope: 'page./eslesmeler', step: 'load:start', metadata: { showLoading } });
     if (showLoading) setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
+    const { data: overviewData, error: overviewError } = await supabase.rpc('get_matching_overview');
+    if (!overviewError && overviewData) {
+      const overview = overviewData as MatchingOverviewPayload;
+      if (!overview?.profile) {
+        setLoading(false);
+        return;
+      }
+
+      const currentProfile = sanitizeProfile(overview.profile, PROFILE_CATALOGS);
+      setProfile(currentProfile);
+      setTargetDepartments(currentProfile.target_departments || []);
+      setTargetUniversities(currentProfile.target_universities || []);
+      setExpectations(currentProfile.mentorship_expectations || []);
+      setSocialRequests((overview.socialRequests || []).map((request) => ({
+        ...request,
+        other_profile: sanitizeProfile(request.other_profile, PROFILE_CATALOGS),
+      })).filter((item) => item.other_profile));
+
+      if (isMentorSeeker(currentProfile)) {
+        const activeCounts = new Map<string, number>(
+          Object.entries(overview.mentorSeeker?.activeMentorCounts || {}),
+        );
+        const cleanedMentors = (overview.mentorSeeker?.mentors || [])
+          .map((mentor) => sanitizeProfile(mentor, PROFILE_CATALOGS))
+          .filter(isMentorProfile);
+        setRecommendations(generateMentorshipRecommendations(currentProfile, cleanedMentors, activeCounts));
+        setRequests((overview.mentorSeeker?.requests || []) as RequestWithProfiles[]);
+      } else if (currentProfile.role === 'alumni') {
+        const nextRequests = (overview.alumni?.requests || []).map((request) => ({
+          ...request,
+          student_profile: request.student_profile ? sanitizeProfile(request.student_profile, PROFILE_CATALOGS) : undefined,
+        }));
+        const pendingRequestIds = nextRequests
+          .filter((request) => request.status === 'pending')
+          .map((request) => request.id);
+        if (pendingRequestIds.length > 0) {
+          void fetch('/api/notifications/cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sourceIds: pendingRequestIds }),
+          });
+        }
+        setRecommendations([]);
+        setRequests(nextRequests);
+      } else {
+        setRecommendations([]);
+        setRequests([]);
+      }
+
       setLoading(false);
-      perfLog({ traceId, scope: 'page./eslesmeler', step: 'load:no-user', durationMs: perfNow() - start });
       return;
     }
 
-    const profileStart = perfNow();
+    if (overviewError && !isMissingMatchingOverviewRpc(overviewError)) {
+      setNotice({ type: 'error', message: overviewError.message });
+      setLoading(false);
+      return;
+    }
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+
     const { data: profileData } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
       .single();
-    perfLog({ traceId, scope: 'page./eslesmeler', step: 'profile.query', durationMs: perfNow() - profileStart, metadata: { userId: compactId(user.id), hasProfile: Boolean(profileData) } });
 
     if (!profileData) {
       setLoading(false);
-      perfLog({ traceId, scope: 'page./eslesmeler', step: 'load:no-profile', durationMs: perfNow() - start });
       return;
     }
 
@@ -132,7 +207,6 @@ export default function MatchingPage() {
     setTargetUniversities(currentProfile.target_universities || []);
     setExpectations(currentProfile.mentorship_expectations || []);
 
-    const socialStart = perfNow();
     const { data: socialRequestsData } = await supabase
       .from('matches')
       .select('id, user_a, user_b, status, match_score, match_reasons, requested_by, created_at, responded_at')
@@ -140,7 +214,6 @@ export default function MatchingPage() {
       .eq('status', 'pending')
       .neq('requested_by', user.id)
       .order('created_at', { ascending: false });
-    perfLog({ traceId, scope: 'page./eslesmeler', step: 'social-requests.query', durationMs: perfNow() - socialStart, metadata: { socialRequestCount: socialRequestsData?.length || 0 } });
 
     const pendingSocialRequests = (socialRequestsData || []) as Match[];
     const socialRequestOtherIds = pendingSocialRequests.map((request) => (
@@ -168,14 +241,12 @@ export default function MatchingPage() {
     }).filter((item) => item.other_profile));
 
     if (isMentorSeeker(currentProfile)) {
-      const seekerStart = perfNow();
       const [{ data: mentorsData }, { data: requestData }, { data: activeData }, { data: conversationsData }] = await Promise.all([
         supabase.from('profiles').select('*').eq('role', 'alumni'),
         supabase.from('mentorship_requests').select('*').eq('student_id', user.id).order('created_at', { ascending: false }),
         supabase.from('mentorship_requests').select('mentor_id').eq('status', 'accepted'),
         supabase.from('mentorship_conversations').select('*').eq('student_id', user.id),
       ]);
-      perfLog({ traceId, scope: 'page./eslesmeler', step: 'mentor-seeker.queries', durationMs: perfNow() - seekerStart, metadata: { mentorCount: mentorsData?.length || 0, requestCount: requestData?.length || 0, activeCount: activeData?.length || 0, conversationCount: conversationsData?.length || 0 } });
 
       const activeCounts = new Map<string, number>();
       (activeData || []).forEach((row: { mentor_id: string }) => {
@@ -195,7 +266,6 @@ export default function MatchingPage() {
         conversation_id: conversationByRequest.get(request.id),
       })));
     } else if (currentProfile.role === 'alumni') {
-      const alumniStart = perfNow();
       const [{ data: requestData }, { data: conversationsData }] = await Promise.all([
         supabase
           .from('mentorship_requests')
@@ -205,7 +275,6 @@ export default function MatchingPage() {
           .order('created_at', { ascending: false }),
         supabase.from('mentorship_conversations').select('*').eq('mentor_id', user.id),
       ]);
-      perfLog({ traceId, scope: 'page./eslesmeler', step: 'alumni.queries', durationMs: perfNow() - alumniStart, metadata: { requestCount: requestData?.length || 0, conversationCount: conversationsData?.length || 0 } });
 
       const requests = (requestData || []) as MentorshipRequest[];
       const pendingRequestIds = requests
@@ -240,7 +309,6 @@ export default function MatchingPage() {
     }
 
     setLoading(false);
-    perfLog({ traceId, scope: 'page./eslesmeler', step: 'load:end', durationMs: perfNow() - start, metadata: { role: currentProfile.role } });
   }, [supabase]);
 
   useEffect(() => {

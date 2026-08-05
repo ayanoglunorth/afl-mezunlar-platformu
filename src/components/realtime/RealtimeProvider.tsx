@@ -37,6 +37,43 @@ type RealtimeContextValue = {
 };
 
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
+const PROFILE_CACHE_KEY = 'afl:realtime-profile:v1';
+
+function readCachedRealtimeProfile() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const cached = JSON.parse(window.sessionStorage.getItem(PROFILE_CACHE_KEY) || 'null') as RealtimeProfilePayload | null;
+    if (!cached?.id || !cached.full_name || !cached.role) return null;
+    return {
+      profile: {
+        id: cached.id,
+        full_name: cached.full_name,
+        nickname: cached.nickname,
+        role: cached.role,
+        is_admin: Boolean(cached.is_admin),
+      },
+      isPlatformAdmin: Boolean(cached.is_admin) || cached.role === 'admin',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedRealtimeProfile(profile: RealtimeProfile, isPlatformAdmin: boolean) {
+  if (typeof window === 'undefined') return;
+  window.sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify({
+    id: profile.id,
+    full_name: profile.full_name,
+    nickname: profile.nickname,
+    role: profile.role,
+    is_admin: isPlatformAdmin,
+  }));
+}
+
+function clearCachedRealtimeProfile() {
+  if (typeof window === 'undefined') return;
+  window.sessionStorage.removeItem(PROFILE_CACHE_KEY);
+}
 
 function isMessageRoute(pathname: string) {
   return pathname === '/mesajlar' || pathname.startsWith('/mesajlar/');
@@ -67,9 +104,10 @@ function isMissingRealtimeProfileRpc(error: { code?: string; message?: string } 
 export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const supabase = useMemo(() => createClient(), []);
-  const [profile, setProfile] = useState<RealtimeProfile | null>(null);
-  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const cachedRealtimeProfile = useMemo(() => readCachedRealtimeProfile(), []);
+  const [profile, setProfile] = useState<RealtimeProfile | null>(cachedRealtimeProfile?.profile || null);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(Boolean(cachedRealtimeProfile?.isPlatformAdmin));
+  const [loading, setLoading] = useState(!cachedRealtimeProfile?.profile);
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [onlineUsers, setOnlineUsers] = useState<RealtimeProfile[]>([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
@@ -83,6 +121,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const refreshTimer = useRef<number | null>(null);
   const lastRefreshStartedAt = useRef(0);
   const pendingRefreshReasons = useRef(new Set<string>());
+  const [backgroundReady, setBackgroundReady] = useState(false);
 
   const dismissToast = useCallback(() => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -153,8 +192,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [profile, supabase]);
 
-  const requestInboxRefresh = useCallback((reason: string, delayMs = 350) => {
-    if (!profile) return Promise.resolve();
+  const requestInboxRefresh = useCallback((reason: string, delayMs = 650) => {
+    if (!profile || !backgroundReady) return Promise.resolve();
     pendingRefreshReasons.current.add(reason);
     if (refreshTimer.current) {
       window.clearTimeout(refreshTimer.current);
@@ -162,7 +201,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
     const elapsedSinceStart = Date.now() - lastRefreshStartedAt.current;
     const effectiveDelay = refreshInFlight.current || elapsedSinceStart < 500
-      ? Math.max(delayMs, 500)
+      ? Math.max(delayMs, 900)
       : delayMs;
 
     refreshTimer.current = window.setTimeout(() => {
@@ -171,7 +210,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     }, effectiveDelay);
 
     return Promise.resolve();
-  }, [profile, runRefreshInbox]);
+  }, [backgroundReady, profile, runRefreshInbox]);
 
   const refreshInbox = useCallback(() => requestInboxRefresh('manual', 0), [requestInboxRefresh]);
 
@@ -195,6 +234,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
             setProfile(normalizedProfile);
             setIsPlatformAdmin(Boolean(nextProfile.is_admin) || normalizedProfile.role === 'admin');
             setLoading(false);
+            writeCachedRealtimeProfile(normalizedProfile, Boolean(nextProfile.is_admin) || normalizedProfile.role === 'admin');
           }
           return;
         }
@@ -214,6 +254,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
             setPendingMatches(0);
             setUnreadNotifications(0);
             setLoading(false);
+            clearCachedRealtimeProfile();
           }
           return;
         }
@@ -226,6 +267,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           setProfile(nextProfile);
           setIsPlatformAdmin(Boolean(adminAccess) || nextProfile?.role === 'admin');
           setLoading(false);
+          if (nextProfile) writeCachedRealtimeProfile(nextProfile, Boolean(adminAccess) || nextProfile.role === 'admin');
+          else clearCachedRealtimeProfile();
         }
       } catch (error) {
         if (active) {
@@ -237,6 +280,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           setPendingMatches(0);
           setUnreadNotifications(0);
           setLoading(false);
+          clearCachedRealtimeProfile();
         }
         console.error('Realtime profile could not be loaded.', error);
       }
@@ -251,12 +295,19 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   }, [supabase]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void requestInboxRefresh('profile-ready', 150), 0);
+    if (!profile) {
+      return undefined;
+    }
+
+    const timer = window.setTimeout(() => {
+      setBackgroundReady(true);
+      void runRefreshInbox('profile-ready');
+    }, 900);
     return () => window.clearTimeout(timer);
-  }, [requestInboxRefresh]);
+  }, [profile, runRefreshInbox]);
 
   useEffect(() => {
-    if (!profile || !pathname.startsWith('/topluluk')) return;
+    if (!profile || !backgroundReady || !pathname.startsWith('/topluluk')) return;
     void supabase
       .from('forum_notifications')
       .update({ is_read: true })
@@ -265,10 +316,10 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       .then(() => {
         void requestInboxRefresh('forum-notifications-mark-read', 500);
       });
-  }, [pathname, profile, requestInboxRefresh, supabase]);
+  }, [backgroundReady, pathname, profile, requestInboxRefresh, supabase]);
 
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || !backgroundReady) return;
     const channel = supabase.channel('platform-presence', { config: { presence: { key: profile.id } } });
     
     const sync = () => {
@@ -324,10 +375,10 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       void channel.untrack(); 
       void supabase.removeChannel(channel); 
     };
-  }, [profile, isPlatformAdmin, supabase]);
+  }, [backgroundReady, profile, isPlatformAdmin, supabase]);
 
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || !backgroundReady) return;
     const handleEvent = (id: string, callback: () => void) => {
       if (seenEventIds.current.has(id)) return;
       seenEventIds.current.add(id);
@@ -336,20 +387,20 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       window.setTimeout(() => void requestInboxRefresh(`event:${id.split(':')[0]}`, 350), 150);
     };
     const channel = supabase.channel(`inbox-events:${profile.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload: { new: { id: string; room_id: string; sender_id: string; content?: string } }) => {
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload: { new: { id: string; room_id: string; sender_id: string } }) => {
         const message = payload.new;
         if (message.sender_id !== profile.id) {
           const { data: sender } = await supabase.from('profiles').select('full_name').eq('id', message.sender_id).single();
           const title = sender?.full_name ? `${sender.full_name}'den yeni mesaj` : 'Yeni mesaj';
-          handleEvent(`social:${message.id}`, () => showToast({ title, message: message.content || 'Sana yeni bir mesaj geldi.', href: `/sohbet/genel/${message.room_id}` }));
+        handleEvent(`social:${message.id}`, () => showToast({ title, message: 'Sana yeni bir mesaj geldi.', href: `/sohbet/genel/${message.room_id}` }));
         }
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mentorship_messages' }, async (payload: { new: { id: string; conversation_id: string; sender_id: string; content?: string } }) => {
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mentorship_messages' }, async (payload: { new: { id: string; conversation_id: string; sender_id: string } }) => {
         const message = payload.new;
         if (message.sender_id !== profile.id) {
           const { data: sender } = await supabase.from('profiles').select('full_name').eq('id', message.sender_id).single();
           const title = sender?.full_name ? `${sender.full_name}'den mentorluk mesajı` : 'Yeni mentorluk mesajı';
-          handleEvent(`mentor:${message.id}`, () => showToast({ title, message: message.content || 'Sana yeni bir mentorluk mesajı geldi.', href: `/sohbet/${message.conversation_id}` }));
+        handleEvent(`mentor:${message.id}`, () => showToast({ title, message: 'Sana yeni bir mentorluk mesajı geldi.', href: `/sohbet/${message.conversation_id}` }));
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => void requestInboxRefresh('matches-change', 400))
@@ -375,7 +426,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('focus', catchUp);
     window.addEventListener('message-read-state-changed', catchUp);
     return () => { document.removeEventListener('visibilitychange', catchUp); window.removeEventListener('focus', catchUp); window.removeEventListener('message-read-state-changed', catchUp); void supabase.removeChannel(channel); };
-  }, [profile, requestInboxRefresh, showToast, supabase]);
+  }, [backgroundReady, profile, requestInboxRefresh, showToast, supabase]);
 
   useEffect(() => () => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);

@@ -5,7 +5,6 @@ import { createClient } from '@/lib/supabase/server';
 import { NewThreadPanel } from '@/components/forum/NewThreadPanel';
 import { ForumPrivacyToggle } from '@/components/forum/ForumPrivacyProvider';
 import { createForumThreadPreview } from '@/lib/forum';
-import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import { getInitials, timeAgo } from '@/lib/utils';
 import type { ForumCategory, ForumTag, ForumThread, Profile } from '@/types/database';
 
@@ -17,6 +16,14 @@ type CategoryPageProps = {
 type EnrichedThread = ForumThread & {
   author: Pick<Profile, 'id' | 'full_name' | 'role'> | null;
   tags: ForumTag[];
+};
+
+type CategoryDetailPayload = {
+  currentUserId?: string | null;
+  category?: ForumCategory | null;
+  categories?: ForumCategory[];
+  tags?: ForumTag[];
+  threads?: EnrichedThread[];
 };
 
 const SORTS = [
@@ -38,93 +45,118 @@ function sortThreads(threads: EnrichedThread[], sort: string) {
   return threads;
 }
 
+function isMissingCategoryDetailRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_forum_category_detail')
+  );
+}
+
 export default async function CategoryPage({ params, searchParams }: CategoryPageProps) {
-  const traceId = createTraceId('page-topluluk-category');
-  const start = perfNow();
   const { categorySlug } = await params;
   const { tag = '', sort = 'latest' } = await searchParams;
-  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'start', pathname: `/topluluk/${categorySlug}`, metadata: { categorySlug, tag, sort } });
   const supabase = await createClient();
-  const authStart = perfNow();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'auth.getUser', pathname: `/topluluk/${categorySlug}`, durationMs: perfNow() - authStart, metadata: { hasUser: Boolean(user), userId: compactId(user?.id) } });
-  const currentUserId = user?.id;
-
-  const categoryStart = perfNow();
-  const { data: categoryData } = await supabase
-    .from('forum_categories')
-    .select('*')
-    .eq('slug', categorySlug)
-    .eq('is_active', true)
-    .single();
-  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'category.lookup', pathname: `/topluluk/${categorySlug}`, durationMs: perfNow() - categoryStart, metadata: { found: Boolean(categoryData) } });
-
-  if (!categoryData) notFound();
-
-  const category = categoryData as ForumCategory;
-
-  const primaryStart = perfNow();
-  const [
-    { data: allCategoriesData },
-    { data: tagsData },
-    { data: threadsData },
-  ] = await Promise.all([
-    supabase.from('forum_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
-    supabase.from('forum_tags').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
-    supabase
-      .from('forum_threads_public')
-      .select('*')
-      .eq('category_id', category.id)
-      .eq('status', 'open')
-      .eq('is_hidden', false)
-      .order('is_pinned', { ascending: false })
-      .order('last_activity_at', { ascending: false }),
-  ]);
-  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'primary-queries', pathname: `/topluluk/${categorySlug}`, durationMs: perfNow() - primaryStart, metadata: { categoryCount: allCategoriesData?.length || 0, tagCount: tagsData?.length || 0, threadCount: threadsData?.length || 0 } });
-
-  const allCategories = (allCategoriesData || []) as ForumCategory[];
-  const tags = (tagsData || []) as ForumTag[];
-  const categoryTags = tags.filter((tagItem) => !tagItem.category_id || tagItem.category_id === category.id);
-  const threads = (threadsData || []) as ForumThread[];
-  const threadIds = threads.map((thread) => thread.id);
-  const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id).filter(Boolean)));
-
-  const enrichStart = perfNow();
-  const [
-    { data: authorsData },
-    { data: threadTagsData },
-  ] = await Promise.all([
-    authorIds.length
-      ? supabase.from('profiles').select('id, full_name, role').in('id', authorIds)
-      : Promise.resolve({ data: [] }),
-    threadIds.length
-      ? supabase.from('forum_thread_tags').select('thread_id, tag_id').in('thread_id', threadIds)
-      : Promise.resolve({ data: [] }),
-  ]);
-  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'enrichment-queries', pathname: `/topluluk/${categorySlug}`, durationMs: perfNow() - enrichStart, metadata: { authorCount: authorsData?.length || 0, threadTagCount: threadTagsData?.length || 0, reactionSource: 'thread.reaction_count' } });
-
-  const authorById = new Map(((authorsData || []) as Pick<Profile, 'id' | 'full_name' | 'role'>[]).map((author) => [author.id, author]));
-  const tagById = new Map(tags.map((tagItem) => [tagItem.id, tagItem]));
-  const tagsByThread = new Map<string, ForumTag[]>();
-  (threadTagsData || []).forEach((row: { thread_id: string; tag_id: string }) => {
-    const tagItem = tagById.get(row.tag_id);
-    if (!tagItem) return;
-    tagsByThread.set(row.thread_id, [...(tagsByThread.get(row.thread_id) || []), tagItem]);
+  const { data: rpcData, error: rpcError } = await supabase.rpc('get_forum_category_detail', {
+    p_category_slug: categorySlug,
+    p_tag_slug: tag,
+    p_sort: sort,
   });
 
-  const enrichedThreads = threads.map((thread) => ({
-    ...thread,
-    author: thread.author_id ? authorById.get(thread.author_id) || null : null,
-    tags: tagsByThread.get(thread.id) || [],
-  }));
+  let currentUserId = null as string | null;
+  let category: ForumCategory | null = null;
+  let allCategories: ForumCategory[] = [];
+  let tags: ForumTag[] = [];
+  let enrichedThreads: EnrichedThread[] = [];
 
+  if (!rpcError && rpcData) {
+    const payload = rpcData as CategoryDetailPayload;
+    currentUserId = payload.currentUserId || null;
+    category = payload.category || null;
+    allCategories = Array.isArray(payload.categories) ? payload.categories : [];
+    tags = Array.isArray(payload.tags) ? payload.tags : [];
+    enrichedThreads = Array.isArray(payload.threads) ? payload.threads : [];
+  } else {
+    if (rpcError && !isMissingCategoryDetailRpc(rpcError)) {
+      throw rpcError;
+    }
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    currentUserId = user?.id || null;
+
+    const { data: categoryData } = await supabase
+      .from('forum_categories')
+      .select('*')
+      .eq('slug', categorySlug)
+      .eq('is_active', true)
+      .single();
+
+    category = categoryData as ForumCategory | null;
+    if (!category) notFound();
+
+    const [
+      { data: allCategoriesData },
+      { data: tagsData },
+      { data: threadsData },
+    ] = await Promise.all([
+      supabase.from('forum_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+      supabase.from('forum_tags').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+      supabase
+        .from('forum_threads_public')
+        .select('*')
+        .eq('category_id', category.id)
+        .eq('status', 'open')
+        .eq('is_hidden', false)
+        .order('is_pinned', { ascending: false })
+        .order('last_activity_at', { ascending: false }),
+    ]);
+
+    allCategories = (allCategoriesData || []) as ForumCategory[];
+    tags = (tagsData || []) as ForumTag[];
+    const threads = (threadsData || []) as ForumThread[];
+    const threadIds = threads.map((thread) => thread.id);
+    const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id).filter(Boolean)));
+
+    const [
+      { data: authorsData },
+      { data: threadTagsData },
+    ] = await Promise.all([
+      authorIds.length
+        ? supabase.from('profiles').select('id, full_name, role').in('id', authorIds)
+        : Promise.resolve({ data: [] }),
+      threadIds.length
+        ? supabase.from('forum_thread_tags').select('thread_id, tag_id').in('thread_id', threadIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const authorById = new Map(((authorsData || []) as Pick<Profile, 'id' | 'full_name' | 'role'>[]).map((author) => [author.id, author]));
+    const tagById = new Map(tags.map((tagItem) => [tagItem.id, tagItem]));
+    const tagsByThread = new Map<string, ForumTag[]>();
+    (threadTagsData || []).forEach((row: { thread_id: string; tag_id: string }) => {
+      const tagItem = tagById.get(row.tag_id);
+      if (!tagItem) return;
+      tagsByThread.set(row.thread_id, [...(tagsByThread.get(row.thread_id) || []), tagItem]);
+    });
+
+    enrichedThreads = threads.map((thread) => ({
+      ...thread,
+      author: thread.author_id ? authorById.get(thread.author_id) || null : null,
+      tags: tagsByThread.get(thread.id) || [],
+    }));
+  }
+
+  if (!category) notFound();
+
+  const categoryTags = tags.filter((tagItem) => !tagItem.category_id || tagItem.category_id === category.id);
   const tagFilteredThreads = tag
     ? enrichedThreads.filter((thread) => thread.tags.some((tagItem) => tagItem.slug === tag))
     : enrichedThreads;
   const visibleThreads = sortThreads(tagFilteredThreads, sort);
-  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'ready-to-render', pathname: `/topluluk/${categorySlug}`, durationMs: perfNow() - start, metadata: { visibleThreadCount: visibleThreads.length, filteredThreadCount: tagFilteredThreads.length } });
 
   return (
     <div className="relative left-1/2 flex w-[calc(100vw-3rem)] max-w-7xl -translate-x-1/2 flex-col gap-6 pb-8 pt-4 fade-in lg:pt-2">
@@ -146,7 +178,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           <p className="mt-3 max-w-[72ch] text-base leading-7 text-surface-600">{category.description}</p>
           <div className="mt-5 flex flex-wrap gap-2">
             <span className="rounded-xl border border-surface-200 bg-surface-50 px-3 py-2 text-xs font-bold text-surface-700">{visibleThreads.length} konu</span>
-            <span className="rounded-xl border border-surface-200 bg-surface-50 px-3 py-2 text-xs font-bold text-surface-700">{threads.reduce((total, thread) => total + thread.comment_count, 0)} yanıt</span>
+            <span className="rounded-xl border border-surface-200 bg-surface-50 px-3 py-2 text-xs font-bold text-surface-700">{enrichedThreads.reduce((total, thread) => total + thread.comment_count, 0)} yanıt</span>
             {SORTS.map((item) => (
               <Link
                 key={item.key}

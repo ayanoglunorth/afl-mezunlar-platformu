@@ -42,6 +42,11 @@ type UsersResponse = {
   auditLogs: AdminAuditLog[];
   currentUserId: string;
   canManageAdmins: boolean;
+  totalCount: number;
+  adminCount: number;
+  adminManagerCount: number;
+  hasMore: boolean;
+  nextOffset: number;
 };
 
 type ConfirmAction = {
@@ -60,6 +65,8 @@ const ROLE_LABELS: Record<UserRole, string> = {
   teacher: 'Öğretmen',
   admin: 'Eski admin rolü',
 };
+
+const PAGE_SIZE = 75;
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('tr-TR', {
@@ -100,6 +107,7 @@ export default function AdminUsersPage() {
   const [query, setQuery] = useState('');
   const [data, setData] = useState<UsersResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
@@ -108,12 +116,15 @@ export default function AdminUsersPage() {
     return new Map((data?.users || []).map((user) => [user.id, user]));
   }, [data?.users]);
 
-  async function loadUsers(search = query) {
-    setLoading(true);
+  async function loadUsers(search = query, offset = 0, append = false) {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
     setError('');
 
     const params = new URLSearchParams();
     if (search.trim()) params.set('q', search.trim());
+    params.set('limit', String(PAGE_SIZE));
+    params.set('offset', String(offset));
 
     const response = await fetch(`/api/admin/users?${params.toString()}`);
     const payload = await response.json();
@@ -121,16 +132,31 @@ export default function AdminUsersPage() {
     if (!response.ok) {
       setError(payload.error || 'Kullanıcılar alınamadı.');
       setLoading(false);
+      setLoadingMore(false);
       return;
     }
 
-    setData(payload);
+    setData((current) => {
+      if (!append || !current) return payload;
+      return {
+        ...payload,
+        users: [...current.users, ...payload.users],
+      };
+    });
     setLoading(false);
+    setLoadingMore(false);
   }
 
   useEffect(() => {
+    if (!query.trim() && !data) {
+      const initialTimeout = window.setTimeout(() => {
+        void loadUsers('', 0, false);
+      }, 0);
+      return () => window.clearTimeout(initialTimeout);
+    }
+
     const timeout = window.setTimeout(() => {
-      void loadUsers(query);
+      void loadUsers(query, 0, false);
     }, 180);
 
     return () => window.clearTimeout(timeout);
@@ -159,7 +185,7 @@ export default function AdminUsersPage() {
       return;
     }
 
-    await loadUsers();
+    await loadUsers(query, 0, false);
     setPendingAction(null);
   }
 
@@ -218,6 +244,8 @@ export default function AdminUsersPage() {
     await runAction(currentAction.user, currentAction.action, currentAction.demoteTo);
   }
 
+  const loadedCount = data?.users.length || 0;
+
   return (
     <div className="space-y-6 fade-in">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -227,12 +255,7 @@ export default function AdminUsersPage() {
             Adminlik ayrı bir yetki olarak tutulur. Admin verme, yetki alma ve kullanıcı silme işlemlerini yalnızca admin yöneticileri yapabilir.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => loadUsers()}
-          className="btn-secondary h-11 px-4"
-          disabled={loading}
-        >
+        <button type="button" onClick={() => loadUsers(query, 0, false)} className="btn-secondary h-11 px-4" disabled={loading}>
           <ArrowClockwise className="h-4 w-4" weight="bold" />
           Yenile
         </button>
@@ -251,17 +274,20 @@ export default function AdminUsersPage() {
           </div>
           <div className="flex flex-wrap gap-2 text-xs font-medium text-surface-500">
             <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-brand-700">
-              {data?.users.filter((user) => user.is_platform_admin).length || 0} admin
+              {data?.adminCount || 0} admin
             </span>
             <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-amber-700">
-              {data?.users.filter((user) => user.can_manage_admins).length || 0} admin yöneticisi
+              {data?.adminManagerCount || 0} admin yöneticisi
             </span>
+            {data && (
+              <span className="rounded-lg bg-surface-100 px-2.5 py-1 text-surface-600">
+                {loadedCount} / {data.totalCount} gösteriliyor
+              </span>
+            )}
           </div>
         </div>
 
-        {error && (
-          <SiteNotice type="error" message={error} onDismiss={() => setError('')} />
-        )}
+        {error && <SiteNotice type="error" message={error} onDismiss={() => setError('')} />}
 
         {loading ? (
           <div className="space-y-3">
@@ -270,122 +296,136 @@ export default function AdminUsersPage() {
             ))}
           </div>
         ) : (
-          <div className="max-h-[42rem] overflow-auto rounded-xl border border-surface-100">
-            <table className="w-full min-w-[1240px] table-fixed text-sm">
-              <colgroup>
-                <col className="w-[27%]" />
-                <col className="w-[10%]" />
-                <col className="w-[15%]" />
-                <col className="w-[9%]" />
-                <col className="w-[39%]" />
-              </colgroup>
-              <thead className="sticky top-0 z-10 bg-white">
-                <tr className="border-b border-surface-200 text-left text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">
-                  <th className="px-4 pb-3 pt-1">Kullanıcı</th>
-                  <th className="px-3 pb-3 pt-1">Rol</th>
-                  <th className="px-3 pb-3 pt-1">Admin</th>
-                  <th className="px-3 pb-3 pt-1">Profil</th>
-                  <th className="px-4 pb-3 pt-1 text-right">İşlem</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-100">
-                {(data?.users || []).map((user) => {
-                  const canAct = Boolean(data?.canManageAdmins) && user.id !== data?.currentUserId;
-                  const adminActionKey = `${user.is_platform_admin ? 'revoke_admin' : 'grant_admin'}:${user.id}`;
-                  const managerActionKey = `${user.can_manage_admins ? 'revoke_manager' : 'grant_manager'}:${user.id}`;
-                  const deleteActionKey = `delete_user:${user.id}`;
+          <>
+            <div className="max-h-[42rem] overflow-auto rounded-xl border border-surface-100">
+              <table className="w-full min-w-[1240px] table-fixed text-sm">
+                <colgroup>
+                  <col className="w-[27%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[39%]" />
+                </colgroup>
+                <thead className="sticky top-0 z-10 bg-white">
+                  <tr className="border-b border-surface-200 text-left text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">
+                    <th className="px-4 pb-3 pt-1">Kullanıcı</th>
+                    <th className="px-3 pb-3 pt-1">Rol</th>
+                    <th className="px-3 pb-3 pt-1">Admin</th>
+                    <th className="px-3 pb-3 pt-1">Profil</th>
+                    <th className="px-4 pb-3 pt-1 text-right">İşlem</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-100">
+                  {(data?.users || []).map((user) => {
+                    const canAct = Boolean(data?.canManageAdmins) && user.id !== data?.currentUserId;
+                    const adminActionKey = `${user.is_platform_admin ? 'revoke_admin' : 'grant_admin'}:${user.id}`;
+                    const managerActionKey = `${user.can_manage_admins ? 'revoke_manager' : 'grant_manager'}:${user.id}`;
+                    const deleteActionKey = `delete_user:${user.id}`;
 
-                  return (
-                    <tr key={user.id} className="align-top">
-                      <td className="px-4 py-4">
-                        <Link
-                          href={`/profil/${user.id}`}
-                          className="font-semibold text-surface-900 transition-colors hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30"
-                        >
-                          {user.full_name || 'İsimsiz kullanıcı'}
-                        </Link>
-                        <div className="mt-1 text-xs text-surface-500">{user.email || user.student_number || user.id}</div>
-
-                        <div className="mt-1 max-w-[280px] truncate text-xs text-surface-400">
-                          {[user.university, user.department].filter(Boolean).join(' · ') || 'Ek bilgi yok'}
-                        </div>
-                        <RegistrationReviewBadges user={user} />
-                      </td>
-                      <td className="px-3 py-4">
-                        <span className="badge badge-neutral">{ROLE_LABELS[user.role]}</span>
-                      </td>
-                      <td className="px-3 py-4">
-                        <div className="flex flex-col gap-2">
-                          <span className={user.is_platform_admin ? 'badge badge-brand w-fit' : 'badge badge-neutral w-fit'}>
-                            {user.is_platform_admin ? 'Admin' : 'Normal kullanıcı'}
-                          </span>
-                          {user.can_manage_admins && (
-                            <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
-                              <CrownSimple className="h-3.5 w-3.5" weight="fill" />
-                              Admin yöneticisi
+                    return (
+                      <tr key={user.id} className="align-top">
+                        <td className="px-4 py-4">
+                          <Link
+                            href={`/profil/${user.id}`}
+                            className="font-semibold text-surface-900 transition-colors hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30"
+                          >
+                            {user.full_name || 'İsimsiz kullanıcı'}
+                          </Link>
+                          <div className="mt-1 text-xs text-surface-500">{user.email || user.student_number || user.id}</div>
+                          <div className="mt-1 max-w-[280px] truncate text-xs text-surface-400">
+                            {[user.university, user.department].filter(Boolean).join(' · ') || 'Ek bilgi yok'}
+                          </div>
+                          <RegistrationReviewBadges user={user} />
+                        </td>
+                        <td className="px-3 py-4">
+                          <span className="badge badge-neutral">{ROLE_LABELS[user.role]}</span>
+                        </td>
+                        <td className="px-3 py-4">
+                          <div className="flex flex-col gap-2">
+                            <span className={user.is_platform_admin ? 'badge badge-brand w-fit' : 'badge badge-neutral w-fit'}>
+                              {user.is_platform_admin ? 'Admin' : 'Normal kullanıcı'}
                             </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-4">
-                        <span className={user.is_profile_complete ? 'badge badge-brand' : 'badge badge-neutral'}>
-                          {user.is_profile_complete ? 'Tamam' : 'Eksik'}
-                        </span>
-                        <div className="mt-1 text-xs text-surface-400">{formatDate(user.created_at)}</div>
-                      </td>
-                      <td className="px-4 py-4 text-right">
-                        <div className="flex flex-nowrap justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => user.is_platform_admin ? handleRevokeAdmin(user) : handleGrantAdmin(user)}
-                            disabled={!canAct || pendingAction === adminActionKey}
-                            className={`${user.is_platform_admin ? 'btn-secondary' : 'btn-primary'} h-9 shrink-0 px-3 text-xs whitespace-nowrap`}
-                          >
-                            {pendingAction === adminActionKey ? (
-                              <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" />
-                            ) : user.is_platform_admin ? (
-                              <ShieldSlash className="h-4 w-4" weight="bold" />
-                            ) : (
-                              <ShieldCheck className="h-4 w-4" weight="bold" />
+                            {user.can_manage_admins && (
+                              <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                                <CrownSimple className="h-3.5 w-3.5" weight="fill" />
+                                Admin yöneticisi
+                              </span>
                             )}
-                            {user.is_platform_admin ? 'Adminliği al' : 'Admin yap'}
-                          </button>
+                          </div>
+                        </td>
+                        <td className="px-3 py-4">
+                          <span className={user.is_profile_complete ? 'badge badge-brand' : 'badge badge-neutral'}>
+                            {user.is_profile_complete ? 'Tamam' : 'Eksik'}
+                          </span>
+                          <div className="mt-1 text-xs text-surface-400">{formatDate(user.created_at)}</div>
+                        </td>
+                        <td className="px-4 py-4 text-right">
+                          <div className="flex flex-nowrap justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => user.is_platform_admin ? handleRevokeAdmin(user) : handleGrantAdmin(user)}
+                              disabled={!canAct || pendingAction === adminActionKey}
+                              className={`${user.is_platform_admin ? 'btn-secondary' : 'btn-primary'} h-9 shrink-0 px-3 text-xs whitespace-nowrap`}
+                            >
+                              {pendingAction === adminActionKey ? (
+                                <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" />
+                              ) : user.is_platform_admin ? (
+                                <ShieldSlash className="h-4 w-4" weight="bold" />
+                              ) : (
+                                <ShieldCheck className="h-4 w-4" weight="bold" />
+                              )}
+                              {user.is_platform_admin ? 'Adminliği al' : 'Admin yap'}
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleManagerToggle(user)}
-                            disabled={!canAct || !user.is_platform_admin || pendingAction === managerActionKey}
-                            className="btn-secondary h-9 shrink-0 px-3 text-xs whitespace-nowrap"
-                          >
-                            {pendingAction === managerActionKey ? (
-                              <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" />
-                            ) : (
-                              <UserGear className="h-4 w-4" weight="bold" />
-                            )}
-                            {user.can_manage_admins ? 'Yetkiyi al' : 'Yönetebilir yap'}
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => handleManagerToggle(user)}
+                              disabled={!canAct || !user.is_platform_admin || pendingAction === managerActionKey}
+                              className="btn-secondary h-9 shrink-0 px-3 text-xs whitespace-nowrap"
+                            >
+                              {pendingAction === managerActionKey ? (
+                                <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" />
+                              ) : (
+                                <UserGear className="h-4 w-4" weight="bold" />
+                              )}
+                              {user.can_manage_admins ? 'Yetkiyi al' : 'Yönetebilir yap'}
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteUser(user)}
-                            disabled={!canAct || pendingAction === deleteActionKey}
-                            className="btn-secondary h-9 shrink-0 px-3 text-xs whitespace-nowrap text-red-700 hover:border-red-200 hover:bg-red-50"
-                          >
-                            {pendingAction === deleteActionKey ? (
-                              <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" />
-                            ) : (
-                              <Trash className="h-4 w-4" weight="bold" />
-                            )}
-                            Sil
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUser(user)}
+                              disabled={!canAct || pendingAction === deleteActionKey}
+                              className="btn-secondary h-9 shrink-0 px-3 text-xs whitespace-nowrap text-red-700 hover:border-red-200 hover:bg-red-50"
+                            >
+                              {pendingAction === deleteActionKey ? (
+                                <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" />
+                              ) : (
+                                <Trash className="h-4 w-4" weight="bold" />
+                              )}
+                              Sil
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {data?.hasMore && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  className="btn-secondary h-10 px-4 text-sm"
+                  disabled={loadingMore}
+                  onClick={() => loadUsers(query, data.nextOffset, true)}
+                >
+                  {loadingMore ? <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" /> : null}
+                  Daha fazla yükle
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatCircleText, Check, X } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
-import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import type { ChatRoom, Match, MentorshipConversation, MentorshipMessage, MentorshipRequest, Message, Profile } from '@/types/database';
 import { getInitials, timeAgo } from '@/lib/utils';
 
@@ -75,36 +74,16 @@ export default function MessagesPage() {
     if (loadInFlightRef.current) {
       loadQueuedRef.current = true;
       pendingLoadReasonsRef.current.add(reason);
-      perfLog({
-        traceId: createTraceId('page-mesajlar-load'),
-        scope: 'page./mesajlar',
-        step: 'load:deduped-in-flight',
-        metadata: { reason, queuedReasonCount: pendingLoadReasonsRef.current.size },
-      });
       return;
     }
 
     loadInFlightRef.current = true;
-    lastLoadStartedAtRef.current = perfNow();
-    const traceId = createTraceId('page-mesajlar-load');
-    const start = perfNow();
-    const coalescedReasons = Array.from(pendingLoadReasonsRef.current);
+    lastLoadStartedAtRef.current = Date.now();
     pendingLoadReasonsRef.current.clear();
-    perfLog({ traceId, scope: 'page./mesajlar', step: 'load:start', metadata: { showLoading, reason, coalescedReasons } });
     if (showLoading) setLoading(true);
     try {
-    const rpcStart = perfNow();
-    perfLog({ traceId, scope: 'page./mesajlar', step: 'rpc:start', metadata: { reason } });
     const { data: overviewData, error: overviewError } = await supabase.rpc('get_messages_overview');
     const shouldFallback = isMissingMessagesOverviewRpc(overviewError);
-    perfLog({
-      traceId,
-      scope: 'page./mesajlar',
-      step: overviewError ? 'rpc:error' : 'rpc:end',
-      durationMs: perfNow() - rpcStart,
-      error: overviewError,
-      metadata: { fallback: shouldFallback, hasPayload: Boolean(overviewData) },
-    });
 
     if (!overviewError && overviewData) {
       const overview = normalizeMessagesOverview(overviewData);
@@ -120,18 +99,6 @@ export default function MessagesPage() {
         });
       }
       if (showLoading) setLoading(false);
-      perfLog({
-        traceId,
-        scope: 'page./mesajlar',
-        step: 'load:end',
-        durationMs: perfNow() - start,
-        metadata: {
-          mode: 'rpc',
-          conversationCount: overview.mentorshipConversations.length,
-          generalRoomCount: overview.generalRooms.length,
-          socialRequestCount: overview.socialRequests.length,
-        },
-      });
       return;
     }
 
@@ -139,16 +106,13 @@ export default function MessagesPage() {
       throw overviewError;
     }
 
-    perfLog({ traceId, scope: 'page./mesajlar', step: 'fallback:start', metadata: { reason: 'get_messages_overview-unavailable' } });
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       setLoading(false);
-      perfLog({ traceId, scope: 'page./mesajlar', step: 'load:no-user', durationMs: perfNow() - start });
       return;
     }
     setUserId(user.id);
 
-    const primaryStart = perfNow();
     const [{ data: roomsData }, { data: generalRoomsData }, { data: socialRequestsData }] = await Promise.all([
       supabase
         .from('mentorship_conversations')
@@ -169,7 +133,6 @@ export default function MessagesPage() {
         .neq('requested_by', user.id)
         .order('created_at', { ascending: false }),
     ]);
-    perfLog({ traceId, scope: 'page./mesajlar', step: 'primary-queries', durationMs: perfNow() - primaryStart, metadata: { userId: compactId(user.id), mentorshipRoomCount: roomsData?.length || 0, generalRoomCount: generalRoomsData?.length || 0, socialRequestCount: socialRequestsData?.length || 0 } });
 
     const mentorshipConversations = (roomsData || []) as MentorshipConversation[];
     const mentorshipIds = mentorshipConversations.map((conversation) => conversation.id);
@@ -186,7 +149,6 @@ export default function MessagesPage() {
       request.user_a === user.id ? request.user_b : request.user_a
     ));
 
-    const enrichStart = perfNow();
     const [
       { data: mentorshipProfilesData },
       { data: requestsData },
@@ -242,7 +204,6 @@ export default function MessagesPage() {
         ? supabase.from('profiles').select('id, full_name, university, department, field_of_study').in('id', socialRequestOtherIds)
         : Promise.resolve({ data: [] }),
     ]);
-    perfLog({ traceId, scope: 'page./mesajlar', step: 'enrichment-queries', durationMs: perfNow() - enrichStart, metadata: { mentorshipProfileCount: mentorshipProfilesData?.length || 0, generalProfileCount: generalProfilesData?.length || 0, socialRequestProfileCount: socialRequestProfilesData?.length || 0 } });
 
     const mentorshipProfileById = new Map(((mentorshipProfilesData || []) as MessageProfile[]).map((item) => [item.id, item]));
     const requestById = new Map(((requestsData || []) as ConversationRequest[]).map((request) => [request.id, request]));
@@ -326,10 +287,8 @@ export default function MessagesPage() {
     }
 
     if (showLoading) setLoading(false);
-    perfLog({ traceId, scope: 'page./mesajlar', step: 'load:end', durationMs: perfNow() - start, metadata: { conversationCount: nextConversations.length, generalRoomCount: nextGeneralRooms.length, socialRequestCount: pendingSocialRequests.length } });
-    } catch (error) {
+    } catch {
       if (showLoading) setLoading(false);
-      perfLog({ traceId, scope: 'page./mesajlar', step: 'load:error', durationMs: perfNow() - start, error });
     } finally {
       loadInFlightRef.current = false;
       if (loadQueuedRef.current) {
@@ -355,7 +314,7 @@ export default function MessagesPage() {
 
     const scheduleRefresh = () => {
       if (refreshTimeoutRef.current) window.clearTimeout(refreshTimeoutRef.current);
-      const elapsedSinceStart = perfNow() - lastLoadStartedAtRef.current;
+      const elapsedSinceStart = Date.now() - lastLoadStartedAtRef.current;
       const delayMs = loadInFlightRef.current || elapsedSinceStart < 500 ? 500 : 250;
       refreshTimeoutRef.current = window.setTimeout(() => {
         refreshTimeoutRef.current = null;
@@ -396,9 +355,6 @@ export default function MessagesPage() {
   const hasAnyConversation = conversations.length > 0 || generalRooms.length > 0 || socialRequests.length > 0;
 
   async function respondToSocialRequest(matchId: string, action: 'accepted' | 'rejected') {
-    const traceId = createTraceId('messages-social-request');
-    const start = perfNow();
-    perfLog({ traceId, scope: 'page./mesajlar', step: 'social-request:start', target: compactId(matchId), metadata: { action } });
     setPendingRequestAction(`${action}:${matchId}`);
     const { error } = await supabase
       .from('matches')
@@ -406,7 +362,6 @@ export default function MessagesPage() {
       .eq('id', matchId);
 
     setPendingRequestAction(null);
-    perfLog({ traceId, scope: 'page./mesajlar', step: 'social-request:end', target: compactId(matchId), durationMs: perfNow() - start, error });
     if (!error) {
       void loadConversations(false, 'social-request-response');
     }

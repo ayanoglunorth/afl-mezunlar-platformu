@@ -11,24 +11,52 @@ export type AdminContext = {
   canManageAdmins: boolean;
 };
 
+function isMissingAdminContextRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.admin_get_context')
+  );
+}
+
 export async function getAdminContext(): Promise<AdminContext | null> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: rpcData, error: rpcError } = await supabase.rpc('admin_get_context');
 
-  if (!user) return null;
+  if (!rpcError && rpcData) {
+    const context = rpcData as AdminContext;
+    if (!context.profile) return null;
+    return {
+      userId: context.userId,
+      profile: context.profile,
+      privilege: context.privilege || null,
+      isPlatformAdmin: Boolean(context.isPlatformAdmin),
+      canManageAdmins: Boolean(context.canManageAdmins),
+    };
+  }
+
+  if (rpcError && !isMissingAdminContextRpc(rpcError)) {
+    return null;
+  }
+
+  const { data } = await supabase.auth.getClaims();
+
+  const userId = data?.claims.sub;
+  if (!userId) return null;
 
   const [{ data: profile }, { data: privilege }] = await Promise.all([
     supabase
       .from('profiles')
       .select('id, full_name, role')
-      .eq('id', user.id)
+      .eq('id', userId)
       .single(),
     supabase
       .from('admin_privileges')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .maybeSingle(),
   ]);
 
@@ -38,7 +66,7 @@ export async function getAdminContext(): Promise<AdminContext | null> {
   const isPlatformAdmin = profile.role === 'admin' || Boolean(typedPrivilege);
 
   return {
-    userId: user.id,
+    userId,
     profile: profile as Pick<Profile, 'id' | 'full_name' | 'role'>,
     privilege: typedPrivilege,
     isPlatformAdmin,

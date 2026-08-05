@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, ChatCircleText, PaperPlaneTilt, SpinnerGap } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
-import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import { repairTurkishText } from '@/lib/turkish-text';
 import { getInitials, timeAgo } from '@/lib/utils';
 import type { ChatRoom, Message, Profile } from '@/types/database';
@@ -59,41 +58,33 @@ export default function GeneralChatPage() {
   }, [roomId, supabase]);
 
   const loadChat = useCallback(async () => {
-    const traceId = createTraceId('general-chat-load');
-    const start = perfNow();
-    perfLog({ traceId, scope: 'page./sohbet/genel/[roomId]', step: 'load:start', metadata: { roomId: compactId(roomId) } });
     setLoading(true);
     const {
       data: { user },
     } = await supabase.auth.getUser();
 
     if (!user) {
-      perfLog({ traceId, scope: 'page./sohbet/genel/[roomId]', step: 'load:no-user', durationMs: perfNow() - start });
       router.replace('/giris');
       return;
     }
 
     setUserId(user.id);
 
-    const roomStart = perfNow();
     const { data: roomData, error: roomError } = await supabase
       .from('chat_rooms')
       .select('*')
       .eq('id', roomId)
       .maybeSingle();
-    perfLog({ traceId, scope: 'page./sohbet/genel/[roomId]', step: 'room.query', durationMs: perfNow() - roomStart, error: roomError, metadata: { roomId: compactId(roomId), found: Boolean(roomData) } });
 
     if (roomError || !roomData) {
       setNotice({ type: 'error', message: 'Sohbet bulunamadı ya da erişim iznin yok.' });
       setLoading(false);
-      perfLog({ traceId, scope: 'page./sohbet/genel/[roomId]', step: 'load:no-room', durationMs: perfNow() - start });
       return;
     }
 
     const currentRoom = roomData as ChatRoom;
     const otherId = currentRoom.user_a === user.id ? currentRoom.user_b : currentRoom.user_a;
 
-    const detailStart = perfNow();
     const [{ data: profileData }, { data: messagesData }] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', otherId).maybeSingle(),
       supabase
@@ -103,7 +94,6 @@ export default function GeneralChatPage() {
         .order('created_at', { ascending: false })
         .limit(INITIAL_MESSAGE_LIMIT),
     ]);
-    perfLog({ traceId, scope: 'page./sohbet/genel/[roomId]', step: 'detail-queries', durationMs: perfNow() - detailStart, metadata: { otherId: compactId(otherId), hasProfile: Boolean(profileData), messageCount: messagesData?.length || 0 } });
 
     setRoom(currentRoom);
     setOtherProfile(profileData as Profile | null);
@@ -111,7 +101,6 @@ export default function GeneralChatPage() {
     setLoading(false);
     await markIncomingMessagesRead();
     window.setTimeout(() => scrollToBottom('auto'), 60);
-    perfLog({ traceId, scope: 'page./sohbet/genel/[roomId]', step: 'load:end', durationMs: perfNow() - start, metadata: { messageCount: messagesData?.length || 0 } });
   }, [markIncomingMessagesRead, roomId, router, scrollToBottom, supabase]);
 
   useEffect(() => {
@@ -164,9 +153,6 @@ export default function GeneralChatPage() {
     if (!content.trim() || !userId || !room) return;
 
     const cleanedContent = repairTurkishText(content).trim();
-    const traceId = createTraceId('general-chat-send');
-    const start = perfNow();
-    perfLog({ traceId, scope: 'page./sohbet/genel/[roomId]', step: 'send:start', metadata: { roomId: compactId(room.id), contentLength: cleanedContent.length } });
     setSending(true);
     setNotice(null);
 
@@ -180,7 +166,6 @@ export default function GeneralChatPage() {
       })
       .select()
       .single();
-    perfLog({ traceId, scope: 'page./sohbet/genel/[roomId]', step: 'send:insert', durationMs: perfNow() - start, error, metadata: { sent: Boolean(data) } });
 
     let sent = false;
     if (error) {
@@ -194,7 +179,6 @@ export default function GeneralChatPage() {
 
     setSending(false);
     if (sent) refocusMessageInput();
-    perfLog({ traceId, scope: 'page./sohbet/genel/[roomId]', step: 'send:end', durationMs: perfNow() - start, metadata: { sent } });
   }
 
   if (loading) {

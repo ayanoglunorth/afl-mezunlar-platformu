@@ -11,7 +11,6 @@ import { ForumEditDialog } from '@/components/forum/ForumEditDialog';
 import { ForumMentionedContent, type ForumMentionDisplay } from '@/components/forum/ForumMentionedContent';
 import { ForumPrivacyToggle } from '@/components/forum/ForumPrivacyProvider';
 import { getInitials, timeAgo } from '@/lib/utils';
-import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import type {
   ForumCategory,
   ForumPost,
@@ -39,6 +38,7 @@ type ThreadDetailPayload = {
   tags: ForumTag[];
   posts: ForumPost[];
   postAuthors: ThreadAuthor[];
+  reactionAuthors?: ThreadAuthor[];
   reactions: ReactionRow[];
   mentions: ForumMentionDisplay[];
   isAdmin: boolean;
@@ -50,6 +50,7 @@ type LoadedThreadDetail = {
   author: ThreadAuthor | null;
   tags: ForumTag[];
   posts: ForumPostWithAuthor[];
+  reactionAuthors: ThreadAuthor[];
   reactions: ReactionRow[];
   mentions: ForumMentionDisplay[];
   isAdmin: boolean;
@@ -81,6 +82,7 @@ function normalizeThreadDetailPayload(payload: ThreadDetailPayload): LoadedThrea
     author: payload.author,
     tags: payload.tags || [],
     posts,
+    reactionAuthors: payload.reactionAuthors || [],
     reactions: payload.reactions || [],
     mentions: payload.mentions || [],
     isAdmin: Boolean(payload.isAdmin),
@@ -111,6 +113,29 @@ function getActiveReactions(reactions: ReactionRow[], targetType: 'thread' | 'po
       && (targetType === 'thread' ? reaction.target_thread_id === targetId : reaction.target_post_id === targetId)
     ))
     .map((reaction) => reaction.reaction_type);
+}
+
+function getReactionPeopleByType(
+  reactions: ReactionRow[],
+  reactionAuthors: ThreadAuthor[],
+  targetType: 'thread' | 'post',
+  targetId: string,
+) {
+  const authorById = new Map(reactionAuthors.map((authorItem) => [authorItem.id, authorItem]));
+  return REACTION_TYPES.reduce<Partial<Record<ForumReactionType, ThreadAuthor[]>>>((peopleByType, type) => {
+    const seen = new Set<string>();
+    peopleByType[type] = reactions.flatMap((reaction) => {
+      const matchesTarget = targetType === 'thread'
+        ? reaction.target_thread_id === targetId
+        : reaction.target_post_id === targetId;
+      if (!matchesTarget || reaction.reaction_type !== type || seen.has(reaction.user_id)) return [];
+      const authorItem = authorById.get(reaction.user_id);
+      if (!authorItem) return [];
+      seen.add(reaction.user_id);
+      return [authorItem];
+    });
+    return peopleByType;
+  }, {});
 }
 
 function AdminThreadControls({ thread, isAdmin }: { thread: ForumThread; isAdmin: boolean }) {
@@ -234,6 +259,7 @@ function PostCard({
   post,
   threadId,
   reactions,
+  reactionAuthors,
   userId,
   isAdmin,
   replies = [],
@@ -243,6 +269,7 @@ function PostCard({
   post: ForumPostWithAuthor;
   threadId: string;
   reactions: ReactionRow[];
+  reactionAuthors: ThreadAuthor[];
   userId: string;
   isAdmin: boolean;
   replies?: ForumPostWithAuthor[];
@@ -289,6 +316,7 @@ function PostCard({
               targetId={post.id}
               counts={getReactionCounts(reactions, 'post', post.id)}
               activeReactions={getActiveReactions(reactions, 'post', post.id, userId)}
+              peopleByReaction={getReactionPeopleByType(reactions, reactionAuthors, 'post', post.id)}
               compact
             />
             {!locked && post.status !== 'archived' && <ForumReplyForm threadId={threadId} parentPostId={post.id} compact />}
@@ -302,6 +330,7 @@ function PostCard({
                   post={reply}
                   threadId={threadId}
                   reactions={reactions}
+                  reactionAuthors={reactionAuthors}
                   userId={userId}
                   isAdmin={isAdmin}
                   locked={locked}
@@ -320,16 +349,11 @@ async function loadThreadDetailFallback({
   supabase,
   userId,
   threadId,
-  traceId,
-  pathname,
 }: {
   supabase: Awaited<ReturnType<typeof createClient>>;
   userId: string;
   threadId: string;
-  traceId: string;
-  pathname: string;
 }): Promise<LoadedThreadDetail | null> {
-  const headerStart = perfNow();
   const [
     { data: threadData },
     { data: isAdminData },
@@ -337,21 +361,17 @@ async function loadThreadDetailFallback({
     supabase.from('forum_threads_public').select('*').eq('id', threadId).single(),
     supabase.rpc('is_platform_admin', { p_user_id: userId }),
   ]);
-  perfLog({ traceId, scope: 'page./topluluk/konu/[threadId]', step: 'fallback:thread-and-admin', pathname, durationMs: perfNow() - headerStart, metadata: { foundThread: Boolean(threadData), isAdmin: Boolean(isAdminData) } });
 
   if (!threadData) return null;
 
   let thread = threadData as ForumThread;
   const isAdmin = Boolean(isAdminData);
 
-  const viewStart = perfNow();
   const { data: nextViewCount } = await supabase.rpc('increment_forum_thread_view', { p_thread_id: thread.id });
-  perfLog({ traceId, scope: 'page./topluluk/konu/[threadId]', step: 'fallback:increment-view', pathname, durationMs: perfNow() - viewStart, metadata: { nextViewCount } });
   if (typeof nextViewCount === 'number') {
     thread = { ...thread, view_count: nextViewCount };
   }
 
-  const detailStart = perfNow();
   const [
     { data: categoryData },
     { data: authorData },
@@ -373,10 +393,8 @@ async function loadThreadDetailFallback({
     supabase
       .rpc('get_forum_public_mentions', { p_thread_id: thread.id }),
   ]);
-  perfLog({ traceId, scope: 'page./topluluk/konu/[threadId]', step: 'fallback:detail-queries', pathname, durationMs: perfNow() - detailStart, metadata: { postCount: postsData?.length || 0, threadReactionCount: threadReactionsData?.length || 0, mentionCount: mentionsData?.length || 0 } });
 
   const tagIds = (threadTagsData || []).map((row: { tag_id: string }) => row.tag_id);
-  const secondaryStart = perfNow();
   const [{ data: tagsData }, { data: postReactionsData }] = await Promise.all([
     tagIds.length
       ? supabase.from('forum_tags').select('*').in('id', tagIds)
@@ -385,16 +403,21 @@ async function loadThreadDetailFallback({
       ? supabase.from('forum_reactions').select('user_id, target_thread_id, target_post_id, reaction_type').in('target_post_id', postsData.map((post: ForumPost) => post.id))
       : Promise.resolve({ data: [] }),
   ]);
-  perfLog({ traceId, scope: 'page./topluluk/konu/[threadId]', step: 'fallback:secondary-queries', pathname, durationMs: perfNow() - secondaryStart, metadata: { tagCount: tagsData?.length || 0, postReactionCount: postReactionsData?.length || 0 } });
 
   const allPosts = (postsData || []) as ForumPost[];
   const visiblePosts = (isAdmin ? allPosts : allPosts.filter((post) => post.status !== 'archived' && !post.is_hidden)) as ForumPost[];
   const postAuthorIds = Array.from(new Set(visiblePosts.map((post) => post.author_id).filter(Boolean)));
-  const postAuthorStart = perfNow();
-  const { data: postAuthorsData } = postAuthorIds.length
-    ? await supabase.from('profiles').select('id, full_name, role').in('id', postAuthorIds)
+  const allReactions = [
+    ...((threadReactionsData || []) as ReactionRow[]),
+    ...((postReactionsData || []) as ReactionRow[]),
+  ];
+  const reactionAuthorIds = Array.from(new Set(allReactions.map((reaction) => reaction.user_id).filter(Boolean)));
+  const profileIds = Array.from(new Set([...postAuthorIds, ...reactionAuthorIds]));
+  const { data: profileRows } = profileIds.length
+    ? await supabase.from('profiles').select('id, full_name, role').in('id', profileIds)
     : { data: [] };
-  perfLog({ traceId, scope: 'page./topluluk/konu/[threadId]', step: 'fallback:post-authors', pathname, durationMs: perfNow() - postAuthorStart, metadata: { authorCount: postAuthorsData?.length || 0 } });
+  const profiles = (profileRows || []) as ThreadAuthor[];
+  const reactionAuthorIdSet = new Set(reactionAuthorIds);
 
   return normalizeThreadDetailPayload({
     thread,
@@ -402,38 +425,27 @@ async function loadThreadDetailFallback({
     author: authorData as ThreadAuthor | null,
     tags: (tagsData || []) as ForumTag[],
     posts: visiblePosts,
-    postAuthors: (postAuthorsData || []) as ThreadAuthor[],
-    reactions: [
-      ...((threadReactionsData || []) as ReactionRow[]),
-      ...((postReactionsData || []) as ReactionRow[]),
-    ],
+    postAuthors: profiles.filter((profile) => postAuthorIds.includes(profile.id)),
+    reactionAuthors: profiles.filter((profile) => reactionAuthorIdSet.has(profile.id)),
+    reactions: allReactions,
     mentions: (mentionsData || []) as ForumMentionDisplay[],
     isAdmin,
   });
 }
 
 export default async function ThreadPage({ params }: ThreadPageProps) {
-  const traceId = createTraceId('page-topluluk-thread');
-  const start = perfNow();
   const { threadId } = await params;
-  const pathname = `/topluluk/konu/${threadId}`;
-  perfLog({ traceId, scope: 'page./topluluk/konu/[threadId]', step: 'start', pathname, metadata: { threadId: compactId(threadId) } });
   const supabase = await createClient();
-  const authStart = perfNow();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  perfLog({ traceId, scope: 'page./topluluk/konu/[threadId]', step: 'auth.getUser', pathname, durationMs: perfNow() - authStart, metadata: { hasUser: Boolean(user), userId: compactId(user?.id) } });
 
   if (!user) notFound();
 
-  const rpcStart = perfNow();
-  perfLog({ traceId, scope: 'page./topluluk/konu/[threadId]', step: 'rpc:start', pathname, metadata: { threadId: compactId(threadId) } });
   const { data: rpcData, error: rpcError } = await supabase.rpc('get_forum_thread_detail', { p_thread_id: threadId });
-  perfLog({ traceId, scope: 'page./topluluk/konu/[threadId]', step: rpcError ? 'rpc:error' : 'rpc:end', pathname, durationMs: perfNow() - rpcStart, error: rpcError, metadata: { hasPayload: Boolean(rpcData), fallback: isMissingThreadDetailRpc(rpcError) } });
 
   const detail = rpcError && isMissingThreadDetailRpc(rpcError)
-    ? await loadThreadDetailFallback({ supabase, userId: user.id, threadId, traceId, pathname })
+    ? await loadThreadDetailFallback({ supabase, userId: user.id, threadId })
     : normalizeThreadDetailPayload((rpcData || { thread: null }) as ThreadDetailPayload);
 
   if (rpcError && !isMissingThreadDetailRpc(rpcError)) {
@@ -448,6 +460,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
     author,
     tags,
     posts: enrichedPosts,
+    reactionAuthors,
     reactions,
     mentions,
     isAdmin,
@@ -468,7 +481,6 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
     }
     mentionsByPostId.set(profile.post_id, [...(mentionsByPostId.get(profile.post_id) || []), profile]);
   });
-  perfLog({ traceId, scope: 'page./topluluk/konu/[threadId]', step: 'ready-to-render', pathname, durationMs: perfNow() - start, metadata: { topLevelPostCount: topLevelPosts.length, totalPostCount: enrichedPosts.length, reactionCount: reactions.length, mode: rpcError ? 'fallback' : 'rpc' } });
 
   return (
     <div className="relative left-1/2 flex w-[calc(100vw-3rem)] max-w-7xl -translate-x-1/2 flex-col gap-5 pb-8 pt-4 fade-in lg:pt-2">
@@ -528,6 +540,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
                 targetId={thread.id}
                 counts={getReactionCounts(reactions, 'thread', thread.id)}
                 activeReactions={getActiveReactions(reactions, 'thread', thread.id, user.id)}
+                peopleByReaction={getReactionPeopleByType(reactions, reactionAuthors, 'thread', thread.id)}
               />
               <div className="flex items-center gap-1">
                 {thread.can_edit && (
@@ -565,6 +578,7 @@ export default async function ThreadPage({ params }: ThreadPageProps) {
                 post={post}
                 threadId={thread.id}
                 reactions={reactions}
+                reactionAuthors={reactionAuthors}
                 userId={user.id}
                 isAdmin={isAdmin}
                 replies={repliesByParent.get(post.id) || []}

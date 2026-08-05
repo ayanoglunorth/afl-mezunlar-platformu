@@ -591,6 +591,46 @@ export type Database = {
         Args: Record<string, never>;
         Returns: Record<string, unknown> | null;
       };
+      get_forum_overview: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      get_forum_threads_list: {
+        Args: { p_limit?: number };
+        Returns: Record<string, unknown> | null;
+      };
+      get_social_board_snapshot: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      get_matching_overview: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      admin_get_dashboard_snapshot: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      admin_get_users_snapshot: {
+        Args: { p_query?: string; p_limit?: number; p_offset?: number };
+        Returns: Record<string, unknown> | null;
+      };
+      admin_get_context: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      get_forum_category_detail: {
+        Args: { p_category_slug: string; p_tag_slug?: string; p_sort?: string };
+        Returns: Record<string, unknown> | null;
+      };
+      get_current_profile_edit: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      get_settings_profile: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
       toggle_forum_reaction: {
         Args: { p_target_type: string; p_target_id: string; p_reaction_type: string };
         Returns: { active: boolean }[];

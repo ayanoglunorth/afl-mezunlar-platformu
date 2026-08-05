@@ -5,7 +5,6 @@ import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { Profile } from '@/types/database';
-import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import { ROLE_LABELS } from '@/lib/utils';
 import { normalizeNickname, sanitizeProfile, sanitizeProfileUpdate } from '@/lib/turkish-text';
 import universitiesData from '@/data/universities.json';
@@ -75,6 +74,17 @@ const PROFILE_SELECT = [
   'mentorship_topics',
   'is_verified',
 ].join(', ');
+
+function isMissingCurrentProfileEditRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_current_profile_edit')
+  );
+}
 
 function FieldGroup({
   title,
@@ -237,23 +247,31 @@ export default function ProfilePage() {
 
   useEffect(() => {
     async function loadProfile() {
-      const traceId = createTraceId('page-profil-load');
-      const start = perfNow();
-      perfLog({ traceId, scope: 'page./profil', step: 'load:start' });
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        setLoading(false);
-        perfLog({ traceId, scope: 'page./profil', step: 'load:no-user', durationMs: perfNow() - start });
-        return;
-      }
+      let data: Partial<Profile> | null = null;
+      const { data: rpcData, error: rpcError } = await supabase.rpc('get_current_profile_edit');
 
-      const profileStart = perfNow();
-      const { data } = await supabase
-        .from('profiles')
-        .select(PROFILE_SELECT)
-        .eq('id', user.id)
-        .single();
-      perfLog({ traceId, scope: 'page./profil', step: 'profile.query', durationMs: perfNow() - profileStart, metadata: { userId: compactId(user.id), hasProfile: Boolean(data) } });
+      if (!rpcError && rpcData) {
+        data = rpcData as Partial<Profile>;
+      } else {
+        if (rpcError && !isMissingCurrentProfileEditRpc(rpcError)) {
+          setNotice({ type: 'error', message: rpcError.message });
+          setLoading(false);
+          return;
+        }
+
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+          setLoading(false);
+          return;
+        }
+
+        const fallback = await supabase
+          .from('profiles')
+          .select(PROFILE_SELECT)
+          .eq('id', user.id)
+          .single();
+        data = fallback.data as Partial<Profile> | null;
+      }
 
       if (data) {
         const cleanedProfile = sanitizeProfile(data as Profile, PROFILE_CATALOGS);
@@ -262,7 +280,6 @@ export default function ProfilePage() {
         void persistRepairPatch(data as Profile, cleanedProfile);
       }
       setLoading(false);
-      perfLog({ traceId, scope: 'page./profil', step: 'load:end', durationMs: perfNow() - start, metadata: { hasProfile: Boolean(data) } });
     }
     loadProfile();
   }, [persistRepairPatch, supabase]);

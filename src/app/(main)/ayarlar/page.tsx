@@ -13,7 +13,6 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
-import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import type { Profile } from '@/types/database';
 import { ROLE_LABELS } from '@/lib/utils';
 import { SiteNotice } from '@/components/ui/SiteNotice';
@@ -25,6 +24,17 @@ type Notice = {
   type: 'success' | 'error';
   message: string;
 } | null;
+
+function isMissingSettingsProfileRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_settings_profile')
+  );
+}
 
 const ROLE_TEXT: Record<string, string> = {
   student: 'Öğrenci',
@@ -92,15 +102,17 @@ export default function SettingsPage() {
 
   useEffect(() => {
     async function loadSettings() {
-      const traceId = createTraceId('page-ayarlar-load');
-      const start = perfNow();
-      perfLog({ traceId, scope: 'page./ayarlar', step: 'load:start' });
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const [
+        {
+          data: { user },
+        },
+        { data: rpcProfile, error: rpcError },
+      ] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase.rpc('get_settings_profile'),
+      ]);
 
       if (!user) {
-        perfLog({ traceId, scope: 'page./ayarlar', step: 'load:no-user', durationMs: perfNow() - start });
         router.replace('/giris');
         return;
       }
@@ -108,19 +120,27 @@ export default function SettingsPage() {
       setEmail(user.email || '');
       setNewEmail(user.email || '');
 
-      const profileStart = perfNow();
-      const { data } = await supabase
-        .from('profiles')
-        .select('id, nickname, role, is_profile_complete')
-        .eq('id', user.id)
-        .single();
-      perfLog({ traceId, scope: 'page./ayarlar', step: 'profile.query', durationMs: perfNow() - profileStart, metadata: { userId: compactId(user.id), hasProfile: Boolean(data) } });
+      let data = rpcProfile as SettingsProfile | null;
+      if (rpcError && !isMissingSettingsProfileRpc(rpcError)) {
+        setNotice({ type: 'error', message: rpcError.message });
+        setLoading(false);
+        return;
+      }
+
+      if (!data) {
+        const fallback = await supabase
+          .from('profiles')
+          .select('id, nickname, role, is_profile_complete')
+          .eq('id', user.id)
+          .single();
+        data = fallback.data as SettingsProfile | null;
+      }
+
       if (data) {
-        setProfile(data as SettingsProfile);
+        setProfile(data);
       }
 
       setLoading(false);
-      perfLog({ traceId, scope: 'page./ayarlar', step: 'load:end', durationMs: perfNow() - start, metadata: { hasProfile: Boolean(data) } });
     }
 
     void loadSettings();
