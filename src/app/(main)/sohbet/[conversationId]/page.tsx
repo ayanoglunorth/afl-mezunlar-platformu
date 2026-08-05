@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { PaperPlaneTilt, X } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
+import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import type { MentorshipConversation, MentorshipMessage, MentorshipRequest, MentorshipReview, Profile } from '@/types/database';
 import { getInitials, timeAgo } from '@/lib/utils';
 import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
@@ -62,21 +63,28 @@ export default function ChatRoomPage() {
   }, [conversationId, supabase]);
 
   const loadConversation = useCallback(async () => {
+    const traceId = createTraceId('mentorship-chat-load');
+    const start = perfNow();
+    perfLog({ traceId, scope: 'page./sohbet/[conversationId]', step: 'load:start', metadata: { conversationId: compactId(conversationId) } });
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       setLoading(false);
+      perfLog({ traceId, scope: 'page./sohbet/[conversationId]', step: 'load:no-user', durationMs: perfNow() - start });
       return;
     }
     setUserId(user.id);
 
+    const conversationStart = perfNow();
     const { data: conversationData } = await supabase
       .from('mentorship_conversations')
       .select('*')
       .eq('id', conversationId)
       .single();
+    perfLog({ traceId, scope: 'page./sohbet/[conversationId]', step: 'conversation.query', durationMs: perfNow() - conversationStart, metadata: { conversationId: compactId(conversationId), found: Boolean(conversationData) } });
 
     if (!conversationData) {
       setLoading(false);
+      perfLog({ traceId, scope: 'page./sohbet/[conversationId]', step: 'load:no-conversation', durationMs: perfNow() - start });
       return;
     }
 
@@ -84,6 +92,7 @@ export default function ChatRoomPage() {
     setConversation(currentConversation);
     const otherId = currentConversation.student_id === user.id ? currentConversation.mentor_id : currentConversation.student_id;
 
+    const detailStart = perfNow();
     const [{ data: profile }, { data: requestData }, { data: messagesData }] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', otherId).single(),
       supabase.from('mentorship_requests').select('*').eq('id', currentConversation.request_id).single(),
@@ -94,6 +103,7 @@ export default function ChatRoomPage() {
         .order('created_at', { ascending: false })
         .limit(INITIAL_MESSAGE_LIMIT),
     ]);
+    perfLog({ traceId, scope: 'page./sohbet/[conversationId]', step: 'detail-queries', durationMs: perfNow() - detailStart, metadata: { otherId: compactId(otherId), messageCount: messagesData?.length || 0, hasProfile: Boolean(profile), hasRequest: Boolean(requestData) } });
 
     setOtherProfile(profile as Profile);
     const currentRequest = requestData as MentorshipRequest;
@@ -112,6 +122,7 @@ export default function ChatRoomPage() {
 
     setLoading(false);
     setTimeout(() => scrollToBottom('auto'), 100);
+    perfLog({ traceId, scope: 'page./sohbet/[conversationId]', step: 'load:end', durationMs: perfNow() - start, metadata: { messageCount: messagesData?.length || 0 } });
   }, [conversationId, markIncomingMessagesRead, scrollToBottom, supabase]);
 
   useEffect(() => {
@@ -166,6 +177,9 @@ export default function ChatRoomPage() {
     event.preventDefault();
     if (!newMessage.trim() || sending || request?.status !== 'accepted') return;
 
+    const traceId = createTraceId('mentorship-chat-send');
+    const start = perfNow();
+    perfLog({ traceId, scope: 'page./sohbet/[conversationId]', step: 'send:start', metadata: { conversationId: compactId(conversationId), contentLength: newMessage.trim().length } });
     setSending(true);
     const { data: sentMessage, error } = await supabase.from('mentorship_messages').insert({
       conversation_id: conversationId,
@@ -173,6 +187,7 @@ export default function ChatRoomPage() {
       content: newMessage.trim(),
       is_read: false,
     }).select('*').single();
+    perfLog({ traceId, scope: 'page./sohbet/[conversationId]', step: 'send:insert', durationMs: perfNow() - start, error, metadata: { sent: Boolean(sentMessage) } });
 
     let sent = false;
     if (!error) {
@@ -186,6 +201,7 @@ export default function ChatRoomPage() {
     else setNotice({ type: 'error', message: error.message });
     setSending(false);
     if (sent) refocusMessageInput();
+    perfLog({ traceId, scope: 'page./sohbet/[conversationId]', step: 'send:end', durationMs: perfNow() - start, metadata: { sent } });
   }
 
   async function markCompleted() {

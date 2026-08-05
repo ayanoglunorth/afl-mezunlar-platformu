@@ -51,7 +51,7 @@ export function ResetPasswordForm() {
         {/* Logo */}
         <div className="text-center">
           <Link href="/" className="inline-flex items-center gap-2">
-            <Image src="/afl-logo.svg" alt="AFL Logo" width={841} height={493} className="h-20 w-auto" />
+            <Image src="/afl-logo.svg" alt="AFL Logo" width={841} height={493} loading="eager" className="h-20 w-auto" />
           </Link>
           <h1 className="text-2xl font-bold text-surface-900 mt-6">Yeni Şifre Belirle</h1>
           <p className="text-surface-500 mt-2">Lütfen yeni şifrenizi girin</p>

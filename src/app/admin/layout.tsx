@@ -23,7 +23,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex h-14 max-w-[88rem] items-center justify-between px-6">
           <div className="flex items-center gap-4">
             <Link href="/" className="flex items-center gap-2">
-              <Image src="/afl-logo.svg" alt="AFL Logo" width={841} height={493} className="h-8 w-auto" />
+              <Image src="/afl-logo.svg" alt="AFL Logo" width={841} height={493} loading="eager" className="h-8 w-auto" />
             </Link>
             <div className="h-5 w-px bg-surface-200" />
             <div className="flex flex-col">

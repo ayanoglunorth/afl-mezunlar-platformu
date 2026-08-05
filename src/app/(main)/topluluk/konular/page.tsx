@@ -1,6 +1,6 @@
 ﻿import { createClient } from '@/lib/supabase/server';
 import { ForumAllThreadsClient } from '@/components/forum/ForumAllThreadsClient';
-import type { ForumCategory, ForumReaction, ForumTag, ForumThread, Profile } from '@/types/database';
+import type { ForumCategory, ForumTag, ForumThread, Profile } from '@/types/database';
 
 type EnrichedThread = ForumThread & {
   author: Pick<Profile, 'id' | 'full_name' | 'role'> | null;
@@ -41,16 +41,12 @@ export default async function CommunityThreadsPage() {
   const [
     { data: authorsData },
     { data: threadTagsData },
-    { data: reactionsData },
   ] = await Promise.all([
     authorIds.length
       ? supabase.from('profiles').select('id, full_name, role').in('id', authorIds)
       : Promise.resolve({ data: [] }),
     threadIds.length
       ? supabase.from('forum_thread_tags').select('thread_id, tag_id').in('thread_id', threadIds)
-      : Promise.resolve({ data: [] }),
-    threadIds.length
-      ? supabase.from('forum_reactions').select('*').in('target_thread_id', threadIds)
       : Promise.resolve({ data: [] }),
   ]);
 
@@ -64,15 +60,8 @@ export default async function CommunityThreadsPage() {
     tagsByThread.set(row.thread_id, [...(tagsByThread.get(row.thread_id) || []), tagItem]);
   });
 
-  const reactionTotals = new Map<string, number>();
-  ((reactionsData || []) as ForumReaction[]).forEach((reaction) => {
-    if (!reaction.target_thread_id) return;
-    reactionTotals.set(reaction.target_thread_id, (reactionTotals.get(reaction.target_thread_id) || 0) + 1);
-  });
-
   const enrichedThreads: EnrichedThread[] = threads.map((thread) => ({
     ...thread,
-    reaction_count: reactionTotals.get(thread.id) ?? thread.reaction_count,
     author: thread.author_id ? authorById.get(thread.author_id) || null : null,
     category: categoryById.get(thread.category_id) || null,
     tags: tagsByThread.get(thread.id) || [],

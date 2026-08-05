@@ -105,6 +105,7 @@ export function Navbar() {
             alt="AFL Logo"
             width={841}
             height={493}
+            loading="eager"
             className="h-10 sm:h-11 md:h-12 w-auto shrink-0 transition-transform duration-200 group-hover:scale-[0.97]"
           />
           <span className="flex min-w-0 flex-col justify-center leading-none">

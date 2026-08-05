@@ -4,30 +4,65 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatCircleText, Check, X } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
+import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import type { ChatRoom, Match, MentorshipConversation, MentorshipMessage, MentorshipRequest, Message, Profile } from '@/types/database';
 import { getInitials, timeAgo } from '@/lib/utils';
 
 type ConversationListItem = MentorshipConversation & {
-  other_profile: Profile;
-  request: MentorshipRequest;
+  other_profile: MessageProfile;
+  request: ConversationRequest;
   last_message?: MentorshipMessage;
   unread_count: number;
 };
 
 type GeneralRoomListItem = ChatRoom & {
-  other_profile: Profile;
+  other_profile: MessageProfile;
   last_message?: Message;
   unread_count: number;
 };
 
 type SocialRequestListItem = Match & {
-  other_profile: Profile;
+  other_profile: MessageProfile;
   request_note: string;
 };
+
+type MessageProfile = Pick<Profile, 'id' | 'full_name' | 'university' | 'department' | 'field_of_study'>;
+type ConversationRequest = Pick<MentorshipRequest, 'id' | 'status'>;
+type MessagesOverviewPayload = {
+  currentUserId?: string;
+  mentorshipConversations?: ConversationListItem[];
+  generalRooms?: GeneralRoomListItem[];
+  socialRequests?: SocialRequestListItem[];
+};
+
+function isMissingMessagesOverviewRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_messages_overview')
+  );
+}
+
+function normalizeMessagesOverview(data: unknown) {
+  const payload = (data || {}) as MessagesOverviewPayload;
+  return {
+    currentUserId: typeof payload.currentUserId === 'string' ? payload.currentUserId : null,
+    mentorshipConversations: Array.isArray(payload.mentorshipConversations) ? payload.mentorshipConversations : [],
+    generalRooms: Array.isArray(payload.generalRooms) ? payload.generalRooms : [],
+    socialRequests: Array.isArray(payload.socialRequests) ? payload.socialRequests : [],
+  };
+}
 
 export default function MessagesPage() {
   const supabase = useMemo(() => createClient(), []);
   const refreshTimeoutRef = useRef<number | null>(null);
+  const loadInFlightRef = useRef(false);
+  const loadQueuedRef = useRef(false);
+  const lastLoadStartedAtRef = useRef(0);
+  const pendingLoadReasonsRef = useRef(new Set<string>());
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
   const [generalRooms, setGeneralRooms] = useState<GeneralRoomListItem[]>([]);
   const [socialRequests, setSocialRequests] = useState<SocialRequestListItem[]>([]);
@@ -35,15 +70,85 @@ export default function MessagesPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [pendingRequestAction, setPendingRequestAction] = useState<string | null>(null);
 
-  const loadConversations = useCallback(async (showLoading = true) => {
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- Temporary perf guard coalesces realtime bursts without changing message list behavior.
+  const loadConversations = useCallback(async (showLoading = true, reason = 'manual') => {
+    if (loadInFlightRef.current) {
+      loadQueuedRef.current = true;
+      pendingLoadReasonsRef.current.add(reason);
+      perfLog({
+        traceId: createTraceId('page-mesajlar-load'),
+        scope: 'page./mesajlar',
+        step: 'load:deduped-in-flight',
+        metadata: { reason, queuedReasonCount: pendingLoadReasonsRef.current.size },
+      });
+      return;
+    }
+
+    loadInFlightRef.current = true;
+    lastLoadStartedAtRef.current = perfNow();
+    const traceId = createTraceId('page-mesajlar-load');
+    const start = perfNow();
+    const coalescedReasons = Array.from(pendingLoadReasonsRef.current);
+    pendingLoadReasonsRef.current.clear();
+    perfLog({ traceId, scope: 'page./mesajlar', step: 'load:start', metadata: { showLoading, reason, coalescedReasons } });
     if (showLoading) setLoading(true);
+    try {
+    const rpcStart = perfNow();
+    perfLog({ traceId, scope: 'page./mesajlar', step: 'rpc:start', metadata: { reason } });
+    const { data: overviewData, error: overviewError } = await supabase.rpc('get_messages_overview');
+    const shouldFallback = isMissingMessagesOverviewRpc(overviewError);
+    perfLog({
+      traceId,
+      scope: 'page./mesajlar',
+      step: overviewError ? 'rpc:error' : 'rpc:end',
+      durationMs: perfNow() - rpcStart,
+      error: overviewError,
+      metadata: { fallback: shouldFallback, hasPayload: Boolean(overviewData) },
+    });
+
+    if (!overviewError && overviewData) {
+      const overview = normalizeMessagesOverview(overviewData);
+      setConversations(overview.mentorshipConversations);
+      setGeneralRooms(overview.generalRooms);
+      setSocialRequests(overview.socialRequests);
+      setUserId(overview.currentUserId);
+      if (overview.socialRequests.length > 0) {
+        void fetch('/api/notifications/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sourceIds: overview.socialRequests.map((request) => request.id) }),
+        });
+      }
+      if (showLoading) setLoading(false);
+      perfLog({
+        traceId,
+        scope: 'page./mesajlar',
+        step: 'load:end',
+        durationMs: perfNow() - start,
+        metadata: {
+          mode: 'rpc',
+          conversationCount: overview.mentorshipConversations.length,
+          generalRoomCount: overview.generalRooms.length,
+          socialRequestCount: overview.socialRequests.length,
+        },
+      });
+      return;
+    }
+
+    if (overviewError && !shouldFallback) {
+      throw overviewError;
+    }
+
+    perfLog({ traceId, scope: 'page./mesajlar', step: 'fallback:start', metadata: { reason: 'get_messages_overview-unavailable' } });
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       setLoading(false);
+      perfLog({ traceId, scope: 'page./mesajlar', step: 'load:no-user', durationMs: perfNow() - start });
       return;
     }
     setUserId(user.id);
 
+    const primaryStart = perfNow();
     const [{ data: roomsData }, { data: generalRoomsData }, { data: socialRequestsData }] = await Promise.all([
       supabase
         .from('mentorship_conversations')
@@ -64,6 +169,7 @@ export default function MessagesPage() {
         .neq('requested_by', user.id)
         .order('created_at', { ascending: false }),
     ]);
+    perfLog({ traceId, scope: 'page./mesajlar', step: 'primary-queries', durationMs: perfNow() - primaryStart, metadata: { userId: compactId(user.id), mentorshipRoomCount: roomsData?.length || 0, generalRoomCount: generalRoomsData?.length || 0, socialRequestCount: socialRequestsData?.length || 0 } });
 
     const mentorshipConversations = (roomsData || []) as MentorshipConversation[];
     const mentorshipIds = mentorshipConversations.map((conversation) => conversation.id);
@@ -80,6 +186,7 @@ export default function MessagesPage() {
       request.user_a === user.id ? request.user_b : request.user_a
     ));
 
+    const enrichStart = perfNow();
     const [
       { data: mentorshipProfilesData },
       { data: requestsData },
@@ -91,10 +198,10 @@ export default function MessagesPage() {
       { data: socialRequestProfilesData },
     ] = await Promise.all([
       mentorshipOtherIds.length > 0
-        ? supabase.from('profiles').select('*').in('id', mentorshipOtherIds)
+        ? supabase.from('profiles').select('id, full_name, university, department, field_of_study').in('id', mentorshipOtherIds)
         : Promise.resolve({ data: [] }),
       requestIds.length > 0
-        ? supabase.from('mentorship_requests').select('*').in('id', requestIds)
+        ? supabase.from('mentorship_requests').select('id, status').in('id', requestIds)
         : Promise.resolve({ data: [] }),
       mentorshipIds.length > 0
         ? supabase
@@ -113,7 +220,7 @@ export default function MessagesPage() {
           .neq('sender_id', user.id)
         : Promise.resolve({ data: [] }),
       generalOtherIds.length > 0
-        ? supabase.from('profiles').select('*').in('id', generalOtherIds)
+        ? supabase.from('profiles').select('id, full_name, university, department, field_of_study').in('id', generalOtherIds)
         : Promise.resolve({ data: [] }),
       generalRoomIds.length > 0
         ? supabase
@@ -132,12 +239,13 @@ export default function MessagesPage() {
           .neq('sender_id', user.id)
         : Promise.resolve({ data: [] }),
       socialRequestOtherIds.length > 0
-        ? supabase.from('profiles').select('*').in('id', socialRequestOtherIds)
+        ? supabase.from('profiles').select('id, full_name, university, department, field_of_study').in('id', socialRequestOtherIds)
         : Promise.resolve({ data: [] }),
     ]);
+    perfLog({ traceId, scope: 'page./mesajlar', step: 'enrichment-queries', durationMs: perfNow() - enrichStart, metadata: { mentorshipProfileCount: mentorshipProfilesData?.length || 0, generalProfileCount: generalProfilesData?.length || 0, socialRequestProfileCount: socialRequestProfilesData?.length || 0 } });
 
-    const mentorshipProfileById = new Map(((mentorshipProfilesData || []) as Profile[]).map((item) => [item.id, item]));
-    const requestById = new Map(((requestsData || []) as MentorshipRequest[]).map((request) => [request.id, request]));
+    const mentorshipProfileById = new Map(((mentorshipProfilesData || []) as MessageProfile[]).map((item) => [item.id, item]));
+    const requestById = new Map(((requestsData || []) as ConversationRequest[]).map((request) => [request.id, request]));
     const lastMentorshipMessageByConversation = new Map<string, MentorshipMessage>();
     ((mentorshipMessagesData || []) as MentorshipMessage[]).forEach((message) => {
       if (!lastMentorshipMessageByConversation.has(message.conversation_id)) {
@@ -149,7 +257,7 @@ export default function MessagesPage() {
       mentorshipUnreadByConversation.set(message.conversation_id, (mentorshipUnreadByConversation.get(message.conversation_id) || 0) + 1);
     });
 
-    const generalProfileById = new Map(((generalProfilesData || []) as Profile[]).map((item) => [item.id, item]));
+    const generalProfileById = new Map(((generalProfilesData || []) as MessageProfile[]).map((item) => [item.id, item]));
     const lastGeneralMessageByRoom = new Map<string, Message>();
     ((generalMessagesData || []) as Message[]).forEach((message) => {
       if (!lastGeneralMessageByRoom.has(message.room_id)) {
@@ -160,15 +268,15 @@ export default function MessagesPage() {
     ((generalUnreadData || []) as Pick<Message, 'room_id'>[]).forEach((message) => {
       generalUnreadByRoom.set(message.room_id, (generalUnreadByRoom.get(message.room_id) || 0) + 1);
     });
-    const socialRequestProfileById = new Map(((socialRequestProfilesData || []) as Profile[]).map((item) => [item.id, item]));
+    const socialRequestProfileById = new Map(((socialRequestProfilesData || []) as MessageProfile[]).map((item) => [item.id, item]));
 
     const nextConversations = mentorshipConversations.map((conversation) => {
       const otherId = conversation.student_id === user.id ? conversation.mentor_id : conversation.student_id;
 
       return {
         ...conversation,
-        other_profile: mentorshipProfileById.get(otherId) as Profile,
-        request: requestById.get(conversation.request_id) as MentorshipRequest,
+        other_profile: mentorshipProfileById.get(otherId) as MessageProfile,
+        request: requestById.get(conversation.request_id) as ConversationRequest,
         last_message: lastMentorshipMessageByConversation.get(conversation.id),
         unread_count: mentorshipUnreadByConversation.get(conversation.id) || 0,
       };
@@ -185,7 +293,7 @@ export default function MessagesPage() {
 
       return {
         ...room,
-        other_profile: generalProfileById.get(otherId) as Profile,
+        other_profile: generalProfileById.get(otherId) as MessageProfile,
         last_message: lastGeneralMessageByRoom.get(room.id),
         unread_count: generalUnreadByRoom.get(room.id) || 0,
       };
@@ -204,7 +312,7 @@ export default function MessagesPage() {
 
       return {
         ...request,
-        other_profile: socialRequestProfileById.get(otherId) as Profile,
+        other_profile: socialRequestProfileById.get(otherId) as MessageProfile,
         request_note: requestNote,
       };
     }).filter((item) => item.other_profile));
@@ -218,11 +326,26 @@ export default function MessagesPage() {
     }
 
     if (showLoading) setLoading(false);
+    perfLog({ traceId, scope: 'page./mesajlar', step: 'load:end', durationMs: perfNow() - start, metadata: { conversationCount: nextConversations.length, generalRoomCount: nextGeneralRooms.length, socialRequestCount: pendingSocialRequests.length } });
+    } catch (error) {
+      if (showLoading) setLoading(false);
+      perfLog({ traceId, scope: 'page./mesajlar', step: 'load:error', durationMs: perfNow() - start, error });
+    } finally {
+      loadInFlightRef.current = false;
+      if (loadQueuedRef.current) {
+        loadQueuedRef.current = false;
+        if (refreshTimeoutRef.current) window.clearTimeout(refreshTimeoutRef.current);
+        refreshTimeoutRef.current = window.setTimeout(() => {
+          refreshTimeoutRef.current = null;
+          void loadConversations(false, 'queued-after-flight');
+        }, 300);
+      }
+    }
   }, [supabase]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
-      void loadConversations(true);
+      void loadConversations(true, 'initial');
     }, 0);
     return () => window.clearTimeout(timeout);
   }, [loadConversations]);
@@ -232,9 +355,12 @@ export default function MessagesPage() {
 
     const scheduleRefresh = () => {
       if (refreshTimeoutRef.current) window.clearTimeout(refreshTimeoutRef.current);
+      const elapsedSinceStart = perfNow() - lastLoadStartedAtRef.current;
+      const delayMs = loadInFlightRef.current || elapsedSinceStart < 500 ? 500 : 250;
       refreshTimeoutRef.current = window.setTimeout(() => {
-        void loadConversations(false);
-      }, 150);
+        refreshTimeoutRef.current = null;
+        void loadConversations(false, 'realtime-event');
+      }, delayMs);
     };
 
     const channel = supabase
@@ -270,6 +396,9 @@ export default function MessagesPage() {
   const hasAnyConversation = conversations.length > 0 || generalRooms.length > 0 || socialRequests.length > 0;
 
   async function respondToSocialRequest(matchId: string, action: 'accepted' | 'rejected') {
+    const traceId = createTraceId('messages-social-request');
+    const start = perfNow();
+    perfLog({ traceId, scope: 'page./mesajlar', step: 'social-request:start', target: compactId(matchId), metadata: { action } });
     setPendingRequestAction(`${action}:${matchId}`);
     const { error } = await supabase
       .from('matches')
@@ -277,8 +406,9 @@ export default function MessagesPage() {
       .eq('id', matchId);
 
     setPendingRequestAction(null);
+    perfLog({ traceId, scope: 'page./mesajlar', step: 'social-request:end', target: compactId(matchId), durationMs: perfNow() - start, error });
     if (!error) {
-      void loadConversations(false);
+      void loadConversations(false, 'social-request-response');
     }
   }
 
@@ -429,7 +559,7 @@ function MessageRow({
   badge,
 }: {
   href: string;
-  profile: Profile;
+  profile: MessageProfile;
   subtitle: string;
   preview: string;
   time: string;

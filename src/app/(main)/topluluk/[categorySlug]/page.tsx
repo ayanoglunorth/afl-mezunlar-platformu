@@ -5,8 +5,9 @@ import { createClient } from '@/lib/supabase/server';
 import { NewThreadPanel } from '@/components/forum/NewThreadPanel';
 import { ForumPrivacyToggle } from '@/components/forum/ForumPrivacyProvider';
 import { createForumThreadPreview } from '@/lib/forum';
+import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import { getInitials, timeAgo } from '@/lib/utils';
-import type { ForumCategory, ForumReaction, ForumTag, ForumThread, Profile } from '@/types/database';
+import type { ForumCategory, ForumTag, ForumThread, Profile } from '@/types/database';
 
 type CategoryPageProps = {
   params: Promise<{ categorySlug: string }>;
@@ -38,25 +39,33 @@ function sortThreads(threads: EnrichedThread[], sort: string) {
 }
 
 export default async function CategoryPage({ params, searchParams }: CategoryPageProps) {
+  const traceId = createTraceId('page-topluluk-category');
+  const start = perfNow();
   const { categorySlug } = await params;
   const { tag = '', sort = 'latest' } = await searchParams;
+  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'start', pathname: `/topluluk/${categorySlug}`, metadata: { categorySlug, tag, sort } });
   const supabase = await createClient();
+  const authStart = perfNow();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'auth.getUser', pathname: `/topluluk/${categorySlug}`, durationMs: perfNow() - authStart, metadata: { hasUser: Boolean(user), userId: compactId(user?.id) } });
   const currentUserId = user?.id;
 
+  const categoryStart = perfNow();
   const { data: categoryData } = await supabase
     .from('forum_categories')
     .select('*')
     .eq('slug', categorySlug)
     .eq('is_active', true)
     .single();
+  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'category.lookup', pathname: `/topluluk/${categorySlug}`, durationMs: perfNow() - categoryStart, metadata: { found: Boolean(categoryData) } });
 
   if (!categoryData) notFound();
 
   const category = categoryData as ForumCategory;
 
+  const primaryStart = perfNow();
   const [
     { data: allCategoriesData },
     { data: tagsData },
@@ -73,6 +82,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       .order('is_pinned', { ascending: false })
       .order('last_activity_at', { ascending: false }),
   ]);
+  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'primary-queries', pathname: `/topluluk/${categorySlug}`, durationMs: perfNow() - primaryStart, metadata: { categoryCount: allCategoriesData?.length || 0, tagCount: tagsData?.length || 0, threadCount: threadsData?.length || 0 } });
 
   const allCategories = (allCategoriesData || []) as ForumCategory[];
   const tags = (tagsData || []) as ForumTag[];
@@ -81,10 +91,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const threadIds = threads.map((thread) => thread.id);
   const authorIds = Array.from(new Set(threads.map((thread) => thread.author_id).filter(Boolean)));
 
+  const enrichStart = perfNow();
   const [
     { data: authorsData },
     { data: threadTagsData },
-    { data: reactionsData },
   ] = await Promise.all([
     authorIds.length
       ? supabase.from('profiles').select('id, full_name, role').in('id', authorIds)
@@ -92,10 +102,8 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     threadIds.length
       ? supabase.from('forum_thread_tags').select('thread_id, tag_id').in('thread_id', threadIds)
       : Promise.resolve({ data: [] }),
-    threadIds.length
-      ? supabase.from('forum_reactions').select('*').in('target_thread_id', threadIds)
-      : Promise.resolve({ data: [] }),
   ]);
+  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'enrichment-queries', pathname: `/topluluk/${categorySlug}`, durationMs: perfNow() - enrichStart, metadata: { authorCount: authorsData?.length || 0, threadTagCount: threadTagsData?.length || 0, reactionSource: 'thread.reaction_count' } });
 
   const authorById = new Map(((authorsData || []) as Pick<Profile, 'id' | 'full_name' | 'role'>[]).map((author) => [author.id, author]));
   const tagById = new Map(tags.map((tagItem) => [tagItem.id, tagItem]));
@@ -106,15 +114,8 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     tagsByThread.set(row.thread_id, [...(tagsByThread.get(row.thread_id) || []), tagItem]);
   });
 
-  const reactionTotals = new Map<string, number>();
-  ((reactionsData || []) as ForumReaction[]).forEach((reaction) => {
-    if (!reaction.target_thread_id) return;
-    reactionTotals.set(reaction.target_thread_id, (reactionTotals.get(reaction.target_thread_id) || 0) + 1);
-  });
-
   const enrichedThreads = threads.map((thread) => ({
     ...thread,
-    reaction_count: reactionTotals.get(thread.id) ?? thread.reaction_count,
     author: thread.author_id ? authorById.get(thread.author_id) || null : null,
     tags: tagsByThread.get(thread.id) || [],
   }));
@@ -123,6 +124,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     ? enrichedThreads.filter((thread) => thread.tags.some((tagItem) => tagItem.slug === tag))
     : enrichedThreads;
   const visibleThreads = sortThreads(tagFilteredThreads, sort);
+  perfLog({ traceId, scope: 'page./topluluk/[categorySlug]', step: 'ready-to-render', pathname: `/topluluk/${categorySlug}`, durationMs: perfNow() - start, metadata: { visibleThreadCount: visibleThreads.length, filteredThreadCount: tagFilteredThreads.length } });
 
   return (
     <div className="relative left-1/2 flex w-[calc(100vw-3rem)] max-w-7xl -translate-x-1/2 flex-col gap-6 pb-8 pt-4 fade-in lg:pt-2">

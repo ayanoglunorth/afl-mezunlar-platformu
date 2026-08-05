@@ -13,11 +13,13 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { createClient } from '@/lib/supabase/client';
+import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import type { Profile } from '@/types/database';
 import { ROLE_LABELS } from '@/lib/utils';
-import { sanitizeProfile } from '@/lib/turkish-text';
 import { SiteNotice } from '@/components/ui/SiteNotice';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+
+type SettingsProfile = Pick<Profile, 'id' | 'nickname' | 'role' | 'is_profile_complete'>;
 
 type Notice = {
   type: 'success' | 'error';
@@ -70,7 +72,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 export default function SettingsPage() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<SettingsProfile | null>(null);
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(true);
   const [resetLoading, setResetLoading] = useState(false);
@@ -90,11 +92,15 @@ export default function SettingsPage() {
 
   useEffect(() => {
     async function loadSettings() {
+      const traceId = createTraceId('page-ayarlar-load');
+      const start = perfNow();
+      perfLog({ traceId, scope: 'page./ayarlar', step: 'load:start' });
       const {
         data: { user },
       } = await supabase.auth.getUser();
 
       if (!user) {
+        perfLog({ traceId, scope: 'page./ayarlar', step: 'load:no-user', durationMs: perfNow() - start });
         router.replace('/giris');
         return;
       }
@@ -102,12 +108,19 @@ export default function SettingsPage() {
       setEmail(user.email || '');
       setNewEmail(user.email || '');
 
-      const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
+      const profileStart = perfNow();
+      const { data } = await supabase
+        .from('profiles')
+        .select('id, nickname, role, is_profile_complete')
+        .eq('id', user.id)
+        .single();
+      perfLog({ traceId, scope: 'page./ayarlar', step: 'profile.query', durationMs: perfNow() - profileStart, metadata: { userId: compactId(user.id), hasProfile: Boolean(data) } });
       if (data) {
-        setProfile(sanitizeProfile(data as Profile));
+        setProfile(data as SettingsProfile);
       }
 
       setLoading(false);
+      perfLog({ traceId, scope: 'page./ayarlar', step: 'load:end', durationMs: perfNow() - start, metadata: { hasProfile: Boolean(data) } });
     }
 
     void loadSettings();

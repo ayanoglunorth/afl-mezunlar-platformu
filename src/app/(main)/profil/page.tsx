@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { Profile } from '@/types/database';
+import { compactId, createTraceId, perfLog, perfNow } from '@/lib/perf-debug';
 import { ROLE_LABELS } from '@/lib/utils';
 import { normalizeNickname, sanitizeProfile, sanitizeProfileUpdate } from '@/lib/turkish-text';
 import universitiesData from '@/data/universities.json';
@@ -50,6 +51,30 @@ const PROFILE_CATALOGS = {
   studentGrades: STUDENT_GRADES,
   alumniTopics: ALUMNI_TOPICS_LIST,
 };
+const PROFILE_SELECT = [
+  'id',
+  'full_name',
+  'nickname',
+  'role',
+  'university',
+  'department',
+  'field_of_study',
+  'bio',
+  'current_grade',
+  'target_field',
+  'target_departments',
+  'target_universities',
+  'mentorship_expectations',
+  'education_status',
+  'is_working',
+  'company_name',
+  'company_logo',
+  'work_title',
+  'linkedin_url',
+  'mentorship_availability',
+  'mentorship_topics',
+  'is_verified',
+].join(', ');
 
 function FieldGroup({
   title,
@@ -212,17 +237,23 @@ export default function ProfilePage() {
 
   useEffect(() => {
     async function loadProfile() {
+      const traceId = createTraceId('page-profil-load');
+      const start = perfNow();
+      perfLog({ traceId, scope: 'page./profil', step: 'load:start' });
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         setLoading(false);
+        perfLog({ traceId, scope: 'page./profil', step: 'load:no-user', durationMs: perfNow() - start });
         return;
       }
 
+      const profileStart = perfNow();
       const { data } = await supabase
         .from('profiles')
-        .select('*')
+        .select(PROFILE_SELECT)
         .eq('id', user.id)
         .single();
+      perfLog({ traceId, scope: 'page./profil', step: 'profile.query', durationMs: perfNow() - profileStart, metadata: { userId: compactId(user.id), hasProfile: Boolean(data) } });
 
       if (data) {
         const cleanedProfile = sanitizeProfile(data as Profile, PROFILE_CATALOGS);
@@ -231,6 +262,7 @@ export default function ProfilePage() {
         void persistRepairPatch(data as Profile, cleanedProfile);
       }
       setLoading(false);
+      perfLog({ traceId, scope: 'page./profil', step: 'load:end', durationMs: perfNow() - start, metadata: { hasProfile: Boolean(data) } });
     }
     loadProfile();
   }, [persistRepairPatch, supabase]);

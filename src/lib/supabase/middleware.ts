@@ -33,6 +33,7 @@ export async function updateSession(request: NextRequest) {
     '/kvkk',
   ];
   const isPublicRoute = publicRoutes.some(route => pathname === route || pathname.startsWith('/auth/') || pathname.startsWith('/opengraph-image'));
+  const isFetchServerAction = request.method === 'POST' && Boolean(request.headers.get('next-action'));
 
   if (isPublicRoute && !isAuthRoute) {
     return supabaseResponse;
@@ -79,7 +80,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   const isPageRoute = !pathname.startsWith('/api/');
-  if (user && isPageRoute && pathname !== '/onay-bekliyor' && !pathname.startsWith('/auth/')) {
+  if (user && isPageRoute && !isFetchServerAction && pathname !== '/onay-bekliyor' && !pathname.startsWith('/auth/')) {
     const { data: profile } = await supabase
       .from('profiles')
       .select('role, is_verified')
@@ -94,7 +95,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Admin route protection
-  if (pathname.startsWith('/admin')) {
+  if (pathname.startsWith('/admin') && !isFetchServerAction) {
     if (!user) {
       const url = request.nextUrl.clone();
       url.pathname = '/giris';

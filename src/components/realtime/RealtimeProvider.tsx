@@ -10,6 +10,18 @@ type RealtimeProfile = Pick<Profile, 'id' | 'full_name' | 'nickname' | 'role'> &
 type PresencePayload = Partial<RealtimeProfile> & {
   user_id?: string;
 };
+type RealtimeProfilePayload = RealtimeProfile & {
+  is_admin: boolean | null;
+};
+type InboxCountsPayload = {
+  social_unread: number | null;
+  mentor_unread: number | null;
+  forum_unread: number | null;
+  social_request_count: number | null;
+  mentorship_request_count: number | null;
+  unread_messages_total: number | null;
+  pending_matches_total: number | null;
+};
 type RealtimeContextValue = {
   profile: RealtimeProfile | null;
   loading: boolean;
@@ -30,6 +42,28 @@ function isMessageRoute(pathname: string) {
   return pathname === '/mesajlar' || pathname.startsWith('/mesajlar/');
 }
 
+function isMissingInboxCountsRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_inbox_counts')
+  );
+}
+
+function isMissingRealtimeProfileRpc(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() || '';
+  return (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || message.includes('could not find the function')
+    || message.includes('function public.get_realtime_profile')
+  );
+}
+
 export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const supabase = useMemo(() => createClient(), []);
@@ -44,6 +78,11 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<number | null>(null);
   const seenEventIds = useRef(new Set<string>());
+  const refreshInFlight = useRef(false);
+  const refreshQueued = useRef(false);
+  const refreshTimer = useRef<number | null>(null);
+  const lastRefreshStartedAt = useRef(0);
+  const pendingRefreshReasons = useRef(new Set<string>());
 
   const dismissToast = useCallback(() => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -58,32 +97,137 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     toastTimer.current = window.setTimeout(() => setToast(null), 10000);
   }, [pathname]);
 
-  const refreshInbox = useCallback(async () => {
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- Temporary perf guard uses refs and a follow-up call to coalesce realtime bursts.
+  const runRefreshInbox = useCallback(async (reason = 'direct'): Promise<void> => {
     if (!profile) return;
-    const [{ data: socialRooms }, { data: mentorRooms }, { count: socialRequests }, { count: mentorshipRequests }] = await Promise.all([
-      supabase.from('chat_rooms').select('id').or(`user_a.eq.${profile.id},user_b.eq.${profile.id}`).eq('is_expired', false),
-      supabase.from('mentorship_conversations').select('id').or(`student_id.eq.${profile.id},mentor_id.eq.${profile.id}`),
-      supabase.from('matches').select('id', { count: 'exact', head: true }).or(`user_a.eq.${profile.id},user_b.eq.${profile.id}`).eq('status', 'pending').neq('requested_by', profile.id),
-      supabase.from('mentorship_requests').select('id', { count: 'exact', head: true }).eq('mentor_id', profile.id).eq('status', 'pending'),
-    ]);
-    const socialIds = (socialRooms || []).map((item: { id: string }) => item.id);
-    const mentorIds = (mentorRooms || []).map((item: { id: string }) => item.id);
-    const [{ count: socialUnread }, { count: mentorUnread }, { count: forumUnread }] = await Promise.all([
-      socialIds.length ? supabase.from('messages').select('id', { count: 'exact', head: true }).in('room_id', socialIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
-      mentorIds.length ? supabase.from('mentorship_messages').select('id', { count: 'exact', head: true }).in('conversation_id', mentorIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
-      supabase.from('forum_notifications').select('id', { count: 'exact', head: true }).eq('recipient_id', profile.id).eq('is_read', false),
-    ]);
-    const socialRequestCount = socialRequests || 0;
-    setUnreadMessages((socialUnread || 0) + (mentorUnread || 0) + socialRequestCount);
-    setPendingMatches(socialRequestCount + (mentorshipRequests || 0));
-    setUnreadNotifications(forumUnread || 0);
+    if (refreshInFlight.current) {
+      refreshQueued.current = true;
+      pendingRefreshReasons.current.add(reason);
+      return;
+    }
+
+    refreshInFlight.current = true;
+    lastRefreshStartedAt.current = Date.now();
+    pendingRefreshReasons.current.clear();
+    try {
+      const { data: inboxCountsData, error: inboxCountsError } = await supabase.rpc('get_inbox_counts').maybeSingle();
+      const shouldFallback = isMissingInboxCountsRpc(inboxCountsError);
+
+      if (!inboxCountsError && inboxCountsData) {
+        const counts = inboxCountsData as InboxCountsPayload;
+        setUnreadMessages(counts.unread_messages_total || 0);
+        setPendingMatches(counts.pending_matches_total || 0);
+        setUnreadNotifications(counts.forum_unread || 0);
+        return;
+      }
+
+      if (inboxCountsError && !shouldFallback) {
+        throw inboxCountsError;
+      }
+
+      const [{ data: socialRooms }, { data: mentorRooms }, { count: socialRequests }, { count: mentorshipRequests }] = await Promise.all([
+        supabase.from('chat_rooms').select('id').or(`user_a.eq.${profile.id},user_b.eq.${profile.id}`).eq('is_expired', false),
+        supabase.from('mentorship_conversations').select('id').or(`student_id.eq.${profile.id},mentor_id.eq.${profile.id}`),
+        supabase.from('matches').select('id', { count: 'exact', head: true }).or(`user_a.eq.${profile.id},user_b.eq.${profile.id}`).eq('status', 'pending').neq('requested_by', profile.id),
+        supabase.from('mentorship_requests').select('id', { count: 'exact', head: true }).eq('mentor_id', profile.id).eq('status', 'pending'),
+      ]);
+      const socialIds = (socialRooms || []).map((item: { id: string }) => item.id);
+      const mentorIds = (mentorRooms || []).map((item: { id: string }) => item.id);
+      const [{ count: socialUnread }, { count: mentorUnread }, { count: forumUnread }] = await Promise.all([
+        socialIds.length ? supabase.from('messages').select('id', { count: 'exact', head: true }).in('room_id', socialIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
+        mentorIds.length ? supabase.from('mentorship_messages').select('id', { count: 'exact', head: true }).in('conversation_id', mentorIds).eq('is_read', false).neq('sender_id', profile.id) : Promise.resolve({ count: 0 }),
+        supabase.from('forum_notifications').select('id', { count: 'exact', head: true }).eq('recipient_id', profile.id).eq('is_read', false),
+      ]);
+      const socialRequestCount = socialRequests || 0;
+      setUnreadMessages((socialUnread || 0) + (mentorUnread || 0) + socialRequestCount);
+      setPendingMatches(socialRequestCount + (mentorshipRequests || 0));
+      setUnreadNotifications(forumUnread || 0);
+    } catch (error) {
+      console.error('Inbox counts could not be refreshed.', error);
+    } finally {
+      refreshInFlight.current = false;
+      if (refreshQueued.current) {
+        refreshQueued.current = false;
+        window.setTimeout(() => void runRefreshInbox('queued-after-flight'), 250);
+      }
+    }
   }, [profile, supabase]);
+
+  const requestInboxRefresh = useCallback((reason: string, delayMs = 350) => {
+    if (!profile) return Promise.resolve();
+    pendingRefreshReasons.current.add(reason);
+    if (refreshTimer.current) {
+      window.clearTimeout(refreshTimer.current);
+    }
+
+    const elapsedSinceStart = Date.now() - lastRefreshStartedAt.current;
+    const effectiveDelay = refreshInFlight.current || elapsedSinceStart < 500
+      ? Math.max(delayMs, 500)
+      : delayMs;
+
+    refreshTimer.current = window.setTimeout(() => {
+      refreshTimer.current = null;
+      void runRefreshInbox(reason);
+    }, effectiveDelay);
+
+    return Promise.resolve();
+  }, [profile, runRefreshInbox]);
+
+  const refreshInbox = useCallback(() => requestInboxRefresh('manual', 0), [requestInboxRefresh]);
 
   useEffect(() => {
     let active = true;
     async function load() {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
+      try {
+        const { data: realtimeProfileData, error: realtimeProfileError } = await supabase.rpc('get_realtime_profile').maybeSingle();
+        const shouldFallback = isMissingRealtimeProfileRpc(realtimeProfileError);
+
+        if (!realtimeProfileError && realtimeProfileData) {
+          const nextProfile = realtimeProfileData as RealtimeProfilePayload;
+          const normalizedProfile: RealtimeProfile = {
+            id: nextProfile.id,
+            full_name: nextProfile.full_name,
+            nickname: nextProfile.nickname,
+            role: nextProfile.role,
+            is_admin: Boolean(nextProfile.is_admin),
+          };
+          if (active) {
+            setProfile(normalizedProfile);
+            setIsPlatformAdmin(Boolean(nextProfile.is_admin) || normalizedProfile.role === 'admin');
+            setLoading(false);
+          }
+          return;
+        }
+
+        if (realtimeProfileError && !shouldFallback) {
+          throw realtimeProfileError;
+        }
+
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+          if (active) {
+            setProfile(null);
+            setIsPlatformAdmin(false);
+            setOnlineIds(new Set());
+            setOnlineUsers([]);
+            setUnreadMessages(0);
+            setPendingMatches(0);
+            setUnreadNotifications(0);
+            setLoading(false);
+          }
+          return;
+        }
+        const [{ data }, { data: adminAccess }] = await Promise.all([
+          supabase.from('profiles').select('id, full_name, nickname, role').eq('id', user.id).maybeSingle(),
+          supabase.rpc('is_platform_admin', { p_user_id: user.id }),
+        ]);
+        if (active) {
+          const nextProfile = data as RealtimeProfile | null;
+          setProfile(nextProfile);
+          setIsPlatformAdmin(Boolean(adminAccess) || nextProfile?.role === 'admin');
+          setLoading(false);
+        }
+      } catch (error) {
         if (active) {
           setProfile(null);
           setIsPlatformAdmin(false);
@@ -94,21 +238,12 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           setUnreadNotifications(0);
           setLoading(false);
         }
-        return;
-      }
-      const [{ data }, { data: adminAccess }] = await Promise.all([
-        supabase.from('profiles').select('id, full_name, nickname, role').eq('id', user.id).maybeSingle(),
-        supabase.rpc('is_platform_admin', { p_user_id: user.id }),
-      ]);
-      if (active) {
-        const nextProfile = data as RealtimeProfile | null;
-        setProfile(nextProfile);
-        setIsPlatformAdmin(Boolean(adminAccess) || nextProfile?.role === 'admin');
-        setLoading(false);
+        console.error('Realtime profile could not be loaded.', error);
       }
     }
     void load();
-    const { data: listener } = supabase.auth.onAuthStateChange(() => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event: string) => {
+      if (event === 'INITIAL_SESSION') return;
       if (active) setLoading(true);
       void load();
     });
@@ -116,9 +251,9 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   }, [supabase]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void refreshInbox(), 0);
+    const timer = window.setTimeout(() => void requestInboxRefresh('profile-ready', 150), 0);
     return () => window.clearTimeout(timer);
-  }, [refreshInbox]);
+  }, [requestInboxRefresh]);
 
   useEffect(() => {
     if (!profile || !pathname.startsWith('/topluluk')) return;
@@ -127,8 +262,10 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       .update({ is_read: true })
       .eq('recipient_id', profile.id)
       .eq('is_read', false)
-      .then(() => void refreshInbox());
-  }, [pathname, profile, refreshInbox, supabase]);
+      .then(() => {
+        void requestInboxRefresh('forum-notifications-mark-read', 500);
+      });
+  }, [pathname, profile, requestInboxRefresh, supabase]);
 
   useEffect(() => {
     if (!profile) return;
@@ -136,7 +273,6 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     
     const sync = () => {
       const state = channel.presenceState();
-      console.log('[Realtime] Presence sync state:', state);
       
       // Extract unique user profiles from the presence state
       const uniqueUsers = new Map<string, RealtimeProfile>();
@@ -156,28 +292,25 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         });
       });
       
-      console.log('[Realtime] Extracted online users:', Array.from(uniqueUsers.values()));
       setOnlineIds(new Set(Object.keys(state)));
       setOnlineUsers(Array.from(uniqueUsers.values()));
     };
 
     channel.on('presence', { event: 'sync' }, sync)
-           .on('presence', { event: 'join' }, (params: unknown) => { console.log('[Realtime] Join:', params); sync(); })
-           .on('presence', { event: 'leave' }, (params: unknown) => { console.log('[Realtime] Leave:', params); sync(); })
-           .subscribe(async (status: string, err?: unknown) => { 
-             console.log('[Realtime] Channel status:', status, err);
+           .on('presence', { event: 'join' }, sync)
+           .on('presence', { event: 'leave' }, sync)
+           .subscribe(async (status: string) => { 
              if (status === 'SUBSCRIBED') {
                // Update last_seen_at in DB
                void supabase.rpc('update_last_seen').then();
                
-               const res = await channel.track({ 
+               await channel.track({ 
                  id: profile.id,
                  full_name: profile.full_name,
                  nickname: profile.nickname,
                  role: profile.role,
                  is_admin: isPlatformAdmin
                });
-               console.log('[Realtime] Track response:', res);
              }
            });
            
@@ -200,7 +333,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       seenEventIds.current.add(id);
       if (seenEventIds.current.size > 300) seenEventIds.current.clear();
       callback();
-      window.setTimeout(() => void refreshInbox(), 150);
+      window.setTimeout(() => void requestInboxRefresh(`event:${id.split(':')[0]}`, 350), 150);
     };
     const channel = supabase.channel(`inbox-events:${profile.id}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload: { new: { id: string; room_id: string; sender_id: string; content?: string } }) => {
@@ -219,10 +352,10 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           handleEvent(`mentor:${message.id}`, () => showToast({ title, message: message.content || 'Sana yeni bir mentorluk mesajı geldi.', href: `/sohbet/${message.conversation_id}` }));
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => void refreshInbox())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_requests' }, () => void refreshInbox())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, () => void refreshInbox())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_conversations' }, () => void refreshInbox())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => void requestInboxRefresh('matches-change', 400))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_requests' }, () => void requestInboxRefresh('mentorship-requests-change', 400))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, () => void requestInboxRefresh('chat-rooms-change', 400))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mentorship_conversations' }, () => void requestInboxRefresh('mentorship-conversations-change', 400))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'forum_notifications', filter: `recipient_id=eq.${profile.id}` }, async (payload: { new: { id: string; thread_id: string; post_id?: string | null; actor_id: string } }) => {
         const [{ data: thread }, { data: targetPost }] = await Promise.all([
           supabase.from('forum_threads_public').select('title').eq('id', payload.new.thread_id).maybeSingle(),
@@ -232,15 +365,22 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         const anonymous = Boolean(targetPost?.is_anonymous || targetThread?.is_anonymous);
         handleEvent(`forum:${payload.new.id}`, () => showToast({ title: anonymous ? 'Anonim kullanıcı seni etiketledi' : 'Yeni topluluk bildirimi', message: thread?.title || 'Bir topluluk konusunda etiketlendin.', href: `/topluluk/konu/${payload.new.thread_id}` }));
       })
-      .subscribe((status: string) => { if (status === 'SUBSCRIBED') void refreshInbox(); });
-    const catchUp = () => { if (document.visibilityState === 'visible') void refreshInbox(); };
+      .subscribe((status: string) => {
+        if (status === 'SUBSCRIBED') void requestInboxRefresh('inbox-channel-subscribed', 400);
+      });
+    const catchUp = () => {
+      if (document.visibilityState === 'visible') void requestInboxRefresh('visibility-or-focus', 600);
+    };
     document.addEventListener('visibilitychange', catchUp);
     window.addEventListener('focus', catchUp);
     window.addEventListener('message-read-state-changed', catchUp);
     return () => { document.removeEventListener('visibilitychange', catchUp); window.removeEventListener('focus', catchUp); window.removeEventListener('message-read-state-changed', catchUp); void supabase.removeChannel(channel); };
-  }, [profile, refreshInbox, showToast, supabase]);
+  }, [profile, requestInboxRefresh, showToast, supabase]);
 
-  useEffect(() => () => { if (toastTimer.current) window.clearTimeout(toastTimer.current); }, []);
+  useEffect(() => () => {
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
+  }, []);
 
   return <RealtimeContext.Provider value={{ profile, loading, isPlatformAdmin, onlineIds, onlineUsers, unreadMessages, pendingMatches, unreadNotifications, toast, dismissToast, refreshInbox }}>{children}</RealtimeContext.Provider>;
 }

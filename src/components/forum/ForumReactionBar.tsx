@@ -54,11 +54,25 @@ export function ForumReactionBar({ targetType, targetId, counts, activeReactions
   useEffect(() => {
     if (!selected) return;
     const close = () => setSelected(null);
+    const closeOnPageScroll = (event: Event) => {
+      const target = event.target;
+      if (
+        target instanceof Node
+        && (
+          popoverRef.current?.contains(target)
+          || barRef.current?.contains(target)
+        )
+      ) {
+        return;
+      }
+      setSelected(null);
+    };
+
     window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', closeOnPageScroll, true);
     return () => {
       window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', closeOnPageScroll, true);
     };
   }, [selected]);
 

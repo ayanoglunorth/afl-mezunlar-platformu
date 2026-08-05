@@ -561,6 +561,40 @@ export type Database = {
         Args: { p_thread_id: string };
         Returns: ForumPublicMention[];
       };
+      get_forum_thread_detail: {
+        Args: { p_thread_id: string };
+        Returns: Record<string, unknown> | null;
+      };
+      get_inbox_counts: {
+        Args: Record<string, never>;
+        Returns: {
+          social_unread: number;
+          mentor_unread: number;
+          forum_unread: number;
+          social_request_count: number;
+          mentorship_request_count: number;
+          unread_messages_total: number;
+          pending_matches_total: number;
+        }[];
+      };
+      get_realtime_profile: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string;
+          full_name: string;
+          nickname: string | null;
+          role: UserRole;
+          is_admin: boolean;
+        }[];
+      };
+      get_messages_overview: {
+        Args: Record<string, never>;
+        Returns: Record<string, unknown> | null;
+      };
+      toggle_forum_reaction: {
+        Args: { p_target_type: string; p_target_id: string; p_reaction_type: string };
+        Returns: { active: boolean }[];
+      };
       admin_moderate_forum_content: {
         Args: { p_target_type: string; p_target_id: string; p_action: string };
         Returns: { ok: boolean; thread_id: string | null; deleted: boolean }[];
