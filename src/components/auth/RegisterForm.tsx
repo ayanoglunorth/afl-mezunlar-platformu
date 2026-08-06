@@ -22,8 +22,21 @@ type RegistryEntry = {
   field_of_study: string | null;
 };
 
+type ActiveStudentRegistryEntry = {
+  id: number;
+  student_number: string;
+  school_number: string;
+  current_grade: string;
+  class_section: string;
+  expected_graduation_year: number;
+};
+
 type RegistryVerificationResponse =
   | { ok: true; entry: RegistryEntry }
+  | { ok: false; error?: string };
+
+type ActiveStudentVerificationResponse =
+  | { ok: true; entry: ActiveStudentRegistryEntry }
   | { ok: false; error?: string };
 
 const REGISTRY_INPUT_ERROR = 'Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.';
@@ -33,15 +46,17 @@ const YKS_RETAKE_EDUCATION_STATUS = 'Sınava tekrar hazırlanıyorum.';
 const allUniversities = Object.keys(universitiesData);
 const STUDENT_GRADE_OPTIONS = [
   { value: '9. Sınıf', label: '9. Sınıf', disabled: true },
-  { value: '10. Sınıf', label: '10. Sınıf', disabled: true },
-  { value: '11. Sınıf', label: '11. Sınıf', disabled: true },
-  { value: '12. Sınıf', label: '12. Sınıf', disabled: true },
+  { value: '10. Sınıf', label: '10. Sınıf', disabled: false },
+  { value: '11. Sınıf', label: '11. Sınıf', disabled: false },
+  { value: '12. Sınıf', label: '12. Sınıf', disabled: false },
   {
     value: 'YKS 2026 Yeni Mezun',
     label: 'YKS 2026 Yeni Mezun',
     disabled: false,
   },
 ] as const;
+const ACTIVE_STUDENT_GRADES = new Set(['10. Sınıf', '11. Sınıf', '12. Sınıf']);
+const CLASS_SECTION_OPTIONS = ['A', 'B', 'C'] as const;
 const allDepartments = Array.from(new Set(
   Object.values(universitiesData).flatMap(faculties =>
     Object.values(faculties).flatMap(deps => deps)
@@ -116,15 +131,17 @@ export function RegisterForm() {
 
   // Student states
   const [currentGrade, setCurrentGrade] = useState('');
-  const [targetField, setTargetField] = useState('');
+  const targetField = '';
   const [targetDepartments, setTargetDepartments] = useState<string[]>([]);
   const [targetUniversities, setTargetUniversities] = useState<string[]>([]);
   const [expectations, setExpectations] = useState<string[]>([]);
   const [studentSchoolNumber, setStudentSchoolNumber] = useState('');
+  const [studentClassSection, setStudentClassSection] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [acceptedKvkk, setAcceptedKvkk] = useState(false);
 
   const [verifiedRegistryEntry, setVerifiedRegistryEntry] = useState<RegistryEntry | null>(null);
+  const [verifiedActiveStudentEntry, setVerifiedActiveStudentEntry] = useState<ActiveStudentRegistryEntry | null>(null);
   const [verifiedStudentNumber, setVerifiedStudentNumber] = useState('');
 
   const [error, setError] = useState('');
@@ -135,6 +152,7 @@ export function RegisterForm() {
 
   function clearRegistryVerification() {
     setVerifiedRegistryEntry(null);
+    setVerifiedActiveStudentEntry(null);
     setVerifiedStudentNumber('');
   }
 
@@ -246,6 +264,64 @@ export function RegisterForm() {
     return result;
   }
 
+  async function readActiveStudentResponse(
+    response: Response,
+  ): Promise<{ ok: true; entry: ActiveStudentRegistryEntry } | { ok: false; error: string }> {
+    let result: ActiveStudentVerificationResponse | null = null;
+    try {
+      result = (await response.json()) as ActiveStudentVerificationResponse;
+    } catch {
+      return { ok: false, error: REGISTRY_SERVICE_ERROR };
+    }
+
+    if (!response.ok || !result.ok) {
+      const fallback = response.status >= 500 ? REGISTRY_SERVICE_ERROR : REGISTRY_INPUT_ERROR;
+      const responseError = result && !result.ok ? result.error?.trim() : '';
+      return { ok: false, error: responseError || fallback };
+    }
+
+    return result;
+  }
+
+  async function verifyActiveStudent(cleanedFullName: string) {
+    const cleanedSchoolNumber = studentSchoolNumber.trim().replace(/\D/g, '');
+    const cleanedClassSection = repairTurkishText(studentClassSection).trim().toLocaleUpperCase('tr-TR');
+
+    if (!/^\d{1,8}$/.test(cleanedSchoolNumber) || !ACTIVE_STUDENT_GRADES.has(currentGrade) || !cleanedClassSection) {
+      setError(REGISTRY_INPUT_ERROR);
+      return null;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch('/api/auth/verify-active-student', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          schoolNumber: cleanedSchoolNumber,
+          fullName: cleanedFullName,
+          currentGrade,
+          classSection: cleanedClassSection,
+        }),
+      });
+    } catch {
+      setError(REGISTRY_SERVICE_ERROR);
+      return null;
+    }
+
+    const result = await readActiveStudentResponse(response);
+    if (!result.ok) {
+      setError(result.error);
+      return null;
+    }
+
+    setVerifiedActiveStudentEntry(result.entry);
+    setVerifiedStudentNumber(result.entry.student_number);
+    setStudentSchoolNumber(result.entry.school_number);
+    setStudentClassSection(result.entry.class_section);
+    return result.entry;
+  }
+
   async function verifyRegistryBeforeDetails() {
     const cleanedFullName = getCleanFullName();
     setFullName(cleanedFullName);
@@ -292,9 +368,30 @@ export function RegisterForm() {
       return Boolean(await verifyRegistry(parsed.studentNumber, cleanedFullName));
     }
 
+    if (ACTIVE_STUDENT_GRADES.has(currentGrade)) {
+      const cleanedSchoolNumber = studentSchoolNumber.trim().replace(/\D/g, '');
+      const cleanedClassSection = repairTurkishText(studentClassSection).trim().toLocaleUpperCase('tr-TR');
+      const activeVerificationKey = verifiedActiveStudentEntry
+        ? `${verifiedActiveStudentEntry.id}:${verifiedActiveStudentEntry.student_number}:${verifiedActiveStudentEntry.current_grade}:${verifiedActiveStudentEntry.class_section}`
+        : '';
+      const nextVerificationKey = verifiedActiveStudentEntry
+        ? `${verifiedActiveStudentEntry.id}:${verifiedActiveStudentEntry.student_number}:${currentGrade}:${cleanedClassSection}`
+        : '';
+
+      if (
+        activeVerificationKey
+        && activeVerificationKey === nextVerificationKey
+        && verifiedActiveStudentEntry?.school_number === cleanedSchoolNumber
+      ) {
+        return true;
+      }
+
+      return Boolean(await verifyActiveStudent(cleanedFullName));
+    }
+
     if (currentGrade !== 'YKS 2026 Yeni Mezun') {
-      clearRegistryVerification();
-      return true;
+      setError('Lütfen geçerli bir sınıf seçiniz.');
+      return false;
     }
 
     const parsed = parseStudentNumber(`2026${studentSchoolNumber}`);
@@ -429,7 +526,7 @@ export function RegisterForm() {
       } else {
         // Student registration
         let registryEntry: RegistryEntry | null = null;
-        let isVerified = true;
+        let activeStudentEntry: ActiveStudentRegistryEntry | null = null;
 
         if (currentGrade === 'YKS 2026 Yeni Mezun') {
           const constructedStudentNumber = `2026${studentSchoolNumber}`;
@@ -448,8 +545,18 @@ export function RegisterForm() {
           }
 
           registryEntry = result;
+        } else if (ACTIVE_STUDENT_GRADES.has(currentGrade)) {
+          const result = await verifyActiveStudent(cleanedFullName);
+          if (!result) {
+            setLoading(false);
+            return;
+          }
+
+          activeStudentEntry = result;
         } else {
-          isVerified = false;
+          setError('Lütfen geçerli bir sınıf seçiniz.');
+          setLoading(false);
+          return;
         }
 
         const { data: authData, error: authError } = await supabase.auth.signUp({
@@ -462,9 +569,13 @@ export function RegisterForm() {
               nickname: cleanedNickname,
               role: 'student',
               registry_entry_id: registryEntry?.id || null,
-              is_verified: isVerified,
-              student_number: registryEntry?.student_number || studentSchoolNumber,
-              current_grade: currentGrade,
+              graduation_year: registryEntry?.graduation_year || null,
+              active_student_registry_entry_id: activeStudentEntry?.id || null,
+              school_number: activeStudentEntry?.school_number || null,
+              class_section: activeStudentEntry?.class_section || null,
+              is_verified: Boolean(registryEntry || activeStudentEntry),
+              student_number: registryEntry?.student_number || activeStudentEntry?.student_number || null,
+              current_grade: registryEntry ? currentGrade : activeStudentEntry?.current_grade || currentGrade,
               field_of_study: cleanedTargetField,
               target_field: cleanedTargetField,
               target_departments: cleanedTargetDepartments,
@@ -966,7 +1077,7 @@ export function RegisterForm() {
 
             {step === 3 && role === 'student' && (
               <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 fade-in">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <div>
                     <label htmlFor="studentSchoolNumber" className="label">Okul Numarası</label>
                     <input
@@ -983,7 +1094,7 @@ export function RegisterForm() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="currentGrade" className="label">Mevcut Sınıfı</label>
+                    <label htmlFor="currentGrade" className="label">Sınıf (Yeni Dönem)</label>
                     <select
                       id="currentGrade"
                       value={currentGrade}
@@ -1000,33 +1111,30 @@ export function RegisterForm() {
                           key={grade.value}
                           value={grade.value}
                           disabled={grade.disabled}
-                          title={grade.disabled ? 'İlk etapta, sadece yeni mezunlarımıza YKS tercih süreci mentorluğu sağlamayı hedefliyoruz. Tercih süreci sonunda diğer sınıflarımız için de platformu kullanıma açacağız.' : undefined}
                         >
                           {grade.label}
                         </option>
                       ))}
                     </select>
-                    <p className="mt-1 text-xs text-surface-500">
-                      İlk etapta, sadece yeni mezunlarımıza YKS tercih süreci mentorluğu sağlamayı hedefliyoruz. Tercih süreci sonunda diğer sınıflarımız için de platformu kullanıma açacağız.
-                    </p>
                   </div>
-                </div>
-
-                <div>
-                  <label htmlFor="targetField" className="label">Sınava Girdiği Alan</label>
-                  <select
-                    id="targetField"
-                    value={targetField}
-                    onChange={(e) => setTargetField(e.target.value)}
-                    required
-                    className="input appearance-none bg-white"
-                  >
-                    <option value="">Seçiniz</option>
-                    <option value="Sayısal">Sayısal</option>
-                    <option value="Eşit Ağırlık">Eşit Ağırlık</option>
-                    <option value="Sözel">Sözel</option>
-                    <option value="Dil">Dil</option>
-                  </select>
+                  <div>
+                    <label htmlFor="studentClassSection" className="label">Şube</label>
+                    <select
+                      id="studentClassSection"
+                      value={studentClassSection}
+                      onChange={(e) => {
+                        setStudentClassSection(e.target.value);
+                        clearRegistryVerification();
+                      }}
+                      required={ACTIVE_STUDENT_GRADES.has(currentGrade)}
+                      className="input appearance-none bg-white"
+                    >
+                      <option value="">Seçiniz</option>
+                      {CLASS_SECTION_OPTIONS.map((section) => (
+                        <option key={section} value={section}>{section}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
             )}

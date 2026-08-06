@@ -15,6 +15,11 @@ export type AdminDirectoryUser = Pick<
 
 export type AdminRegistryEntry = AlumniRegistryEntry & {
   has_account: boolean;
+  registry_kind?: 'alumni' | 'active_student';
+  school_number?: string | null;
+  current_grade?: string | null;
+  class_section?: string | null;
+  expected_graduation_year?: number | null;
 };
 
 function normalizeSearch(value: string) {
@@ -84,6 +89,9 @@ export function AdminDirectoryPanels({
         entry.full_name,
         entry.student_number,
         entry.field_of_study,
+        entry.current_grade,
+        entry.class_section,
+        entry.school_number,
         entry.graduation_year,
       ].some((value) => includesSearch(value, query)),
     );
@@ -135,9 +143,9 @@ export function AdminDirectoryPanels({
 
       <section className="card flex h-[26rem] flex-col gap-4">
         <div>
-          <h2 className="text-base font-semibold text-surface-900">Mezun Veri Tabanı</h2>
+          <h2 className="text-base font-semibold text-surface-900">Veri Tabanı</h2>
           <p className="mt-1 text-sm text-surface-500">
-            {filteredRegistry.length} / {registryEntries.length} mezun kaydı gösteriliyor.
+            {filteredRegistry.length} / {registryEntries.length} kayıt gösteriliyor.
           </p>
         </div>
         <input
@@ -148,23 +156,25 @@ export function AdminDirectoryPanels({
         />
         <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-surface-100">
           {filteredRegistry.length > 0 ? (
-            <table className="w-full min-w-[560px] text-sm">
+            <table className="w-full min-w-[680px] text-sm">
               <thead className="sticky top-0 z-10 bg-surface-50">
                 <tr className="border-b border-surface-200 text-left text-xs text-surface-500">
+                  <th className="px-4 py-3 font-medium">Tür</th>
                   <th className="px-4 py-3 font-medium">Öğr. No</th>
                   <th className="px-4 py-3 font-medium">Ad Soyad</th>
-                  <th className="px-4 py-3 font-medium">Alan</th>
-                  <th className="px-4 py-3 font-medium">Mezuniyet</th>
+                  <th className="px-4 py-3 font-medium">Detay</th>
+                  <th className="px-4 py-3 font-medium">Yıl</th>
                   <th className="px-4 py-3 font-medium">Durum</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-100">
                 {filteredRegistry.map((entry) => (
                   <tr key={entry.id}>
+                    <td className="px-4 py-3"><span className="badge badge-neutral text-xs">{entry.registry_kind === 'active_student' ? 'Öğrenci' : 'Mezun'}</span></td>
                     <td className="px-4 py-3 text-surface-700">{entry.student_number}</td>
                     <td className="px-4 py-3 font-medium text-surface-900">{entry.full_name}</td>
-                    <td className="max-w-[200px] truncate px-4 py-3 text-xs text-surface-500">{entry.field_of_study}</td>
-                    <td className="px-4 py-3 text-surface-700">{entry.graduation_year}</td>
+                    <td className="max-w-[220px] truncate px-4 py-3 text-xs text-surface-500">{entry.registry_kind === 'active_student' ? [entry.current_grade, entry.class_section && entry.class_section + ' Şube'].filter(Boolean).join(' · ') : entry.field_of_study}</td>
+                    <td className="px-4 py-3 text-surface-700">{entry.registry_kind === 'active_student' ? entry.expected_graduation_year : entry.graduation_year}</td>
                     <td className="px-4 py-3">
                       {entry.has_account ? (
                         <span className="badge badge-brand text-xs">Hesap Oluşturdu</span>

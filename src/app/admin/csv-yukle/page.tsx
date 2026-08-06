@@ -3,7 +3,9 @@
 import { useState, useRef } from 'react';
 import { SiteNotice } from '@/components/ui/SiteNotice';
 
-interface ParsedRow {
+type RegistryType = 'alumni' | 'active-students';
+
+interface AlumniParsedRow {
   sequenceNumber: number;
   studentNumber: string;
   fullName: string;
@@ -11,13 +13,29 @@ interface ParsedRow {
   graduationYear: number;
 }
 
+interface ActiveStudentParsedRow {
+  studentNumber: string;
+  schoolNumber: string;
+  fullName: string;
+  currentGrade: string;
+  classSection: string;
+  expectedGraduationYear: number;
+}
+
+type ParsedRow = AlumniParsedRow | ActiveStudentParsedRow;
+
 interface UploadResult {
   inserted: number;
   skipped: number;
   errors: { row: number; message: string }[];
 }
 
+function isActiveStudentRow(row: ParsedRow): row is ActiveStudentParsedRow {
+  return 'schoolNumber' in row;
+}
+
 export default function CSVUploadPage() {
+  const [registryType, setRegistryType] = useState<RegistryType>('alumni');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ParsedRow[]>([]);
   const [errors, setErrors] = useState<{ row: number; message: string }[]>([]);
@@ -26,7 +44,7 @@ export default function CSVUploadPage() {
   const [dragActive, setDragActive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  async function handleFileSelect(selectedFile: File) {
+  async function handleFileSelect(selectedFile: File, selectedRegistryType = registryType) {
     setFile(selectedFile);
     setResult(null);
     setErrors([]);
@@ -35,6 +53,7 @@ export default function CSVUploadPage() {
     const formData = new FormData();
     formData.append('file', selectedFile);
     formData.append('action', 'preview');
+    formData.append('registryType', selectedRegistryType);
 
     const res = await fetch('/api/csv/upload', {
       method: 'POST',
@@ -50,6 +69,14 @@ export default function CSVUploadPage() {
     }
   }
 
+  function handleRegistryTypeChange(nextType: RegistryType) {
+    setRegistryType(nextType);
+    setResult(null);
+    setErrors([]);
+    setPreview([]);
+    setFile(null);
+  }
+
   async function handleUpload() {
     if (!file) return;
     setUploading(true);
@@ -57,6 +84,7 @@ export default function CSVUploadPage() {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('action', 'upload');
+    formData.append('registryType', registryType);
 
     const res = await fetch('/api/csv/upload', {
       method: 'POST',
@@ -85,10 +113,26 @@ export default function CSVUploadPage() {
     <div className="space-y-6 fade-in">
       <div>
         <h1 className="text-2xl font-bold text-surface-900">CSV / Excel Yükle</h1>
-        <p className="text-surface-500 mt-1">Mezun verilerini içeren dosyayı yükleyin</p>
+        <p className="text-surface-500 mt-1">Mezun veya aktif öğrenci kayıt verilerini yükleyin</p>
       </div>
 
-      {/* Upload Zone */}
+      <div className="inline-flex rounded-lg border border-surface-200 bg-white p-1 text-sm">
+        <button
+          type="button"
+          onClick={() => handleRegistryTypeChange('alumni')}
+          className={`px-4 py-2 rounded-md font-medium transition-colors ${registryType === 'alumni' ? 'bg-brand-500 text-white' : 'text-surface-600 hover:bg-surface-50'}`}
+        >
+          Mezun verisi
+        </button>
+        <button
+          type="button"
+          onClick={() => handleRegistryTypeChange('active-students')}
+          className={`px-4 py-2 rounded-md font-medium transition-colors ${registryType === 'active-students' ? 'bg-blue-500 text-white' : 'text-surface-600 hover:bg-surface-50'}`}
+        >
+          Aktif öğrenci verisi
+        </button>
+      </div>
+
       <div
         onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
         onDragLeave={() => setDragActive(false)}
@@ -101,7 +145,7 @@ export default function CSVUploadPage() {
         <input
           ref={inputRef}
           type="file"
-          accept=".csv,.xlsx,.xls"
+          accept=".csv,.xlsx,.xls,.ods"
           onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
           className="hidden"
         />
@@ -113,35 +157,59 @@ export default function CSVUploadPage() {
         <p className="text-sm font-medium text-surface-900 mt-4">
           {file ? file.name : 'Dosyayı sürükle veya tıkla'}
         </p>
-        <p className="text-xs text-surface-500 mt-1">CSV veya Excel (.xlsx) formatı desteklenir</p>
+        <p className="text-xs text-surface-500 mt-1">CSV, Excel veya ODS formatı desteklenir</p>
       </div>
 
-      {/* Expected Schema */}
       <div className="card space-y-3">
         <h3 className="text-sm font-semibold text-surface-900">Beklenen Format</h3>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="text-left text-surface-500 border-b border-surface-200">
-                <th className="pb-2 pr-4 font-medium">Sıra</th>
-                <th className="pb-2 pr-4 font-medium">Öğr. No</th>
-                <th className="pb-2 pr-4 font-medium">Adı Soyadı</th>
-                <th className="pb-2 font-medium">Alan / Dal</th>
+                {registryType === 'active-students' ? (
+                  <>
+                    <th className="pb-2 pr-4 font-medium">SINIF</th>
+                    <th className="pb-2 pr-4 font-medium">ŞUBE</th>
+                    <th className="pb-2 pr-4 font-medium">MEZUN YILI</th>
+                    <th className="pb-2 pr-4 font-medium">Öğrenci No</th>
+                    <th className="pb-2 pr-4 font-medium">Adı</th>
+                    <th className="pb-2 font-medium">Soyadı</th>
+                  </>
+                ) : (
+                  <>
+                    <th className="pb-2 pr-4 font-medium">Sıra</th>
+                    <th className="pb-2 pr-4 font-medium">Öğr. No</th>
+                    <th className="pb-2 pr-4 font-medium">Adı Soyadı</th>
+                    <th className="pb-2 font-medium">Alan / Dal</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
               <tr className="text-surface-600">
-                <td className="py-2 pr-4">4.0</td>
-                <td className="py-2 pr-4">202200.0</td>
-                <td className="py-2 pr-4">AYŞE YILMAZ</td>
-                <td className="py-2">FEN BİLİMLERİ ALANI (FEN LİS.) / DAL YOK</td>
+                {registryType === 'active-students' ? (
+                  <>
+                    <td className="py-2 pr-4">10</td>
+                    <td className="py-2 pr-4">A</td>
+                    <td className="py-2 pr-4">2029</td>
+                    <td className="py-2 pr-4">11</td>
+                    <td className="py-2 pr-4">ADI</td>
+                    <td className="py-2">SOYADI</td>
+                  </>
+                ) : (
+                  <>
+                    <td className="py-2 pr-4">4.0</td>
+                    <td className="py-2 pr-4">202200.0</td>
+                    <td className="py-2 pr-4">AYŞE YILMAZ</td>
+                    <td className="py-2">FEN BİLİMLERİ ALANI (FEN LİS.) / DAL YOK</td>
+                  </>
+                )}
               </tr>
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Errors */}
       {errors.length > 0 && (
         <SiteNotice
           type="error"
@@ -150,10 +218,9 @@ export default function CSVUploadPage() {
         />
       )}
 
-      {/* Preview */}
       {preview.length > 0 && (
         <div className="card space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-4">
             <h3 className="text-sm font-semibold text-surface-900">
               Önizleme <span className="text-surface-500 font-normal">({preview.length} kayıt)</span>
             </h3>
@@ -169,21 +236,47 @@ export default function CSVUploadPage() {
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-surface-50">
                 <tr className="text-left text-xs text-surface-500 border-b border-surface-200">
-                  <th className="pb-2 pr-4 font-medium">#</th>
-                  <th className="pb-2 pr-4 font-medium">Öğr. No</th>
-                  <th className="pb-2 pr-4 font-medium">Ad Soyad</th>
-                  <th className="pb-2 pr-4 font-medium">Alan</th>
-                  <th className="pb-2 font-medium">Mezuniyet</th>
+                  {registryType === 'active-students' ? (
+                    <>
+                      <th className="pb-2 pr-4 font-medium">Tam No</th>
+                      <th className="pb-2 pr-4 font-medium">Okul No</th>
+                      <th className="pb-2 pr-4 font-medium">Ad Soyad</th>
+                      <th className="pb-2 pr-4 font-medium">Sınıf</th>
+                      <th className="pb-2 pr-4 font-medium">Şube</th>
+                      <th className="pb-2 font-medium">Mezuniyet</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="pb-2 pr-4 font-medium">#</th>
+                      <th className="pb-2 pr-4 font-medium">Öğr. No</th>
+                      <th className="pb-2 pr-4 font-medium">Ad Soyad</th>
+                      <th className="pb-2 pr-4 font-medium">Alan</th>
+                      <th className="pb-2 font-medium">Mezuniyet</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
                 {preview.slice(0, 50).map((row, i) => (
                   <tr key={i}>
-                    <td className="py-2 pr-4 text-surface-500">{row.sequenceNumber}</td>
-                    <td className="py-2 pr-4 text-surface-700">{row.studentNumber}</td>
-                    <td className="py-2 pr-4 text-surface-900 font-medium">{row.fullName}</td>
-                    <td className="py-2 pr-4 text-surface-500 text-xs max-w-[200px] truncate">{row.fieldOfStudy}</td>
-                    <td className="py-2 text-surface-700">{row.graduationYear}</td>
+                    {isActiveStudentRow(row) ? (
+                      <>
+                        <td className="py-2 pr-4 text-surface-700">{row.studentNumber}</td>
+                        <td className="py-2 pr-4 text-surface-700">{row.schoolNumber}</td>
+                        <td className="py-2 pr-4 text-surface-900 font-medium">{row.fullName}</td>
+                        <td className="py-2 pr-4 text-surface-700">{row.currentGrade}</td>
+                        <td className="py-2 pr-4 text-surface-700">{row.classSection}</td>
+                        <td className="py-2 text-surface-700">{row.expectedGraduationYear}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="py-2 pr-4 text-surface-500">{row.sequenceNumber}</td>
+                        <td className="py-2 pr-4 text-surface-700">{row.studentNumber}</td>
+                        <td className="py-2 pr-4 text-surface-900 font-medium">{row.fullName}</td>
+                        <td className="py-2 pr-4 text-surface-500 text-xs max-w-[200px] truncate">{row.fieldOfStudy}</td>
+                        <td className="py-2 text-surface-700">{row.graduationYear}</td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -197,12 +290,11 @@ export default function CSVUploadPage() {
         </div>
       )}
 
-      {/* Upload Result */}
       {result && (
         <SiteNotice
           type={result.errors.length > 0 ? 'warning' : 'success'}
           message={[
-            `${result.inserted} kayıt eklendi, ${result.skipped} atlandı.`,
+            `${result.inserted} kayıt eklendi/güncellendi, ${result.skipped} atlandı.`,
             ...result.errors.map((err) => `Satır ${err.row}: ${err.message}`),
           ].join('\n')}
           onDismiss={() => setResult(null)}

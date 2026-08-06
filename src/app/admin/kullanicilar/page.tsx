@@ -39,7 +39,7 @@ type AdminUser = Pick<
 
 type UsersResponse = {
   users: AdminUser[];
-  auditLogs: AdminAuditLog[];
+  auditLogs: (AdminAuditLog & { actor_name?: string | null; target_name?: string | null })[];
   currentUserId: string;
   canManageAdmins: boolean;
   totalCount: number;
@@ -66,7 +66,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Eski admin rolü',
 };
 
-const PAGE_SIZE = 75;
+const PAGE_SIZE = 5000;
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('tr-TR', {
@@ -444,12 +444,12 @@ export default function AdminUsersPage() {
                 <div key={log.id} className="rounded-xl border border-surface-100 bg-surface-50 px-4 py-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-semibold text-surface-900">
-                      {actor?.full_name || 'Bilinmeyen admin'} · {getAdminActionLabel(log.action)}
+                      {log.actor_name || actor?.full_name || log.actor_id || 'Sistem'} · {getAdminActionLabel(log.action)}
                     </p>
                     <span className="text-xs font-medium text-surface-400">{formatDate(log.created_at)}</span>
                   </div>
                   <p className="mt-1 text-xs text-surface-500">
-                    Hedef: {target?.full_name || log.target_id || 'Bilinmiyor'}
+                    Hedef: {log.target_name || target?.full_name || log.target_id || 'Bilinmiyor'}
                   </p>
                 </div>
               );

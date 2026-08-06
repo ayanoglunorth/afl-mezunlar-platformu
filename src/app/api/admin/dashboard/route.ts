@@ -1,44 +1,30 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requirePlatformAdmin } from '@/lib/admin-auth';
-import type { AdminAuditLog, Profile } from '@/types/database';
+import type { ActiveStudentRegistryEntry, AdminAuditLog, AlumniRegistryEntry, Profile } from '@/types/database';
 
-function isMissingRpcError(error: { code?: string; message?: string } | null) {
-  if (!error) return false;
-  const message = error.message?.toLowerCase() || '';
-  return error.code === 'PGRST202' || error.code === '42883' || message.includes('could not find the function');
-}
+type AlumniRegistryRow = AlumniRegistryEntry & { has_account: boolean };
+type ActiveRegistryRow = Pick<
+  ActiveStudentRegistryEntry,
+  'id' | 'student_number' | 'school_number' | 'full_name' | 'current_grade' | 'class_section' | 'expected_graduation_year' | 'is_claimed'
+>;
 
 export async function GET() {
-  const supabase = await createClient();
-  // Geçici olarak RPC'yi devre dışı bırakıyoruz çünkü eski sürümde 60 limiti var.
-  // JS fallback kodu çalışacak ve 5000 kullanıcı getirecek.
-  const { data, error } = await supabase.rpc('admin_get_dashboard_snapshot_v2' as any);
-
-  if (!error && data) {
-    return NextResponse.json(data);
-  }
-
-  if (error && !isMissingRpcError(error)) {
-    const status = error.code === '42501' ? 403 : 500;
-    const message = status === 403 ? 'Yönetici yetkisi gerekli.' : 'Dashboard verileri alınamadı.';
-    return NextResponse.json(
-      { error: message, detail: process.env.NODE_ENV !== 'production' ? error.message : undefined },
-      { status },
-    );
-  }
-
   const context = await requirePlatformAdmin();
   if (!context) {
-    return NextResponse.json({ error: 'Yönetici yetkisi gerekli.' }, { status: 403 });
+    return NextResponse.json({ error: 'Y?netici yetkisi gerekli.' }, { status: 403 });
   }
+
+  const supabase = await createClient();
 
   const [
     { count: totalUsers },
     { count: students },
     { count: alumni },
     { count: teachers },
-    { data: registryCount },
+    { data: alumniRegistryCount },
+    { count: activeStudentRegistryCount },
+    { count: claimedActiveStudentRegistryCount },
     { count: pendingAlumni },
     { data: mentorshipStatsData },
     { count: totalThreads },
@@ -50,19 +36,22 @@ export async function GET() {
     { data: recentAdminActions },
     { data: dashboardFeedbacks },
     { data: directoryUsers },
-    { data: registryEntries },
-    { count: exactPendingMentorshipRequests },
+    { data: alumniRegistryEntries },
+    { data: activeStudentRegistryEntries },
+    { count: pendingMentorshipRequests },
   ] = await Promise.all([
     supabase.from('profiles').select('id', { count: 'exact', head: true }),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'alumni'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'teacher'),
     supabase.rpc('admin_count_alumni_registry'),
+    supabase.from('active_student_registry').select('id', { count: 'exact', head: true }),
+    supabase.from('active_student_registry').select('id', { count: 'exact', head: true }).eq('is_claimed', true),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'alumni').eq('is_verified', false),
     supabase.rpc('admin_get_mentorship_dashboard_stats'),
     supabase.from('forum_threads_public').select('id', { count: 'exact', head: true }),
     supabase.from('admin_privileges').select('user_id', { count: 'exact', head: true }),
-    supabase.from('matches').select('id', { count: 'exact', head: true }).eq('status', 'accepted'),
+    supabase.from('chat_rooms').select('id', { count: 'exact', head: true }).eq('is_expired', false),
     supabase.from('matches').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     supabase.rpc('admin_count_verified_emails'),
     supabase.from('forum_reports').select('id', { count: 'exact', head: true }).in('status', ['open', 'reviewing']),
@@ -70,6 +59,13 @@ export async function GET() {
     supabase.from('dashboard_feedback').select('id, sender_name, sender_email, sender_role, message, status, created_at').order('created_at', { ascending: false }).limit(12),
     supabase.from('profiles').select('id, full_name, role, student_number, university, department, graduation_year, registration_review_reason, registration_registry_entry_id').order('full_name', { ascending: true }).limit(5000),
     supabase.rpc('admin_list_alumni_registry', { p_limit: 5000 }),
+    supabase
+      .from('active_student_registry')
+      .select('id, student_number, school_number, full_name, current_grade, class_section, expected_graduation_year, is_claimed')
+      .order('current_grade', { ascending: true })
+      .order('class_section', { ascending: true })
+      .order('full_name', { ascending: true })
+      .limit(5000),
     supabase.from('mentorship_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
   ]);
 
@@ -80,17 +76,45 @@ export async function GET() {
     : { data: [] };
   const profileById = new Map(((logProfiles || []) as Pick<Profile, 'id' | 'full_name'>[]).map((profile) => [profile.id, profile.full_name]));
   const mentorshipStats = Array.isArray(mentorshipStatsData) ? mentorshipStatsData[0] : null;
+  const claimedAlumniRegistryCount = ((alumniRegistryEntries || []) as AlumniRegistryRow[]).filter((entry) => entry.has_account).length;
+
+  const activeRows = (activeStudentRegistryEntries || []) as ActiveRegistryRow[];
+  const registryEntries = [
+    ...((alumniRegistryEntries || []) as AlumniRegistryRow[]).map((entry) => ({
+      ...entry,
+      registry_kind: 'alumni' as const,
+    })),
+    ...activeRows.map((entry) => ({
+      id: entry.id,
+      student_number: entry.student_number,
+      school_number: entry.school_number,
+      full_name: entry.full_name,
+      full_name_normalized: entry.full_name,
+      graduation_year: entry.expected_graduation_year,
+      expected_graduation_year: entry.expected_graduation_year,
+      field_of_study: null,
+      current_grade: entry.current_grade,
+      class_section: entry.class_section,
+      is_claimed: entry.is_claimed,
+      uploaded_at: '',
+      uploaded_by: null,
+      has_account: entry.is_claimed,
+      registry_kind: 'active_student' as const,
+    })),
+  ];
 
   return NextResponse.json({
     totalUsers: totalUsers ?? 0,
     students: students ?? 0,
     alumni: alumni ?? 0,
     teachers: teachers ?? 0,
-    registryCount: Number(registryCount ?? 0),
-    claimedRegistryCount: 0,
+    registryCount: Number(alumniRegistryCount ?? 0) + (activeStudentRegistryCount ?? 0),
+    alumniRegistryCount: Number(alumniRegistryCount ?? 0),
+    activeStudentRegistryCount: activeStudentRegistryCount ?? 0,
+    claimedRegistryCount: claimedAlumniRegistryCount + (claimedActiveStudentRegistryCount ?? 0),
     pendingAlumni: pendingAlumni ?? 0,
     activeMentorships: Number(mentorshipStats?.active_conversation_count ?? 0),
-    totalMentorshipRequests: exactPendingMentorshipRequests ?? 0,
+    totalMentorshipRequests: pendingMentorshipRequests ?? 0,
     totalThreads: totalThreads ?? 0,
     privilegeAdmins: privilegeAdmins ?? 0,
     activeSocialMatches: activeSocialMatches ?? 0,
@@ -98,7 +122,7 @@ export async function GET() {
     verifiedEmailsCount: Number(verifiedEmailsCount ?? 0),
     openForumReports: openForumReports ?? 0,
     directoryUsers: directoryUsers || [],
-    registryEntries: registryEntries || [],
+    registryEntries,
     recentAdminActions: logs.map((log) => ({
       ...log,
       actor_name: log.actor_id ? profileById.get(log.actor_id) || null : null,

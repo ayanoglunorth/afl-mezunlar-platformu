@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdminManager, requirePlatformAdmin } from '@/lib/admin-auth';
-import type { AdminPrivilege, Profile, RegistrationReviewReason, UserRole } from '@/types/database';
+import type { AdminAuditLog, AdminPrivilege, Profile, RegistrationReviewReason, UserRole } from '@/types/database';
 
 type AdminAction = 'grant_admin' | 'revoke_admin' | 'grant_manager' | 'revoke_manager' | 'delete_user';
 
@@ -33,39 +33,18 @@ function readBoundedInteger(value: string | null, fallback: number, min: number,
   return Math.min(Math.max(Math.trunc(parsed), min), max);
 }
 
-function isMissingRpcError(error: { code?: string; message?: string } | null) {
-  if (!error) return false;
-  const message = error.message?.toLowerCase() || '';
-  return error.code === 'PGRST202' || error.code === '42883' || message.includes('could not find the function');
-}
-
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const query = searchParams.get('q')?.trim().toLocaleLowerCase('tr-TR') || '';
-  const limit = readBoundedInteger(searchParams.get('limit'), 75, 1, 150);
+  const limit = readBoundedInteger(searchParams.get('limit'), 5000, 1, 5000);
   const offset = readBoundedInteger(searchParams.get('offset'), 0, 0, 10000);
-
-  const supabase = await createClient();
-  const { data: snapshotData, error: snapshotError } = await supabase.rpc('admin_get_users_snapshot', {
-    p_query: query,
-    p_limit: limit,
-    p_offset: offset,
-  });
-
-  if (!snapshotError && snapshotData) {
-    return NextResponse.json(snapshotData);
-  }
-
-  if (snapshotError && !isMissingRpcError(snapshotError)) {
-    const status = snapshotError.code === '42501' ? 403 : 500;
-    return NextResponse.json({ error: status === 403 ? 'Yönetici yetkisi gerekli.' : 'Kullanıcılar alınamadı.' }, { status });
-  }
 
   const context = await requirePlatformAdmin();
   if (!context) {
-    return NextResponse.json({ error: 'Yönetici yetkisi gerekli.' }, { status: 403 });
+    return NextResponse.json({ error: 'Y?netici yetkisi gerekli.' }, { status: 403 });
   }
 
+  const supabase = await createClient();
   const profilesQuery = supabase
     .from('profiles')
     .select('id, full_name, role, student_number, university, department, graduation_year, is_profile_complete, registration_review_reason, registration_registry_entry_id, created_at', { count: 'exact' })
@@ -74,10 +53,10 @@ export async function GET(request: NextRequest) {
 
   if (query) {
     profilesQuery.or([
-      `full_name.ilike.%${query}%`,
-      `student_number.ilike.%${query}%`,
-      `university.ilike.%${query}%`,
-      `department.ilike.%${query}%`,
+      'full_name.ilike.%' + query + '%',
+      'student_number.ilike.%' + query + '%',
+      'university.ilike.%' + query + '%',
+      'department.ilike.%' + query + '%',
     ].join(','));
   }
 
@@ -89,7 +68,7 @@ export async function GET(request: NextRequest) {
   ] = await Promise.all([
     profilesQuery,
     supabase.from('admin_privileges').select('*'),
-    supabase.from('admin_audit_logs').select('*').order('created_at', { ascending: false }).limit(20),
+    supabase.from('admin_audit_logs').select('id, actor_id, target_id, action, created_at').order('created_at', { ascending: false }).limit(50),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'admin'),
   ]);
 
@@ -108,11 +87,23 @@ export async function GET(request: NextRequest) {
     };
   });
 
+  const logs = (logsData || []) as Pick<AdminAuditLog, 'id' | 'actor_id' | 'target_id' | 'action' | 'created_at'>[];
+  const logProfileIds = Array.from(new Set(logs.flatMap((log) => [log.actor_id, log.target_id]).filter(Boolean))) as string[];
+  const { data: logProfiles } = logProfileIds.length
+    ? await supabase.from('profiles').select('id, full_name').in('id', logProfileIds)
+    : { data: [] };
+  const profileById = new Map(((logProfiles || []) as Pick<Profile, 'id' | 'full_name'>[]).map((profile) => [profile.id, profile.full_name]));
+  const auditLogs = logs.map((log) => ({
+    ...log,
+    actor_name: log.actor_id ? profileById.get(log.actor_id) || null : null,
+    target_name: log.target_id ? profileById.get(log.target_id) || null : null,
+  }));
+
   const nextOffset = offset + users.length;
 
   return NextResponse.json({
     users,
-    auditLogs: logsData || [],
+    auditLogs,
     currentUserId: context.userId,
     canManageAdmins: context.canManageAdmins,
     totalCount: totalCount ?? nextOffset,
@@ -126,7 +117,7 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const context = await requireAdminManager();
   if (!context) {
-    return NextResponse.json({ error: 'Admin yönetme yetkisi gerekli.' }, { status: 403 });
+    return NextResponse.json({ error: 'Admin y?netme yetkisi gerekli.' }, { status: 403 });
   }
 
   const body = await request.json();
@@ -149,11 +140,11 @@ export async function PATCH(request: NextRequest) {
 
     if (error) {
       console.error('Admin privilege RPC failed:', error.message);
-      return NextResponse.json({ error: 'İşlem tamamlanamadı.' }, { status: 500 });
+      return NextResponse.json({ error: '??lem tamamlanamad?.' }, { status: 500 });
     }
 
     if (!data) {
-      return NextResponse.json({ error: 'İşlem güvenlik kuralları nedeniyle uygulanamadı.' }, { status: 400 });
+      return NextResponse.json({ error: '??lem g?venlik kurallar? nedeniyle uygulanamad?.' }, { status: 400 });
     }
 
     return NextResponse.json({ success: true });
@@ -166,15 +157,15 @@ export async function PATCH(request: NextRequest) {
 
     if (error) {
       console.error('Admin delete user RPC failed:', error.message);
-      return NextResponse.json({ error: 'Kullanıcı silinemedi.' }, { status: 500 });
+      return NextResponse.json({ error: 'Kullan?c? silinemedi.' }, { status: 500 });
     }
 
     if (!data) {
-      return NextResponse.json({ error: 'Kullanıcı güvenlik kuralları nedeniyle silinemedi.' }, { status: 400 });
+      return NextResponse.json({ error: 'Kullan?c? g?venlik kurallar? nedeniyle silinemedi.' }, { status: 400 });
     }
 
     return NextResponse.json({ success: true });
   }
 
-  return NextResponse.json({ error: 'Geçersiz işlem.' }, { status: 400 });
+  return NextResponse.json({ error: 'Ge?ersiz i?lem.' }, { status: 400 });
 }

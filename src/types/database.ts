@@ -25,6 +25,8 @@ export interface Profile {
   field_of_study: string | null;
   bio: string | null;
   current_grade: string | null;
+  class_section: string | null;
+  active_student_registry_entry_id: number | null;
   target_field: string | null;
   target_departments: string[] | null;
   target_universities: string[] | null;
@@ -54,6 +56,21 @@ export interface AlumniRegistryEntry {
   full_name_normalized: string;
   field_of_study: string | null;
   graduation_year: number;
+  is_claimed: boolean;
+  claimed_by: string | null;
+  uploaded_at: string;
+  uploaded_by: string | null;
+}
+
+export interface ActiveStudentRegistryEntry {
+  id: number;
+  student_number: string;
+  school_number: string;
+  full_name: string;
+  full_name_normalized: string;
+  current_grade: string;
+  class_section: string;
+  expected_graduation_year: number;
   is_claimed: boolean;
   claimed_by: string | null;
   uploaded_at: string;
@@ -323,8 +340,23 @@ export interface CSVAlumniRow {
   graduationYear: number;
 }
 
+export interface CSVActiveStudentRow {
+  studentNumber: string;
+  schoolNumber: string;
+  fullName: string;
+  currentGrade: string;
+  classSection: string;
+  expectedGraduationYear: number;
+}
+
 export interface CSVParseResult {
   success: CSVAlumniRow[];
+  errors: { row: number; message: string }[];
+  totalRows: number;
+}
+
+export interface CSVActiveStudentParseResult {
+  success: CSVActiveStudentRow[];
   errors: { row: number; message: string }[];
   totalRows: number;
 }
@@ -343,6 +375,12 @@ export type Database = {
         Row: AlumniRegistryEntry;
         Insert: Omit<AlumniRegistryEntry, 'id' | 'uploaded_at' | 'full_name_normalized'>;
         Update: Partial<Omit<AlumniRegistryEntry, 'id'>>;
+        Relationships: [];
+      };
+      active_student_registry: {
+        Row: ActiveStudentRegistryEntry;
+        Insert: Omit<ActiveStudentRegistryEntry, 'id' | 'uploaded_at' | 'full_name_normalized'>;
+        Update: Partial<Omit<ActiveStudentRegistryEntry, 'id'>>;
         Relationships: [];
       };
       matches: {
@@ -493,7 +531,7 @@ export type Database = {
     };
     Views: {
       public_profiles: {
-        Row: Omit<Profile, 'student_number' | 'interests'>;
+        Row: Omit<Profile, 'student_number' | 'interests' | 'active_student_registry_entry_id'>;
         Relationships: [];
       };
     };
@@ -645,6 +683,19 @@ export type Database = {
       };
       admin_count_alumni_registry: {
         Args: Record<string, never>;
+        Returns: number;
+      };
+      verify_active_student_registration: {
+        Args: {
+          p_school_number: string;
+          p_full_name_normalized: string;
+          p_current_grade: string;
+          p_class_section: string;
+        };
+        Returns: Record<string, unknown> | null;
+      };
+      admin_upsert_active_student_registry: {
+        Args: { p_rows: Record<string, unknown>[]; p_file_name?: string; p_parse_error_count?: number };
         Returns: number;
       };
       admin_get_mentorship_dashboard_stats: {

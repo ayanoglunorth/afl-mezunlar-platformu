@@ -17,6 +17,7 @@ export async function updateSession(request: NextRequest) {
     '/sifre-yenile',
     '/onay-bekliyor',
     '/api/auth/verify-registry',
+    '/api/auth/verify-active-student',
     '/api/auth/check-student-number',
     '/api/contact',
     '/api/notifications/process',

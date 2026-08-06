@@ -12,6 +12,8 @@ type DashboardStats = {
   students: number;
   alumni: number;
   registryCount: number;
+  alumniRegistryCount: number;
+  activeStudentRegistryCount: number;
   claimedRegistryCount: number;
   pendingAlumni: number;
   activeMentorships: number;
@@ -99,6 +101,8 @@ const EMPTY_STATS: DashboardStats = {
   students: 0,
   alumni: 0,
   registryCount: 0,
+  alumniRegistryCount: 0,
+  activeStudentRegistryCount: 0,
   claimedRegistryCount: 0,
   pendingAlumni: 0,
   activeMentorships: 0,
@@ -219,6 +223,7 @@ export function AdminDashboardClient() {
 
 function AdminStatsSections({ stats, loading }: { stats: DashboardStats; loading: boolean }) {
   const claimedCount = Math.max(stats.alumni, stats.claimedRegistryCount);
+  const registryDetail = `${stats.alumniRegistryCount} mezun, ${stats.activeStudentRegistryCount} öğrenci`;
 
   if (loading) return <StatsSkeleton />;
 
@@ -231,7 +236,7 @@ function AdminStatsSections({ stats, loading }: { stats: DashboardStats; loading
           <StatCard label="Öğrenci" value={stats.students} detail={`%${Math.round((stats.students / (stats.totalUsers || 1)) * 100)}`} />
           <StatCard label="Mezun" value={stats.alumni} detail={`%${Math.round((stats.alumni / (stats.totalUsers || 1)) * 100)}`} />
           <StatCard label="E-posta Onaylı" value={stats.verifiedEmailsCount} detail={`%${Math.round((stats.verifiedEmailsCount / (stats.totalUsers || 1)) * 100)}`} />
-          <StatCard label="Mezun Kaydı" value={stats.registryCount} detail={`${claimedCount} eşleşmiş`} />
+          <StatCard label="Mezun ve Öğrenci Kaydı" value={stats.registryCount} detail={`${registryDetail} · ${claimedCount} eşleşmiş`} />
           <Link
             href="/admin/onay-bekleyenler"
             className={
@@ -250,9 +255,9 @@ function AdminStatsSections({ stats, loading }: { stats: DashboardStats; loading
       <div>
         <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-surface-500">Platform Etkileşimi</h2>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-          <StatCard label="Aktif Mentorluk" value={stats.activeMentorships} detail={`${stats.totalMentorshipRequests} açık istek`} />
+          <StatCard label="Aktif Mentorluk" value={stats.activeMentorships} detail="Mesajlaşan mentorluklar" />
           <StatCard label="Aktif Eşleşme" value={stats.activeSocialMatches} detail="Sosyal sohbet" />
-          <StatCard label="Bekleyen İstek" value={stats.pendingSocialMatches} detail="Sosyal eşleşme isteği" />
+          <StatCard label="Açık İstek" value={stats.totalMentorshipRequests} detail="Bekleyen mentorluk isteği" />
           <StatCard label="Topluluk Konuları" value={stats.totalThreads} detail="Tüm kategoriler" />
           <StatCard label="Topluluk Raporları" value={stats.openForumReports} detail="Açık inceleme" />
           <StatCard label="Yöneticiler" value={stats.privilegeAdmins} detail="Admin yetkisi olanlar" />
