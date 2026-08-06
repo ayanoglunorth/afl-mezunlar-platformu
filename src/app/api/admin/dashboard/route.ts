@@ -51,6 +51,7 @@ export async function GET() {
     { data: dashboardFeedbacks },
     { data: directoryUsers },
     { data: registryEntries },
+    { count: exactPendingMentorshipRequests },
   ] = await Promise.all([
     supabase.from('profiles').select('id', { count: 'exact', head: true }),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student'),
@@ -69,6 +70,7 @@ export async function GET() {
     supabase.from('dashboard_feedback').select('id, sender_name, sender_email, sender_role, message, status, created_at').order('created_at', { ascending: false }).limit(12),
     supabase.from('profiles').select('id, full_name, role, student_number, university, department, graduation_year, registration_review_reason, registration_registry_entry_id').order('full_name', { ascending: true }).limit(5000),
     supabase.rpc('admin_list_alumni_registry', { p_limit: 5000 }),
+    supabase.from('mentorship_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
   ]);
 
   const logs = (recentAdminActions || []) as Pick<AdminAuditLog, 'id' | 'actor_id' | 'target_id' | 'action' | 'created_at'>[];
@@ -88,7 +90,7 @@ export async function GET() {
     claimedRegistryCount: 0,
     pendingAlumni: pendingAlumni ?? 0,
     activeMentorships: Number(mentorshipStats?.active_conversation_count ?? 0),
-    totalMentorshipRequests: Number(mentorshipStats?.open_request_count ?? 0),
+    totalMentorshipRequests: exactPendingMentorshipRequests ?? 0,
     totalThreads: totalThreads ?? 0,
     privilegeAdmins: privilegeAdmins ?? 0,
     activeSocialMatches: activeSocialMatches ?? 0,
