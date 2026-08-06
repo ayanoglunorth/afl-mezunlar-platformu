@@ -465,8 +465,11 @@ export function pendingMentorshipReminderHtml(
           </div>
 
           <p style="font-size: 16px; color: #3f3f46; line-height: 1.6; margin-bottom: 24px;">
-            Öğrencimizin tercih dönemi çok kısıtlı ve senin yönlendirmelerine gerçekten ihtiyacı olabilir. 
-            Müsaitliğin yoksa bile isteği "Reddet" diyerek iptal edebilirsen, öğrencimiz başka mezunlarımıza yönelebilir.
+            <strong>Tercih döneminin bitmesine sadece 4 gün kaldı!</strong> Zaman daralıyor ve 18 yaşındaki bir öğrencinin hayatını şekillendireceği bu stresli ve belirsiz süreçte, senin tecrübenden duyacağı tek bir cesaretlendirici kelimeye bile şu an tahmin edemeyeceğin kadar çok ihtiyacı var. Lütfen onu bu kritik günlerde cevapsız bırakma.
+          </p>
+
+          <p style="font-size: 15px; color: #71717a; line-height: 1.6; margin-bottom: 24px;">
+            Eğer gerçekten müsait değilsen bile, isteği "Reddet" diyerek iptal etmen çok önemli; böylece öğrencimiz umutla beklemek yerine hızla başka mezunlarımıza yönelebilir.
           </p>
 
           <div class="button-container" style="text-align: center;">
