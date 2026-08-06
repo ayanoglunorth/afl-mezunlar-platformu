@@ -444,3 +444,42 @@ export function communityAnnouncementHtml(fullName: string, platformUrl: string)
 
   return layout('AFL Mezunlar Topluluğu Açıldı! 🎉', body);
 }
+
+export function pendingMentorshipReminderHtml(
+  mentorName: string,
+  studentName: string,
+  requestMessage: string,
+  platformUrl: string
+) {
+  const body = `
+          <h2 style="margin-top: 0; color: #18181b; font-size: 24px; font-weight: 800; letter-spacing: -0.02em;">Merhaba ${escapeHtml(mentorName)},</h2>
+          
+          <p style="font-size: 16px; color: #3f3f46; line-height: 1.6;">
+            AFL Mezunlar Platformu üzerinden sana ulaşmak isteyen ve tercih sürecinde desteğine ihtiyaç duyan bir öğrencimiz var! 
+            <strong>${escapeHtml(studentName)}</strong> sana bir eşleşme isteği gönderdi ancak henüz bir yanıt vermediğini fark ettik.
+          </p>
+
+          <div class="quote-box" style="background-color: #f4f4f5; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; margin: 24px 0; text-align: left;">
+            <p class="label" style="font-size: 12px; font-weight: 600; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 8px 0;">Öğrencimizin Mesajı</p>
+            <p class="text" style="font-size: 14px; line-height: 1.6; color: #3f3f46; margin: 0; white-space: pre-wrap;">"${escapeHtml(requestMessage)}"</p>
+          </div>
+
+          <p style="font-size: 16px; color: #3f3f46; line-height: 1.6; margin-bottom: 24px;">
+            Öğrencimizin tercih dönemi çok kısıtlı ve senin yönlendirmelerine gerçekten ihtiyacı olabilir. 
+            Müsaitliğin yoksa bile isteği "Reddet" diyerek iptal edebilirsen, öğrencimiz başka mezunlarımıza yönelebilir.
+          </p>
+
+          <div class="button-container" style="text-align: center;">
+            <a href="${escapeHtml(platformUrl)}" class="button" style="padding: 16px 32px; font-size: 16px; border-radius: 12px; display: inline-block;">👉 İsteği Görüntüle ve Yanıtla</a>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="footer">
+            <p>Desteğin için teşekkürler!<br>
+            AFL Mezunlar Platformu Ekibi<br>
+            &copy; 2026 AFL Mezunlar Platformu.</p>
+          </div>`;
+
+  return layout('Bekleyen Bir Eşleşme İsteğin Var!', body);
+}
