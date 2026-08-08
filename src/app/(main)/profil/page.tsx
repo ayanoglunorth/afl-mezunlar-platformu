@@ -122,7 +122,7 @@ function FieldGroup({
           <button
             type="button"
             onClick={onEdit}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-surface-500 hover:text-brand-600 hover:bg-brand-50 rounded-xl transition-all opacity-0 group-hover/field:opacity-100 focus:opacity-100 border border-transparent hover:border-brand-100"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-surface-500 hover:text-brand-600 hover:bg-brand-50 rounded-xl transition-all opacity-100 sm:opacity-0 group-hover/field:opacity-100 focus:opacity-100 border border-transparent hover:border-brand-100"
             title="Düzenle"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
