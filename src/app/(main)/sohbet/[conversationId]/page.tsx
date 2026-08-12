@@ -11,7 +11,15 @@ import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
 import { ChatModerationActions } from '@/components/chat/ChatModerationActions';
 
 const CONTACT_PATTERN = /(\b[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}\b)|(\+?\d[\d\s().-]{7,}\d)|(https?:\/\/|www\.)/i;
-const INITIAL_MESSAGE_LIMIT = 100;
+
+type MentorshipConversationDetailPayload = {
+  currentUserId: string;
+  conversation: MentorshipConversation;
+  request: MentorshipRequest;
+  other_profile: Profile;
+  messages: MentorshipMessage[];
+  review: MentorshipReview | null;
+};
 
 export default function ChatRoomPage() {
   const params = useParams();
@@ -62,53 +70,38 @@ export default function ChatRoomPage() {
   }, [conversationId, supabase]);
 
   const loadConversation = useCallback(async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      setLoading(false);
-      return;
-    }
-    setUserId(user.id);
+    setLoading(true);
+    setNotice(null);
 
-    const { data: conversationData } = await supabase
-      .from('mentorship_conversations')
-      .select('*')
-      .eq('id', conversationId)
-      .single();
+    const { data, error } = await supabase.rpc('get_mentorship_conversation_detail', {
+      p_conversation_id: conversationId,
+    });
 
-    if (!conversationData) {
+    if (error) {
+      setNotice({ type: 'error', message: error.message });
       setLoading(false);
       return;
     }
 
-    const currentConversation = conversationData as MentorshipConversation;
-    setConversation(currentConversation);
-    const otherId = currentConversation.student_id === user.id ? currentConversation.mentor_id : currentConversation.student_id;
+    const detail = data as MentorshipConversationDetailPayload | null;
+    if (!detail?.conversation || !detail.request || !detail.other_profile) {
+      setConversation(null);
+      setRequest(null);
+      setOtherProfile(null);
+      setMessages([]);
+      setReview(null);
+      setNotice({ type: 'error', message: 'Sohbet bulunamadı ya da erişim iznin yok.' });
+      setLoading(false);
+      return;
+    }
 
-    const [{ data: profile }, { data: requestData }, { data: messagesData }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', otherId).single(),
-      supabase.from('mentorship_requests').select('*').eq('id', currentConversation.request_id).single(),
-      supabase
-        .from('mentorship_messages')
-        .select('*')
-        .eq('conversation_id', conversationId)
-        .order('created_at', { ascending: false })
-        .limit(INITIAL_MESSAGE_LIMIT),
-    ]);
-
-    setOtherProfile(profile as Profile);
-    const currentRequest = requestData as MentorshipRequest;
-    setRequest(currentRequest);
-    setMessages(((messagesData || []) as MentorshipMessage[]).reverse());
+    setUserId(detail.currentUserId);
+    setConversation(detail.conversation);
+    setOtherProfile(detail.other_profile);
+    setRequest(detail.request);
+    setMessages(detail.messages || []);
+    setReview(detail.review || null);
     void markIncomingMessagesRead();
-
-    if (currentConversation.student_id === user.id) {
-      const { data: reviewData } = await supabase
-        .from('mentorship_reviews')
-        .select('*')
-        .eq('request_id', currentConversation.request_id)
-        .maybeSingle();
-      setReview(reviewData as MentorshipReview | null);
-    }
 
     setLoading(false);
     setTimeout(() => scrollToBottom('auto'), 100);

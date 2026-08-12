@@ -127,6 +127,7 @@ export interface Message {
   id: string;
   room_id: string;
   sender_id: string;
+  recipient_id?: string;
   content: string;
   is_read: boolean;
   created_at: string;
@@ -162,6 +163,7 @@ export interface MentorshipMessage {
   id: string;
   conversation_id: string;
   sender_id: string;
+  recipient_id?: string;
   content: string;
   is_read: boolean;
   created_at: string;
@@ -329,6 +331,18 @@ export interface AdminAuditLog {
   action: string;
   metadata: Record<string, unknown>;
   created_at: string;
+}
+
+export interface ProfileNameChangeRequest {
+  id: string;
+  user_id: string;
+  old_full_name: string;
+  requested_full_name: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 // CSV parsing types
@@ -528,6 +542,12 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      profile_name_change_requests: {
+        Row: ProfileNameChangeRequest;
+        Insert: Omit<ProfileNameChangeRequest, 'id' | 'created_at' | 'updated_at'>;
+        Update: Partial<Omit<ProfileNameChangeRequest, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
     };
     Views: {
       public_profiles: {
@@ -629,6 +649,14 @@ export type Database = {
         Args: Record<string, never>;
         Returns: Record<string, unknown> | null;
       };
+      get_mentorship_conversation_detail: {
+        Args: { p_conversation_id: string };
+        Returns: Record<string, unknown> | null;
+      };
+      get_social_conversation_detail: {
+        Args: { p_room_id: string };
+        Returns: Record<string, unknown> | null;
+      };
       get_forum_overview: {
         Args: Record<string, never>;
         Returns: Record<string, unknown> | null;
@@ -668,6 +696,18 @@ export type Database = {
       get_settings_profile: {
         Args: Record<string, never>;
         Returns: Record<string, unknown> | null;
+      };
+      submit_profile_name_change: {
+        Args: { p_requested_full_name: string };
+        Returns: ProfileNameChangeRequest | null;
+      };
+      admin_review_profile_name_change: {
+        Args: { p_request_id: string; p_action: string };
+        Returns: boolean;
+      };
+      admin_list_profile_name_changes: {
+        Args: { p_status?: string };
+        Returns: Record<string, unknown>[];
       };
       toggle_forum_reaction: {
         Args: { p_target_type: string; p_target_id: string; p_reaction_type: string };

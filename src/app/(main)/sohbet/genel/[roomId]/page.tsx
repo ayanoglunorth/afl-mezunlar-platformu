@@ -11,10 +11,15 @@ import type { ChatRoom, Message, Profile } from '@/types/database';
 import { SiteNotice, type SiteNoticeType } from '@/components/ui/SiteNotice';
 import { ChatModerationActions } from '@/components/chat/ChatModerationActions';
 
-const INITIAL_MESSAGE_LIMIT = 100;
-
 type ChatMessage = Message & {
   sender?: Pick<Profile, 'id' | 'full_name'>;
+};
+
+type SocialConversationDetailPayload = {
+  currentUserId: string;
+  room: ChatRoom;
+  other_profile: Profile;
+  messages: ChatMessage[];
 };
 
 export default function GeneralChatPage() {
@@ -59,45 +64,36 @@ export default function GeneralChatPage() {
 
   const loadChat = useCallback(async () => {
     setLoading(true);
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    setNotice(null);
 
-    if (!user) {
-      router.replace('/giris');
+    const { data, error } = await supabase.rpc('get_social_conversation_detail', {
+      p_room_id: roomId,
+    });
+
+    if (error) {
+      if (error.message.toLowerCase().includes('authentication required')) {
+        router.replace('/giris');
+        return;
+      }
+      setNotice({ type: 'error', message: error.message });
+      setLoading(false);
       return;
     }
 
-    setUserId(user.id);
-
-    const { data: roomData, error: roomError } = await supabase
-      .from('chat_rooms')
-      .select('*')
-      .eq('id', roomId)
-      .maybeSingle();
-
-    if (roomError || !roomData) {
+    const detail = data as SocialConversationDetailPayload | null;
+    if (!detail?.room || !detail.other_profile) {
+      setRoom(null);
+      setOtherProfile(null);
+      setMessages([]);
       setNotice({ type: 'error', message: 'Sohbet bulunamadı ya da erişim iznin yok.' });
       setLoading(false);
       return;
     }
 
-    const currentRoom = roomData as ChatRoom;
-    const otherId = currentRoom.user_a === user.id ? currentRoom.user_b : currentRoom.user_a;
-
-    const [{ data: profileData }, { data: messagesData }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', otherId).maybeSingle(),
-      supabase
-        .from('messages')
-        .select('*')
-        .eq('room_id', roomId)
-        .order('created_at', { ascending: false })
-        .limit(INITIAL_MESSAGE_LIMIT),
-    ]);
-
-    setRoom(currentRoom);
-    setOtherProfile(profileData as Profile | null);
-    setMessages(((messagesData || []) as ChatMessage[]).reverse());
+    setUserId(detail.currentUserId);
+    setRoom(detail.room);
+    setOtherProfile(detail.other_profile);
+    setMessages(detail.messages || []);
     setLoading(false);
     await markIncomingMessagesRead();
     window.setTimeout(() => scrollToBottom('auto'), 60);

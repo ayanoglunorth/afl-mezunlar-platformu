@@ -43,3 +43,24 @@ export async function rejectAlumni(userId: string) {
   revalidatePath('/admin');
   return { success: true };
 }
+
+export async function reviewProfileNameChange(requestId: string, action: 'approve' | 'reject') {
+  const context = await requirePlatformAdmin();
+  if (!context) {
+    throw new Error('Yetkisiz işlem');
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('admin_review_profile_name_change', {
+    p_request_id: requestId,
+    p_action: action,
+  });
+
+  if (error || !data) {
+    throw new Error(action === 'approve' ? 'Ad soyad talebi onaylanamadı.' : 'Ad soyad talebi reddedilemedi.');
+  }
+
+  revalidatePath('/admin/onay-bekleyenler');
+  revalidatePath('/admin');
+  return { success: true };
+}

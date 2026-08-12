@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { Profile } from '@/types/database';
 import { ROLE_LABELS } from '@/lib/utils';
-import { normalizeNickname, sanitizeProfile, sanitizeProfileUpdate } from '@/lib/turkish-text';
+import { normalizeNickname, repairTurkishText, sanitizeProfile, sanitizeProfileUpdate } from '@/lib/turkish-text';
 import universitiesData from '@/data/universities.json';
 import { MultiSearchableSelect } from '@/components/forms/MultiSearchableSelect';
 import { SearchableSelect } from '@/components/forms/SearchableSelect';
@@ -74,6 +74,19 @@ const PROFILE_SELECT = [
   'mentorship_topics',
   'is_verified',
 ].join(', ');
+
+type PendingNameChange = {
+  id: string;
+  old_full_name: string;
+  requested_full_name: string;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+  updated_at: string;
+};
+
+type ProfileEditPayload = Partial<Profile> & {
+  pending_name_change?: PendingNameChange | null;
+};
 
 function isMissingCurrentProfileEditRpc(error: { code?: string; message?: string } | null) {
   if (!error) return false;
@@ -187,7 +200,9 @@ export default function ProfilePage() {
 
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [fullName, setFullName] = useState('');
   const [nickname, setNickname] = useState('');
+  const [pendingNameChange, setPendingNameChange] = useState<PendingNameChange | null>(null);
 
   // Alumni States
   const [educationStatus, setEducationStatus] = useState('');
@@ -214,7 +229,6 @@ export default function ProfilePage() {
   const persistRepairPatch = useMemo(
     () => async (rawProfile: Profile, cleanedProfile: Profile) => {
       const candidatePatch = sanitizeProfileUpdate({
-        full_name: rawProfile.full_name,
         nickname: rawProfile.nickname,
         university: rawProfile.university,
         department: rawProfile.department,
@@ -247,11 +261,11 @@ export default function ProfilePage() {
 
   useEffect(() => {
     async function loadProfile() {
-      let data: Partial<Profile> | null = null;
+      let data: ProfileEditPayload | null = null;
       const { data: rpcData, error: rpcError } = await supabase.rpc('get_current_profile_edit');
 
       if (!rpcError && rpcData) {
-        data = rpcData as Partial<Profile>;
+        data = rpcData as ProfileEditPayload;
       } else {
         if (rpcError && !isMissingCurrentProfileEditRpc(rpcError)) {
           setNotice({ type: 'error', message: rpcError.message });
@@ -270,12 +284,13 @@ export default function ProfilePage() {
           .select(PROFILE_SELECT)
           .eq('id', user.id)
           .single();
-        data = fallback.data as Partial<Profile> | null;
+        data = fallback.data as ProfileEditPayload | null;
       }
 
       if (data) {
         const cleanedProfile = sanitizeProfile(data as Profile, PROFILE_CATALOGS);
         setProfile(cleanedProfile);
+        setPendingNameChange(data.pending_name_change || null);
         resetStates(cleanedProfile);
         void persistRepairPatch(data as Profile, cleanedProfile);
       }
@@ -285,6 +300,7 @@ export default function ProfilePage() {
   }, [persistRepairPatch, supabase]);
 
   function resetStates(data: Profile) {
+    setFullName(data.full_name || '');
     setNickname(data.nickname || '');
 
     if (data.role === 'alumni') {
@@ -317,16 +333,80 @@ export default function ProfilePage() {
     setEditingSection(null);
   };
 
-  const saveNickname = () => {
+  const saveIdentity = async () => {
+    if (!profile) return;
+
     const rawNickname = nickname.trim();
     const cleanedNickname = normalizeNickname(rawNickname);
+    const cleanedFullName = repairTurkishText(fullName);
+    const currentFullName = repairTurkishText(profile.full_name);
+    const shouldSubmitNameChange = cleanedFullName !== currentFullName;
+    const shouldSaveNickname = cleanedNickname !== (profile.nickname || null);
 
     if (rawNickname && !cleanedNickname) {
       setNotice({ type: 'error', message: 'Nickname 3-32 karakter olmalı; harf, rakam, nokta ve alt çizgi kullanabilirsin.' });
       return;
     }
 
-    void saveSection({ nickname: cleanedNickname });
+    if (shouldSubmitNameChange && (cleanedFullName.length < 3 || cleanedFullName.length > 120)) {
+      setNotice({ type: 'error', message: 'Ad soyad 3-120 karakter olmalı.' });
+      return;
+    }
+
+    if (!shouldSubmitNameChange && !shouldSaveNickname) {
+      setEditingSection(null);
+      return;
+    }
+
+    setIsSaving(true);
+    setNotice(null);
+
+    if (shouldSaveNickname) {
+      const sanitizedUpdates = sanitizeProfileUpdate({ nickname: cleanedNickname }, PROFILE_CATALOGS);
+      const { error } = await supabase
+        .from('profiles')
+        .update(sanitizedUpdates)
+        .eq('id', profile.id);
+
+      if (error) {
+        const isDuplicateNickname =
+          error.code === '23505' || error.message.toLocaleLowerCase('tr-TR').includes('duplicate');
+        setNotice({
+          type: 'error',
+          message: isDuplicateNickname
+            ? 'Bu nickname başka bir kullanıcı tarafından kullanılıyor.'
+            : `Kaydedilirken bir hata oluştu: ${error.message}`,
+        });
+        setIsSaving(false);
+        return;
+      }
+
+      setProfile(prev => prev ? sanitizeProfile({ ...prev, ...sanitizedUpdates }, PROFILE_CATALOGS) : null);
+    }
+
+    if (shouldSubmitNameChange) {
+      const { data, error } = await supabase.rpc('submit_profile_name_change', {
+        p_requested_full_name: cleanedFullName,
+      });
+
+      if (error) {
+        setNotice({ type: 'error', message: `Ad soyad talebi oluşturulamadı: ${error.message}` });
+        setIsSaving(false);
+        return;
+      }
+
+      setPendingNameChange((data as PendingNameChange | null) || null);
+    }
+
+    setEditingSection(null);
+    setNotice({
+      type: 'success',
+      message: shouldSubmitNameChange
+        ? 'Profil bilgilerin kaydedildi. Ad soyad değişikliği admin onayından sonra uygulanacak.'
+        : 'Profil bilgilerin güncellendi.',
+    });
+    router.refresh();
+    setIsSaving(false);
   };
 
   const saveSection = async (updates: Partial<Profile>) => {
@@ -448,15 +528,34 @@ export default function ProfilePage() {
           onEdit={() => handleEdit('profile_identity')}
           onCancel={handleCancel}
           saving={isSaving}
-          onSave={saveNickname}
+          onSave={() => void saveIdentity()}
           displayContent={
             <div className="flex flex-col">
               <DisplayRow label="Ad Soyad" value={profile.full_name} />
+              {pendingNameChange && (
+                <DisplayRow
+                  label="Bekleyen Talep"
+                  value={`${pendingNameChange.requested_full_name} (admin onayı bekliyor)`}
+                />
+              )}
               <DisplayRow label="Nickname" value={profile.nickname ? `@${profile.nickname}` : null} />
             </div>
           }
           editContent={
             <div>
+              <div className="mb-4">
+                <label className="label" htmlFor="profileFullName">Ad Soyad</label>
+                <input
+                  id="profileFullName"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  placeholder="Ad Soyad"
+                  className="input"
+                  minLength={3}
+                  maxLength={120}
+                />
+                <p className="mt-1.5 text-xs text-surface-500">Değişiklik admin onayından sonra profilinde yayınlanır.</p>
+              </div>
               <label className="label" htmlFor="profileNickname">Nickname</label>
               <div className="relative">
                 <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-surface-400">@</span>

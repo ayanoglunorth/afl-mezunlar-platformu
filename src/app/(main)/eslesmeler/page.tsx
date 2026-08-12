@@ -413,6 +413,14 @@ export default function MatchingPage() {
         setNotice({ type: 'error', message: error.message.includes('capacity') ? 'Aktif öğrenci kapasiten dolu.' : error.message });
       } else {
         const acceptedRequest = requests.find((r) => r.id === requestId);
+        const acceptedAt = new Date().toISOString();
+        if (conversationId) {
+          setRequests((current) => current.map((request) => (
+            request.id === requestId
+              ? { ...request, status: 'accepted', responded_at: acceptedAt, conversation_id: String(conversationId) }
+              : request
+          )));
+        }
         if (acceptedRequest && conversationId) {
           void fetch('/api/mentorship/accept-notification', {
             method: 'POST',

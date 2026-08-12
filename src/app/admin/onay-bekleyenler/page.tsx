@@ -1,17 +1,24 @@
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { PendingAlumniList } from './PendingAlumniList';
+import { PendingNameChangeList, type PendingNameChangeItem } from './PendingNameChangeList';
 import { SiteNotice } from '@/components/ui/SiteNotice';
 
 export default async function OnayBekleyenlerPage() {
   const supabase = await createClient();
 
-  const { data: pendingAlumni, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('role', 'alumni')
-    .eq('is_verified', false)
-    .order('created_at', { ascending: false });
+  const [
+    { data: pendingAlumni, error },
+    { data: pendingNameChanges, error: nameChangeError },
+  ] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('*')
+      .eq('role', 'alumni')
+      .eq('is_verified', false)
+      .order('created_at', { ascending: false }),
+    supabase.rpc('admin_list_profile_name_changes', { p_status: 'pending' }),
+  ]);
 
   if (error) {
     return (
@@ -33,8 +40,22 @@ export default async function OnayBekleyenlerPage() {
         </div>
       </div>
 
+      {nameChangeError && (
+        <SiteNotice type="error" message={`Ad soyad talepleri yüklenirken bir hata oluştu: ${nameChangeError.message}`} />
+      )}
+
       <div className="card">
         <PendingAlumniList initialAlumni={pendingAlumni || []} />
+      </div>
+
+      <div className="card space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-surface-900">Ad Soyad Değişikliği Talepleri</h2>
+          <p className="mt-1 text-sm text-surface-500">
+            Profil sayfasından gönderilen isim değişiklikleri admin onayından sonra uygulanır.
+          </p>
+        </div>
+        <PendingNameChangeList initialRequests={(pendingNameChanges || []) as PendingNameChangeItem[]} />
       </div>
     </div>
   );
