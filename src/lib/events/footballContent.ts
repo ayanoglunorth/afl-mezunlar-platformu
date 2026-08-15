@@ -1,8 +1,5 @@
 import 'server-only';
 
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-
 export type FootballContentItem = {
   title: string;
   description: string;
@@ -29,135 +26,66 @@ export type FootballTournamentContent = {
 const DEFAULT_CONTENT: FootballTournamentContent = {
   hero: {
     title: 'AFL Mezunlar Futbol Turnuvası',
-    description: 'Buraya turnuvanın ruhunu anlatan kısa bir metin gelecek.',
+    description:
+      'AFL Mezunlar Topluluğu olarak yılda birkaç etkinlik ile adım adım platform içi bağları güçlendirmek istiyoruz. İlk etapta henüz fikir aşamasında olan Mezunlar Futbol Turnuvası için potansiyel talebi ölçüyoruz. Başvurunuzu bu sayfadan yapabilir; sorularınızı ve önerilerinizi ana sayfadaki iletişim kutucuğundan bizlere iletebilirsiniz.',
   },
   flowTitle: 'İşleyiş nasıl olacak?',
   flowSteps: [
     {
-      title: 'Katılmak isteyenleri görelim',
-      description: 'Kimler sahada olmak istiyor, ilk listeyi çıkaralım.',
+      title: 'Talep Yoklaması',
+      description: 'Kaç takımın katılabileceğini gözlemleyeceğiz ve bu doğrultuda takvim-saat planlamasını yapacağız.',
     },
     {
-      title: 'Takımlar konuşulsun',
-      description: '5 kişilik ekipler netleşince tabloyu daha rahat kurarız.',
+      title: 'Gün-Saat Seçimi',
+      description:
+        'Talep sayısına göre bir takvim belirleyeceğiz ve katılmak isteyen Mezunlarımızdan belirlenen gün-saatlerden seçim yapmasını isteyeceğiz. Seçtikleri gün-saatte bir rakip ile eşleşip maçlarını oynayacaklar ve tur sistemi ile ilerleyecekler. Seçme şansını tek gün ile değil talep yoğunluğuna bağlı olarak birkaç gün ile esnek tutacağız.',
     },
     {
-      title: 'İlk maçlar başlasın',
-      description: 'Planımız 24 Ağustos haftasında ilk maçları yapmak.',
+      title: 'İlk Maçlar',
+      description: 'Planımız 24-30 Ağustos aralığında ilk maçları yapmak. Talep yoğunluğuna bağlı olarak 2. tur maçları da bu hafta yapılabilir.',
     },
     {
-      title: 'Turlar ilerlesin',
-      description: 'Takım sayısına göre devam maçlarını beraber ayarlarız.',
+      title: 'Misafirler',
+      description:
+        'Turnuva süresince okulumuzu ziyaret edebilir, maçları izleyebilirsiniz. Eğer katılmak istiyor ama tam olarak takım oluşturamıyorsanız Topluluk sekmesinde paylaşım yaparak kendinize takım/takım arkadaşları bulabilirsiniz.',
     },
     {
-      title: 'Ödül köfte gününde',
-      description: 'Kazanan ekip mezunlar buluşmasında alkışı alır.',
+      title: 'Ödül',
+      description:
+        'Turnuva sonunda kazanan takıma, okulumuz tarafından yeni dönemin ilk haftasında gerçekleşecek olan Mezunlar Buluşması ve Köfte Günü`nde ödül takdim edilecek.',
     },
   ],
   rulesTitle: 'Temel kurallar',
   rules: [
     {
-      title: '5 kişi yeter',
-      description: 'Takımını 5 mezundan kur, kaptanı da kendi aranızda seçin.',
+      title: 'Takımlar',
+      description: 'Takımlar 5 kişiden oluşmalı ve tüm takım üyeleri AFL Mezunu/Öğrencisi olmalı.',
     },
     {
-      title: 'AFL içinden olsun',
-      description: 'Kadrolar mezunlardan oluşsun, dışarıdan oyuncu eklemeyelim.',
+      title: 'Zaman ve Konum',
+      description: 'Maçlar akşam saatlerinde, 1 saatlik süreyle ve okulumuzun halısahasında oynanacak.',
     },
     {
       title: 'Uygunluk önemli',
-      description: 'Gün ve saatleri takım sayısı belli olunca beraber netleştiririz.',
+      description:
+        'Seçeceğiniz gün ve saatin sizin için uygunluğundan emin olun. Son anda yapılan değişiklikler hem karşı takımı hem de organizasyon için orada bulunacak herkesi mağdur edecektir.',
     },
     {
-      title: 'Tatlı sert oynayalım',
-      description: 'Rekabet güzel, ama amaç birlikte eğlenmek ve okul ruhunu yaşatmak.',
+      title: 'Oyuncu Değişimi',
+      description:
+        'Turnuva süresince kadronuz sabit kalmak zorunda değildir. Yedek oyuncularla veya elenen takımlardan transferlerle kadronuzu takviminize en uygun formda şekillendirebilirsiniz.',
     },
   ],
   cta: {
-    title: 'Sahada mısın?',
-    description: 'Tek tıkla adını listeye ekle. Sonra takımlar ve saatler netleşince haberleşiriz.',
-    button: 'Katılmak istiyorum',
+    title: 'Takımınla Hazır Mısın?',
+    description:
+      'Eğer takımınız hazırsa ve uygunluğunuzdan eminseniz başvurabilirsiniz. Takvim ve saatler belirlendiğinde sizinle iletişime geçeceğiz. Eğer emin değilseniz lütfen başvurmayınız.',
+    button: 'Katılmak İstiyorum',
     listedButton: 'Başvurunuz Alındı',
     successText: 'Başvurunuz iletildi.',
   },
 };
 
-const CONTENT_PATH = path.join(process.cwd(), 'src', 'content', 'events', 'football-tournament.md');
-
-function clean(value: string) {
-  return value.trim().replace(/\r\n/g, '\n');
-}
-
-function splitBlocks(markdown: string) {
-  return clean(markdown)
-    .split(/\n(?=## )/)
-    .map((block) => block.trim())
-    .filter(Boolean);
-}
-
-function parseTitleAndBody(block: string, headingLevel: 1 | 2 | 3) {
-  const marker = '#'.repeat(headingLevel);
-  const lines = block.split('\n');
-  const title = lines[0]?.replace(new RegExp(`^${marker}\\s+`), '').trim() || '';
-  const body = lines.slice(1).join('\n').trim();
-  return { title, body };
-}
-
-function parseItems(sectionBody: string) {
-  return sectionBody
-    .split(/\n(?=### )/)
-    .map((block) => {
-      const { title, body } = parseTitleAndBody(block, 3);
-      return { title, description: clean(body) };
-    })
-    .filter((item) => item.title && item.description);
-}
-
-function readField(body: string, name: string, fallback: string) {
-  const match = body.match(new RegExp(`^${name}:\\s*(.+)$`, 'm'));
-  return match?.[1]?.trim() || fallback;
-}
-
-function parseCta(body: string, fallback: FootballTournamentContent['cta']) {
-  const [mainBlock = '', ...fieldBlocks] = body.split(/\n(?=Button:|ListedButton:|SuccessText:)/);
-  const { title, body: description } = parseTitleAndBody(mainBlock.trim(), 3);
-  const fields = fieldBlocks.join('\n');
-
-  return {
-    title: title || fallback.title,
-    description: clean(description) || fallback.description,
-    button: readField(fields, 'Button', fallback.button),
-    listedButton: readField(fields, 'ListedButton', fallback.listedButton),
-    successText: readField(fields, 'SuccessText', fallback.successText),
-  };
-}
-
 export async function getFootballTournamentContent(): Promise<FootballTournamentContent> {
-  try {
-    const markdown = await readFile(CONTENT_PATH, 'utf8');
-    const [heroBlock = '', ...sectionBlocks] = splitBlocks(markdown);
-    const hero = parseTitleAndBody(heroBlock, 1);
-
-    const sections = sectionBlocks.map((block) => parseTitleAndBody(block, 2));
-    const flow = sections[0];
-    const rules = sections[1];
-    const cta = sections[2];
-
-    const flowSteps = flow ? parseItems(flow.body) : [];
-    const rulesItems = rules ? parseItems(rules.body) : [];
-
-    return {
-      hero: {
-        title: hero.title || DEFAULT_CONTENT.hero.title,
-        description: clean(hero.body) || DEFAULT_CONTENT.hero.description,
-      },
-      flowTitle: flow?.title || DEFAULT_CONTENT.flowTitle,
-      flowSteps: flowSteps.length > 0 ? flowSteps : DEFAULT_CONTENT.flowSteps,
-      rulesTitle: rules?.title || DEFAULT_CONTENT.rulesTitle,
-      rules: rulesItems.length > 0 ? rulesItems : DEFAULT_CONTENT.rules,
-      cta: cta ? parseCta(cta.body, DEFAULT_CONTENT.cta) : DEFAULT_CONTENT.cta,
-    };
-  } catch {
-    return DEFAULT_CONTENT;
-  }
+  return DEFAULT_CONTENT;
 }
