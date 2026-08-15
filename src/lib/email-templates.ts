@@ -486,3 +486,139 @@ export function pendingMentorshipReminderHtml(
 
   return layout('Bekleyen Bir Eşleşme İsteğin Var!', body);
 }
+
+/**
+ * Football tournament announcement email for all users.
+ * Inclusive for both players, individual players seeking teams, and spectators/visitors.
+ */
+export function footballTournamentAnnouncementHtml(
+  fullName: string,
+  eventUrl: string = 'https://aflmezunlar.org/etkinlik',
+  communityUrl: string = 'https://aflmezunlar.org/topluluk'
+): string {
+  const body = `
+          <!-- Hero Banner -->
+          <div style="background: linear-gradient(135deg, #1c6033 0%, #0f3d1e 100%); border-radius: 14px; padding: 26px 20px; color: #ffffff; text-align: center; margin-bottom: 24px; box-shadow: 0 4px 14px rgba(28, 96, 51, 0.25);">
+            <div style="display: inline-block; background-color: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 20px; padding: 4px 14px; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 10px;">
+              ⚽ AFL ETKİNLİK DUYURUSU
+            </div>
+            <h1 style="color: #ffffff; font-size: 23px; font-weight: 800; margin: 0 0 8px 0; letter-spacing: -0.02em; line-height: 1.3;">
+              AFL Mezunlar Futbol Turnuvası Başlıyor!
+            </h1>
+            <p style="color: #d1fae5; font-size: 15px; margin: 0; line-height: 1.5; font-weight: 500;">
+              İster sahada ter dök, ister tribünde dostlarla buluş!
+            </p>
+          </div>
+
+          <!-- Personalized Greeting -->
+          <p style="font-size: 16px; color: #18181b; text-align: left; margin-bottom: 16px; line-height: 1.6;">
+            Merhaba <strong>${escapeHtml(fullName)}</strong>,
+          </p>
+
+          <p style="font-size: 15px; color: #3f3f46; text-align: left; line-height: 1.6; margin-bottom: 24px;">
+            AFL Mezunlar Topluluğu olarak bağlarımızı güçlendirmek, okulumuzun havasını yeniden solumak ve keyifli bir akşam geçirmek için halısahada buluşuyoruz. Bu etkinlik <strong>oynayan, izleyen ve destekleyen tüm AFL'liler için!</strong>
+          </p>
+
+          <!-- 3 Participation Options -->
+          <div style="text-align: left; margin-bottom: 24px;">
+            <p style="font-size: 13px; font-weight: 700; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 12px 0;">
+              Sen Nasıl Katılmak İstersin?
+            </p>
+
+            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate; border-spacing: 0 10px;">
+              <!-- Option 1: Team -->
+              <tr>
+                <td style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 14px 16px;">
+                  <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td width="36" valign="top" style="font-size: 22px; line-height: 1; padding-top: 2px;">⚽</td>
+                      <td valign="top" style="text-align: left; padding-left: 8px;">
+                        <strong style="color: #166534; font-size: 15px; display: block; margin-bottom: 2px;">Takımınla Sahaya Çık</strong>
+                        <span style="color: #15803d; font-size: 13px; line-height: 1.5; display: block;">5 kişilik AFL mezun/öğrenci kadronu kur, esnek gün-saat seçenekleriyle turnuvaya katıl.</span>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Option 2: Find a Team -->
+              <tr>
+                <td style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 14px 16px;">
+                  <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td width="36" valign="top" style="font-size: 22px; line-height: 1; padding-top: 2px;">👥</td>
+                      <td valign="top" style="text-align: left; padding-left: 8px;">
+                        <strong style="color: #1d4ed8; font-size: 15px; display: block; margin-bottom: 2px;">Takım Arkadaşı / Takım Bul</strong>
+                        <span style="color: #1e40af; font-size: 13px; line-height: 1.5; display: block;">Takımın henüz tam değilse veya bireysel katılmak istiyorsan Topluluk'ta kolayca takım bulabilirsin.</span>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Option 3: Spectator / Cheer -->
+              <tr>
+                <td style="background-color: #fefce8; border: 1px solid #fef08a; border-radius: 12px; padding: 14px 16px;">
+                  <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td width="36" valign="top" style="font-size: 22px; line-height: 1; padding-top: 2px;">📣</td>
+                      <td valign="top" style="text-align: left; padding-left: 8px;">
+                        <strong style="color: #854d0e; font-size: 15px; display: block; margin-bottom: 2px;">Tribünde Yerini Al & Sohbet Et</strong>
+                        <span style="color: #713f12; font-size: 13px; line-height: 1.5; display: block;">Oynamasan da davetlisin! Okulu ziyaret et, tribünden destek ver, mezunlarla hasret gider.</span>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </div>
+
+          <!-- Tournament Details Card -->
+          <div style="background-color: #fafafa; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px 18px; margin-bottom: 28px; text-align: left;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="padding-bottom: 8px; font-size: 14px; color: #3f3f46;">
+                  📅 <strong>İlk Maçlar:</strong> 24 – 30 Ağustos Haftası (Akşam Saatleri)
+                </td>
+              </tr>
+              <tr>
+                <td style="padding-bottom: 8px; font-size: 14px; color: #3f3f46;">
+                  📍 <strong>Konum:</strong> Akhisar Fen Lisesi Halısahası
+                </td>
+              </tr>
+              <tr>
+                <td style="font-size: 14px; color: #3f3f46;">
+                  🏆 <strong>Ödül:</strong> Şampiyon takıma yeni dönemin ilk haftasındaki <strong>Mezunlar Buluşması & Köfte Günü</strong>'nde kupa ve ödül takdimi!
+                </td>
+              </tr>
+            </table>
+          </div>
+
+          <!-- Main CTA Button -->
+          <div class="button-container" style="margin: 28px 0 16px 0; text-align: center;">
+            <a href="${escapeHtml(eventUrl)}" class="button" style="padding: 16px 36px; font-size: 16px; border-radius: 10px; font-weight: 700; display: inline-block;">
+              👉 Turnuva Detayları ve Başvuru
+            </a>
+          </div>
+
+          <!-- Secondary Link -->
+          <p style="font-size: 13px; color: #71717a; text-align: center; margin: 0 0 24px 0;">
+            Takım arkadaşı aramak veya turnuvayı tartışmak için 
+            <a href="${escapeHtml(communityUrl)}" style="color: #1c6033; font-weight: 600; text-decoration: underline;">
+              Topluluk sekmesini ziyaret et →
+            </a>
+          </p>
+
+          <div class="divider"></div>
+
+          <!-- Footer -->
+          <div class="footer">
+            <p style="font-size: 13px; color: #71717a; line-height: 1.5; margin: 0;">
+              Sahada ve tribünde görüşmek üzere!<br>
+              <strong>AFL Mezunlar Platformu Ekibi</strong><br>
+              &copy; 2026 AFL Mezunlar Platformu.
+            </p>
+          </div>`;
+
+  return layout('AFL Mezunlar Futbol Turnuvası Başlıyor! ⚽', body);
+}

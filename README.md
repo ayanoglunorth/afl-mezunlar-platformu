@@ -3,7 +3,7 @@
 
   # AFL Mezunlar Platformu
   
-  **Ankara Fen Lisesi mezunlarını ve öğrencilerini bir araya getiren resmi dijital platform.**
+  **Akhisar Fen Lisesi mezunlarını ve öğrencilerini bir araya getiren resmi dijital platform.**
 
   [![Next.js](https://img.shields.io/badge/Next.js-15-black?style=flat&logo=next.js)](https://nextjs.org/)
   [![Supabase](https://img.shields.io/badge/Supabase-Database-3ECF8E?style=flat&logo=supabase)](https://supabase.com/)
@@ -16,7 +16,7 @@
 
 ## 🌟 Proje Hakkında
 
-AFL Mezunlar Platformu, Ankara Fen Lisesi ekosistemindeki iletişimi güçlendirmek, mezunlar arası ağı canlandırmak ve özellikle öğrencilere yönelik YKS mentorluk süreçlerini dijitalleştirmek amacıyla geliştirilmiş modern bir web uygulamasıdır.
+AFL Mezunlar Platformu, Akhisar Fen Lisesi ekosistemindeki iletişimi güçlendirmek, mezunlar arası ağı canlandırmak ve özellikle öğrencilere yönelik YKS mentorluk süreçlerini dijitalleştirmek amacıyla geliştirilmiş modern bir web uygulamasıdır.
 
 ### Temel Özellikler
 - 🎓 **Mezun Doğrulama Sistemi:** Sadece gerçek mezunların erişebildiği güvenli ağ.
