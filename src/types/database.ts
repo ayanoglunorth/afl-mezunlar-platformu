@@ -10,6 +10,7 @@ export type ForumReactionType = 'like' | 'heart' | 'insightful' | 'celebrate' | 
 export type ForumReactionTargetType = 'thread' | 'post';
 export type ForumReportReason = 'spam' | 'abuse' | 'privacy' | 'off_topic' | 'other';
 export type ForumReportStatus = 'open' | 'reviewing' | 'resolved' | 'dismissed';
+export type EventInterestType = 'team' | 'player' | 'support';
 
 export interface Profile {
   id: string;
@@ -308,6 +309,18 @@ export interface ForumNotification {
   created_at: string;
 }
 
+export interface EventInterest {
+  id: string;
+  event_key: string;
+  user_id: string;
+  interest_type: EventInterestType;
+  team_name: string | null;
+  estimated_player_count: number | null;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Upvote {
   id: string;
   user_id: string;
@@ -503,6 +516,12 @@ export type Database = {
         Row: ForumReport;
         Insert: Omit<ForumReport, 'id' | 'created_at' | 'reviewed_by' | 'reviewed_at'>;
         Update: Partial<Omit<ForumReport, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      event_interests: {
+        Row: EventInterest;
+        Insert: Omit<EventInterest, 'id' | 'created_at' | 'updated_at'>;
+        Update: Partial<Omit<EventInterest, 'id' | 'created_at'>>;
         Relationships: [];
       };
       forum_comments: {

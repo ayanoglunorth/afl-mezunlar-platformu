@@ -46,6 +46,14 @@ type DashboardFeedback = {
   created_at: string;
 };
 
+type FootballInterest = {
+  id: string;
+  user_id: string;
+  user_name: string | null;
+  user_role: string | null;
+  updated_at: string;
+};
+
 type ConversationReview = {
   id: string;
   reviewer_name: string | null;
@@ -90,6 +98,9 @@ type DashboardPayload = DashboardStats & {
   registryEntries: AdminRegistryEntry[];
   recentAdminActions: NamedAuditLog[];
   dashboardFeedbacks: DashboardFeedback[];
+  footballInterestCount: number;
+  footballTeamInterestCount: number;
+  footballInterests: FootballInterest[];
   conversationReviews: ConversationReview[];
   messageReports: MessageReport[];
   archivedForumContent: ArchivedForumItem[];
@@ -186,6 +197,16 @@ export function AdminDashboardClient() {
               <DashboardFeedbacks feedbacks={payload.dashboardFeedbacks || []} />
             </PanelCard>
           </div>
+
+          <PanelCard
+            title="Futbol Turnuvası"
+            description="Katılmak istiyorum diyenlerin hızlı listesi."
+          >
+            <FootballInterestPanel
+              total={payload.footballInterestCount || 0}
+              interests={payload.footballInterests || []}
+            />
+          </PanelCard>
 
           <div className="grid gap-6 lg:grid-cols-2">
             <PanelCard
@@ -375,6 +396,33 @@ function DashboardFeedbacks({ feedbacks }: { feedbacks: DashboardFeedback[] }) {
           <p className="mt-3 text-[11px] uppercase tracking-wide text-surface-400">{new Date(feedback.created_at).toLocaleString('tr-TR')}</p>
         </article>
       ))}
+    </div>
+  );
+}
+
+function FootballInterestPanel({ total, interests }: { total: number; interests: FootballInterest[] }) {
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-brand-100 bg-brand-50 p-4">
+        <p className="text-xs font-bold uppercase tracking-[0.08em] text-brand-700">Toplam kişi</p>
+        <p className="mt-2 text-3xl font-bold text-brand-900">{total}</p>
+      </div>
+
+      {!interests.length ? (
+        <p className="text-sm text-surface-500">Henüz katılmak isteyen yok.</p>
+      ) : (
+        <div className="max-h-[24rem] divide-y divide-surface-200 overflow-y-auto rounded-xl border border-surface-200 bg-surface-50">
+          {interests.map((interest) => (
+            <article key={interest.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div>
+                <p className="text-sm font-semibold text-surface-900">{interest.user_name || interest.user_id}</p>
+                <p className="mt-1 text-xs text-surface-500">{interest.user_role || 'Rol bilgisi yok'}</p>
+              </div>
+              <p className="text-xs font-semibold text-surface-400">{new Date(interest.updated_at).toLocaleString('tr-TR')}</p>
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

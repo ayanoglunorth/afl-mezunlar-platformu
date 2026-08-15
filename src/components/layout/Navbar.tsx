@@ -20,6 +20,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { label: 'Ana Sayfa', href: '/', disabled: false },
+  { label: 'Etkinlik', href: '/etkinlik', disabled: false, badge: 'Yeni' },
   {
     label: 'Topluluk',
     href: '/topluluk',
