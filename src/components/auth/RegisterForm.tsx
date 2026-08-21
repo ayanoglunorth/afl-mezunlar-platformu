@@ -43,6 +43,7 @@ const REGISTRY_INPUT_ERROR = 'Lütfen verdiğiniz bilgilerin doğruluğunu kontr
 const REGISTRY_SERVICE_ERROR = 'Doğrulama şu anda tamamlanamadı. Lütfen tekrar deneyin.';
 
 const YKS_RETAKE_EDUCATION_STATUS = 'Sınava tekrar hazırlanıyorum.';
+const OTHER_UNIVERSITY_VALUE = '__other_university__';
 const allUniversities = Object.keys(universitiesData);
 const STUDENT_GRADE_OPTIONS = [
   { value: '9. Sınıf', label: '9. Sınıf', disabled: true },
@@ -116,6 +117,7 @@ export function RegisterForm() {
   const [forgotSchoolNumber, setForgotSchoolNumber] = useState(false);
   const [transferredFromSchool, setTransferredFromSchool] = useState(false);
   const [selectedUniversity, setSelectedUniversity] = useState('');
+  const [otherUniversityName, setOtherUniversityName] = useState('');
   const [selectedFaculty, setSelectedFaculty] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('');
 
@@ -420,7 +422,9 @@ export function RegisterForm() {
       setFullName(cleanedFullName);
       const cleanedNickname = normalizeNickname(nickname);
       const isRetakingYks = educationStatus === YKS_RETAKE_EDUCATION_STATUS;
-      const cleanedUniversity = isRetakingYks ? null : repairTurkishText(selectedUniversity);
+      const cleanedUniversity = isRetakingYks
+        ? null
+        : repairTurkishText(selectedUniversity === OTHER_UNIVERSITY_VALUE ? otherUniversityName : selectedUniversity);
       const cleanedDepartment = isRetakingYks ? null : repairTurkishText(selectedDepartment);
       const cleanedEducationStatus = repairTurkishText(educationStatus);
       const cleanedCompanyName = repairTurkishText(companyName);
@@ -913,13 +917,44 @@ export function RegisterForm() {
                         setSelectedUniversity(val);
                         setSelectedFaculty('');
                         setSelectedDepartment('');
+                        if (val !== OTHER_UNIVERSITY_VALUE) setOtherUniversityName('');
                       }}
                       placeholder="Üniversite Ara..."
+                      allowOther
                     />
                   </div>
                 )}
 
-                {selectedUniversity && (
+                {selectedUniversity === OTHER_UNIVERSITY_VALUE && (
+                  <>
+                    <div>
+                      <label htmlFor="otherUniversityName" className="label">Üniversite adı</label>
+                      <input
+                        id="otherUniversityName"
+                        value={otherUniversityName}
+                        onChange={(event) => setOtherUniversityName(event.target.value)}
+                        required
+                        maxLength={160}
+                        className="input"
+                        placeholder="Üniversitenizin adı"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="otherUniversityDepartment" className="label">Bölüm</label>
+                      <input
+                        id="otherUniversityDepartment"
+                        value={selectedDepartment}
+                        onChange={(event) => setSelectedDepartment(event.target.value)}
+                        required
+                        maxLength={160}
+                        className="input"
+                        placeholder="Okuduğunuz bölüm"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {selectedUniversity && selectedUniversity !== OTHER_UNIVERSITY_VALUE && (
                   <div>
                     <label htmlFor="faculty" className="label">Fakülte</label>
                     <select

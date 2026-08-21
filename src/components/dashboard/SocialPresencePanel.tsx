@@ -60,7 +60,7 @@ function getRequestNote(match?: SocialMatch) {
 
 export function SocialPresencePanel({ profile }: { profile: Profile }) {
   const supabase = useMemo(() => createClient(), []);
-  const { onlineIds: platformOnlineIds } = useRealtime();
+  const { onlineIds: platformOnlineIds, isPlatformAdmin } = useRealtime();
   const [people, setPeople] = useState<SocialProfile[]>([]);
   const [matchByUser, setMatchByUser] = useState<Map<string, SocialMatch>>(new Map());
   const [roomByUser, setRoomByUser] = useState<Map<string, string>>(new Map());
@@ -270,6 +270,18 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
     }
   }
 
+  async function openAdminDirectChat(person: SocialProfile) {
+    setPendingAction(`direct:${person.id}`);
+    setNotice(null);
+    const { data, error } = await supabase.rpc('admin_open_direct_chat', { p_recipient_id: person.id });
+    setPendingAction(null);
+    if (error || !data) {
+      setNotice({ type: 'error', message: error?.message || 'Sohbet açılamadı.' });
+      return;
+    }
+    window.location.assign(`/sohbet/genel/${data}`);
+  }
+
   function openRequestModal(person: SocialProfile) {
     setMenuPerson(null);
     setRequestPerson(person);
@@ -425,6 +437,16 @@ export function SocialPresencePanel({ profile }: { profile: Profile }) {
                   <ChatCircleText className="h-4 w-4" weight="bold" />
                   <span>Mesaj</span>
                 </Link>
+              ) : isPlatformAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => void openAdminDirectChat(menuPerson)}
+                  disabled={pendingAction === `direct:${menuPerson.id}`}
+                  className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {pendingAction === `direct:${menuPerson.id}` ? <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" /> : <ChatCircleText className="h-4 w-4" weight="bold" />}
+                  <span>Mesaj gönder</span>
+                </button>
               ) : activeMatch?.status === 'pending' && activeMatch.requested_by !== profile.id ? (
                 <button
                   type="button"

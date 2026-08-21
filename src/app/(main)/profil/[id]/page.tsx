@@ -19,6 +19,7 @@ export default function PublicProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [matchStatus, setMatchStatus] = useState<string | null>(null); // 'none', 'pending', 'accepted'
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [sendingRequest, setSendingRequest] = useState(false);
   const [notice, setNotice] = useState<{ type: SiteNoticeType; message: string } | null>(null);
 
@@ -36,7 +37,7 @@ export default function PublicProfilePage() {
         return;
       }
 
-      const [{ data: curUser }, { data: targetUser }, { data: match }] = await Promise.all([
+      const [{ data: curUser }, { data: targetUser }, { data: match }, { data: adminData }] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', user.id).single(),
         supabase.from('profiles').select('*').eq('id', profileId).single(),
         supabase
@@ -44,10 +45,12 @@ export default function PublicProfilePage() {
           .select('status')
           .or(`and(user_a.eq.${user.id},user_b.eq.${profileId}),and(user_a.eq.${profileId},user_b.eq.${user.id})`)
           .maybeSingle(),
+        supabase.rpc('is_platform_admin'),
       ]);
 
       if (curUser) setCurrentUser(curUser as Profile);
       if (targetUser) setProfile(targetUser as Profile);
+      setIsPlatformAdmin(Boolean(adminData));
       
       if (match) {
         setMatchStatus(match.status);
@@ -85,6 +88,19 @@ export default function PublicProfilePage() {
       setNotice({ type: 'success', message: 'Eşleşme isteği başarıyla gönderildi!' });
     }
     
+    setSendingRequest(false);
+  };
+
+  const handleAdminDirectMessage = async () => {
+    if (!profile) return;
+    setSendingRequest(true);
+    setNotice(null);
+    const { data, error } = await supabase.rpc('admin_open_direct_chat', { p_recipient_id: profile.id });
+    if (error || !data) {
+      setNotice({ type: 'error', message: error?.message || 'Sohbet açılamadı.' });
+    } else {
+      router.push(`/sohbet/genel/${data}`);
+    }
     setSendingRequest(false);
   };
 
@@ -174,7 +190,16 @@ export default function PublicProfilePage() {
             </div>
 
             <div className="mt-6 sm:mb-2 sm:mt-0 flex shrink-0">
-              {matchStatus === 'none' && (
+              {isPlatformAdmin ? (
+                <button
+                  onClick={handleAdminDirectMessage}
+                  disabled={sendingRequest}
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500/30 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
+                >
+                  <Chats weight="bold" className="h-5 w-5" />
+                  Mesaj Gönder
+                </button>
+              ) : matchStatus === 'none' && (
                 <button
                   onClick={handleSendRequest}
                   disabled={sendingRequest}

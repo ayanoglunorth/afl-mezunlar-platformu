@@ -493,16 +493,3 @@ export async function searchForumMentionUsers(query: string) {
 
   return (data || []) as Pick<Profile, 'id' | 'full_name' | 'role'>[];
 }
-
-export async function revealForumAnonymousIdentity(formData: FormData) {
-  const { supabase } = await requireVerifiedForumUser();
-  const targetType = readString(formData, 'targetType', 16);
-  const targetId = readString(formData, 'targetId', 64);
-  if (targetType !== 'thread' && targetType !== 'post') throw new Error('Geçersiz içerik türü.');
-  const { data, error } = await supabase.rpc('reveal_forum_anonymous_identity', {
-    p_target_type: targetType,
-    p_target_id: targetId,
-  });
-  if (error || !data?.[0]) throw new Error(error?.message || 'Anonim kimlik görüntülenemedi.');
-  return data[0] as { target_type: string; target_id: string; author_id: string; full_name: string; nickname: string | null; role: string };
-}

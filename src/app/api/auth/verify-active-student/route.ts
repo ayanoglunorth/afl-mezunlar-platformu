@@ -23,6 +23,15 @@ type VerificationResult = {
   };
 };
 
+function serializeSupabaseError(error: { code?: string; message?: string; details?: string; hint?: string }) {
+  return {
+    code: error.code || null,
+    message: error.message || null,
+    details: error.details || null,
+    hint: error.hint || null,
+  };
+}
+
 const GENERIC_INPUT_ERROR = 'Lütfen verdiğiniz bilgilerin doğruluğunu kontrol edin.';
 const SERVICE_ERROR = 'Doğrulama şu anda tamamlanamadı.';
 const ACTIVE_GRADES = new Set(['10. Sınıf', '11. Sınıf', '12. Sınıf']);
@@ -87,7 +96,7 @@ export async function POST(req: Request) {
     });
 
     if (error) {
-      console.error('Active student verification RPC failed:', error.message);
+      console.error('Active student verification RPC failed:', serializeSupabaseError(error));
       return NextResponse.json({ ok: false, error: SERVICE_ERROR }, { status: 500 });
     }
 
@@ -98,7 +107,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ ok: true, entry: result.entry });
   } catch (error) {
-    console.error('Active student verification failed:', error instanceof Error ? error.message : 'unknown error');
+    console.error('Active student verification failed:', error instanceof Error ? { name: error.name, message: error.message } : error);
     return NextResponse.json({ ok: false, error: SERVICE_ERROR }, { status: 500 });
   }
 }

@@ -7,20 +7,23 @@ export const SearchableSelect = ({
   value, 
   onChange, 
   placeholder, 
-  id 
+  id,
+  allowOther = false,
 }: { 
   options: string[], 
   value: string, 
   onChange: (v: string) => void, 
   placeholder: string, 
-  id: string 
+  id: string,
+  allowOther?: boolean,
 }) => {
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
 
+  const allOptions = allowOther ? [...options, '__other_university__'] : options;
   const filteredOptions = query === ''
-    ? options
-    : options.filter(option => option.toLocaleLowerCase('tr-TR').includes(query.toLocaleLowerCase('tr-TR')));
+    ? allOptions
+    : allOptions.filter(option => option === '__other_university__' || option.toLocaleLowerCase('tr-TR').includes(query.toLocaleLowerCase('tr-TR')));
 
   return (
     <div className="relative">
@@ -56,7 +59,7 @@ export const SearchableSelect = ({
                 setIsOpen(false);
               }}
             >
-              {option}
+              {option === '__other_university__' ? 'Diğer' : option}
             </li>
           ))}
         </ul>

@@ -111,7 +111,7 @@ export interface MatchSuggestionWithProfile extends MatchSuggestion {
 
 export interface ChatRoom {
   id: string;
-  match_id: string;
+  match_id: string | null;
   user_a: string;
   user_b: string;
   expires_at: string;

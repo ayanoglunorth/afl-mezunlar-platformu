@@ -6,7 +6,6 @@ import { ForumReactionBar } from '@/components/forum/ForumReactionBar';
 import { ForumReplyForm } from '@/components/forum/ForumReplyForm';
 import { ForumReportDialog } from '@/components/forum/ForumReportDialog';
 import { AdminModerationButton } from '@/components/forum/AdminModerationButton';
-import { ForumAnonymousIdentityButton } from '@/components/forum/ForumAnonymousIdentityButton';
 import { ForumEditDialog } from '@/components/forum/ForumEditDialog';
 import { ForumMentionedContent, type ForumMentionDisplay } from '@/components/forum/ForumMentionedContent';
 import { ForumPrivacyToggle } from '@/components/forum/ForumPrivacyProvider';
@@ -143,7 +142,6 @@ function AdminThreadControls({ thread, isAdmin }: { thread: ForumThread; isAdmin
 
   return (
     <div className="flex flex-wrap gap-2" aria-label="Konu moderasyon işlemleri">
-      {thread.is_anonymous && <ForumAnonymousIdentityButton targetType="thread" targetId={thread.id} />}
       <AdminModerationButton
         targetType="thread"
         targetId={thread.id}
@@ -193,7 +191,6 @@ function AdminPostControls({ post, isAdmin }: { post: ForumPost; isAdmin: boolea
 
   return (
     <div className="flex items-center gap-1">
-      {post.is_anonymous && <ForumAnonymousIdentityButton targetType="post" targetId={post.id} />}
       <AdminModerationButton
         targetType="post"
         targetId={post.id}
