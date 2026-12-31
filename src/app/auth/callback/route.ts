@@ -7,7 +7,9 @@ export async function GET(request: Request) {
   const code = searchParams.get('code');
   const token_hash = searchParams.get('token_hash');
   const type = searchParams.get('type') as EmailOtpType | null;
-  const next = searchParams.get('next') ?? '/';
+  // Only same-site paths: a value like "@evil.com" would otherwise change the host.
+  const requestedNext = searchParams.get('next') ?? '/';
+  const next = requestedNext.startsWith('/') ? requestedNext : '/';
 
   const supabase = await createClient();
 

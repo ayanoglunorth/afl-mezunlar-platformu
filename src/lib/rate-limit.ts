@@ -9,7 +9,7 @@ const buckets = new Map<string, RateLimitBucket>();
 
 export function getClientIp(request: Request) {
   const forwardedFor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  return forwardedFor || request.headers.get('cf-connecting-ip') || 'unknown';
+  return request.headers.get('cf-connecting-ip') || forwardedFor || 'unknown';
 }
 
 export function checkRateLimit(key: string, limit: number, windowMs: number) {

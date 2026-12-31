@@ -1,6 +1,8 @@
 import { createAdminClientAsync } from '@/lib/supabase/admin';
 import { sendEmail } from '@/lib/ses';
 import { mentorshipRequestReceivedHtml } from '@/lib/email-templates';
+import { createClient } from '@/lib/supabase/server';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -11,14 +13,29 @@ function siteUrl() {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json() as { mentorId?: string; studentName?: string; requestMessage?: string };
-    const { mentorId, studentName, requestMessage } = body;
+    const session = await createClient();
+    const { data: { user } } = await session.auth.getUser();
+    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    if (!mentorId || !requestMessage) {
+    if (!checkRateLimit(`mentorship-request-mail:${user.id}`, 5, 60_000).allowed) {
+      return Response.json({ error: 'Too many attempts.' }, { status: 429 });
+    }
+
+    const { mentorId } = await request.json() as { mentorId?: string };
+    if (!mentorId) {
       return Response.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    const finalStudentName = studentName?.trim() || 'Bir öğrenci';
+    // Mail text comes from the database, so a caller cannot send arbitrary content.
+    const [{ data: pending }, { data: self }] = await Promise.all([
+      session.from('mentorship_requests').select('request_message')
+        .eq('student_id', user.id).eq('mentor_id', mentorId).eq('status', 'pending').maybeSingle(),
+      session.from('profiles').select('full_name').eq('id', user.id).single(),
+    ]);
+    if (!pending) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+    const requestMessage = pending.request_message;
+    const finalStudentName = self?.full_name || 'Bir öğrenci';
 
     const supabase = await createAdminClientAsync();
 
