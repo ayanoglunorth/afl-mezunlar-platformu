@@ -1,74 +1,62 @@
 <div align="center">
-  <img src="public/afl-logo.svg" alt="AFL Mezunlar Platformu Logo" width="120" />
+  <img src="public/afl-logo.svg" alt="AFL Mezunlar Platformu" width="112" />
 
   # AFL Mezunlar Platformu
-  
-  **Akhisar Fen Lisesi mezunlarını ve öğrencilerini bir araya getiren resmi dijital platform.**
 
-  [![Next.js](https://img.shields.io/badge/Next.js-15-black?style=flat&logo=next.js)](https://nextjs.org/)
-  [![Supabase](https://img.shields.io/badge/Supabase-Database-3ECF8E?style=flat&logo=supabase)](https://supabase.com/)
-  [![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS-38B2AC?style=flat&logo=tailwind-css)](https://tailwindcss.com/)
-  [![Cloudflare Pages](https://img.shields.io/badge/Deployed_on-Cloudflare-F38020?style=flat&logo=cloudflare)](https://pages.cloudflare.com/)
-
+  **The alumni network for Akhisar Science High School, in production at [aflmezunlar.org](https://aflmezunlar.org).**
 </div>
 
----
+A community platform that connects Akhisar Science High School alumni and current students. Members are verified before they get in, students are matched with alumni who have been through the university entrance exam (YKS), and everyone shares one forum, direct messages and community rooms. The interface is in Turkish.
 
-## 🌟 Proje Hakkında
+## What it does
 
-AFL Mezunlar Platformu, Akhisar Fen Lisesi ekosistemindeki iletişimi güçlendirmek, mezunlar arası ağı canlandırmak ve özellikle öğrencilere yönelik YKS mentorluk süreçlerini dijitalleştirmek amacıyla geliştirilmiş modern bir web uygulamasıdır.
+- Verified membership. Sign-ups go through a review step, so the member list stays limited to people from the school.
+- YKS mentorship. Students are matched with suitable alumni, and each mentorship is tracked from the first match.
+- Messaging. Direct messages, community rooms and live notifications.
+- Forum. Categories, tags, replies, reactions, and an anonymous posting option.
+- Admin tools. Membership review, moderation, an audit log, and CSV import and export for member data.
+- Email. Scheduled notification emails through AWS SES, triggered by a Cloudflare cron.
 
-### Temel Özellikler
-- 🎓 **Mezun Doğrulama Sistemi:** Sadece gerçek mezunların erişebildiği güvenli ağ.
-- 🤝 **YKS Mentorluk Programı:** Üniversite öğrencisi veya mezunlarla lise öğrencilerini eşleştiren, anlık mesajlaşma destekli mentorluk modülü.
-- 💬 **Gerçek Zamanlı Sohbet & Forum:** Mezunların anlık iletişim kurabileceği ve sektörel deneyimlerini paylaşabileceği sosyal alanlar.
-- 🔔 **Akıllı Bildirim Sistemi:** AWS SES altyapısı ve Cloudflare Cron görevleri ile çalışan gecikmesiz e-posta bildirimleri.
+## Stack
 
-## 💻 Teknolojiler
+Next.js 16 (App Router) and React 19 in TypeScript, Tailwind CSS 4, Supabase for Postgres and auth with Row Level Security, deployed to Cloudflare Workers through OpenNext.
 
-Platform, en modern web standartları ve güçlü bir teknoloji yığını ile inşa edilmiştir:
+Access rules live in the database rather than in route handlers. All 33 tables have Row Level Security enabled, and the schema and policies are versioned in [`supabase/migrations`](supabase/migrations) (90 migrations).
 
-- **Frontend:** Next.js (App Router), React, Tailwind CSS
-- **Backend/Veritabanı:** Supabase (PostgreSQL, Edge Functions, Row Level Security)
-- **Deployment:** Cloudflare Pages (OpenNext adaptörü ile)
-- **Bildirimler:** AWS SES (Simple Email Service)
+## Run it locally
 
-## 🚀 Kurulum & Geliştirme
+You need Node.js 20 or newer and a Supabase project. AWS SES is optional and only needed for email.
 
-Projeyi kendi bilgisayarınızda çalıştırmak için aşağıdaki adımları izleyebilirsiniz.
-
-### 1. Gereksinimler
-- Node.js (v20+)
-- npm veya pnpm
-- Supabase hesabı ve projesi (veritabanı için)
-
-### 2. Kurulum Adımları
-
-Depoyu klonlayın ve bağımlılıkları yükleyin:
 ```bash
-git clone https://github.com/kuzeysinay/afl-mezunlar-platformu.git
+git clone https://github.com/ayanoglunorth/afl-mezunlar-platformu.git
 cd afl-mezunlar-platformu
 npm install
-```
-
-Çevre değişkenlerini ayarlayın:
-```bash
 cp .env.example .env.local
-```
-`.env.local` dosyasının içindeki Supabase URL ve Key değerlerini kendi projenize göre doldurun.
-
-Geliştirme sunucusunu başlatın:
-```bash
 npm run dev
 ```
 
-Uygulama artık `http://localhost:3000` adresinde çalışıyor olacaktır.
+Apply the files in `supabase/migrations` to your project in numeric order, then open `http://localhost:3000`.
 
-## 📝 Katkıda Bulunma
+| Variable | Use |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase project URL and the public client key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only admin operations. Never expose it to the client |
+| `NEXT_PUBLIC_SITE_URL` | Public URL of the app |
+| `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `EMAIL_FROM` | Outgoing email |
+| `NOTIFICATION_CRON_SECRET` | Authenticates the scheduled notification endpoints |
 
-Proje şu anda aktif geliştirme aşamasındadır. PR'lar (Pull Request) memnuniyetle kabul edilir. Lütfen büyük değişiklikler yapmadan önce bir Issue açarak konuyu tartışmaya sunun.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run lint` | ESLint |
+| `npm run build` | Next.js and OpenNext production build |
+| `npm run preview` | Run the Workers build locally |
+| `npm run deploy` | Deploy to Cloudflare Workers |
 
----
-<div align="center">
-  <i>AFL ruhunu dijitalde yaşatmak için ❤️ ile geliştirildi.</i>
-</div>
+## Contributing
+
+Open an issue before a larger change. Pull requests should pass lint, the TypeScript check and a production build.
+
+## License
+
+[MIT](LICENSE)
