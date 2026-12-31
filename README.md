@@ -8,6 +8,14 @@
 
 A community platform that connects Akhisar Science High School alumni and current students. Members are verified before they get in, students are matched with alumni who have been through the university entrance exam (YKS), and everyone shares one forum, direct messages and community rooms. The interface is in Turkish.
 
+## How mentor matching works
+
+Students choose their target universities and degree programs. The platform filters out unavailable mentors before ranking the remaining candidates. Each recommendation explains the match, for example by highlighting a shared degree program.
+
+**Example with fictional data.** Two alumni studied at the same university. One already mentors five students and has set a limit of five. Only the second can appear in the recommendations, provided they meet the other requirements.
+
+[See how mentors are ranked](src/lib/matching-engine.ts)
+
 ## What it does
 
 - Verified membership. Sign-ups go through a review step, so the member list stays limited to people from the school.
