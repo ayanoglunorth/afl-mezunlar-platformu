@@ -29,7 +29,7 @@ The platform checks availability before ranking mentors. If a mentor has set a l
 
 Next.js 16 (App Router) and React 19 in TypeScript, Tailwind CSS 4, Supabase for Postgres and auth with Row Level Security, deployed to Cloudflare Workers through OpenNext.
 
-Access rules live in the database rather than in route handlers. All 33 tables have Row Level Security enabled, and the schema and policies are versioned in [`supabase/migrations`](supabase/migrations) (90 migrations).
+Access rules live in the database rather than in route handlers. All 33 tables have Row Level Security enabled, and the schema and policies are versioned in [`supabase/migrations`](supabase/migrations) (91 migrations).
 
 ## Run it locally
 
