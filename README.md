@@ -10,9 +10,9 @@ A community platform that connects Akhisar Science High School alumni and curren
 
 ## How mentor matching works
 
-Students choose their target universities and degree programs. The platform filters out unavailable mentors before ranking the remaining candidates. Each recommendation explains the match, for example by highlighting a shared degree program.
+Students select the universities and degree programs they’re interested in. Each recommendation explains why a mentor might be a good fit, such as having studied in one of the student’s preferred programs.
 
-**Example with fictional data.** Two alumni studied at the same university. One already mentors five students and has set a limit of five. Only the second can appear in the recommendations, provided they meet the other requirements.
+The platform checks availability before ranking mentors. If a mentor has set a limit of five students and already works with five, they won’t appear in new recommendations.
 
 [See how mentors are ranked](src/lib/matching-engine.ts)
 
